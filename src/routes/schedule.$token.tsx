@@ -236,7 +236,20 @@ function SchedulePage() {
               </p>
             )}
 
-            {context.nativeBookingEnabled ? (
+            {context.nativeBookingEnabled && !context.bookingReady && context.applicationId ? (
+              <div className="mt-6 rounded-2xl bg-secondary p-5 text-center">
+                <p className="font-medium">One more step before you pick a time</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Please complete your position, resume, internet requirement and work reference.
+                  The calendar opens as soon as they are done.
+                </p>
+                <Button asChild className="mt-4 rounded-2xl">
+                  <Link to="/process/$id" params={{ id: context.applicationId }}>
+                    Complete my requirements
+                  </Link>
+                </Button>
+              </div>
+            ) : context.nativeBookingEnabled ? (
               <BookingCalendar
                 queryKey={["schedule-slots", token]}
                 suggestedTimezone={tz}

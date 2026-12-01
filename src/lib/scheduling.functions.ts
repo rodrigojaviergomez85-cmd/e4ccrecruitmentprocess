@@ -7,7 +7,7 @@ const tokenSchema = z.object({ token: z.string().min(20).max(200) });
 export const getSchedulingContext = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => tokenSchema.parse(d))
   .handler(async ({ data }) => {
-    const { resolveToken, candidateContext, getSettings, timezoneForCountry, appointmentDetails } =
+    const { resolveToken, candidateContext, getSettings, timezoneForCountry, appointmentDetails, assertBookingReady } =
       await import("./scheduling.server");
 
     let applicationId: string;
@@ -37,9 +37,13 @@ export const getSchedulingContext = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const appointment = existing ? await appointmentDetails(existing.id) : null;
+    // The invite is sent before the checklist is done: tell the page so it can send the candidate there instead of failing.
+    const bookingReady = ctx.eligible ? await assertBookingReady(applicationId).then(() => true, () => false) : false;
 
     return {
       invalid: null,
+      applicationId: ctx.eligible ? applicationId : null,
+      bookingReady,
 
       firstName: ctx.application.full_name.split(" ")[0] ?? ctx.application.full_name,
       fullName: ctx.application.full_name,
