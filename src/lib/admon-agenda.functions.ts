@@ -54,8 +54,8 @@ export const getAdmonAgendaAdmin = createServerFn({ method: "GET" })
         messages: (b.admon_booking_messages ?? []).map((m) => ({ kind: m.kind, status: m.status, scheduled_for: m.scheduled_for })),
       };
     });
-    const { respondConfigured } = await import("./notify.server");
-    return { agenda, bookings: list, whatsappAuto: respondConfigured() };
+    const { admonWhatsappConfigured } = await import("./notify.server");
+    return { agenda, bookings: list, whatsappAuto: admonWhatsappConfigured() };
   });
 
 export const saveAdmonAgenda = createServerFn({ method: "POST" })

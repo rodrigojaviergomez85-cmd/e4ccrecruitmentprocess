@@ -62,6 +62,6 @@
 - [x] Limitar reservas a las próximas 72 horas (confirmado), excluyendo domingo y días OFF.
 - [x] Rediseñar Agenda con cinco prioridades A1–A5 guardables y cuaderno por bloques de 30 minutos; conservar resumen semanal. Persistencia, recarga, 15 pruebas y móvil verificados.
 - [x] Agenda ADMON (Agente de Atención al Cliente): link público en español, control de días/horas/fechas OFF, correo de confirmación, seguimientos 4 h y 10 min antes, botón de WhatsApp. Verificado con reserva de prueba.
-- [ ] Agenda ADMON: guardar y verificar el Zoom confirmado https://zoom.us/j/97824770369.
-- [ ] Agenda ADMON: preparar recordatorios WhatsApp por Make hacia Respond sin alterar correos.
-- [ ] Agenda ADMON: activar y probar WhatsApp por Make; espera escenario de Make conectado a Respond y su webhook privado. Sin envío real verificado.
+- [x] Agenda ADMON: guardar y verificar el Zoom confirmado https://zoom.us/j/97824770369.
+- [x] Agenda ADMON: preparar recordatorios WhatsApp por Make hacia Respond sin alterar correos; webhook privado guardado, pruebas aprobadas.
+- [ ] Agenda ADMON: verificar envío real por Make → Respond; espera confirmación del escenario activo con plantilla aprobada y número de prueba autorizado. Publicación pendiente.

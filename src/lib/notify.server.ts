@@ -124,41 +124,33 @@ export async function sendWhatsApp(opts: { to: string; body: string }): Promise<
   }
 }
 
-export function respondConfigured(): boolean {
-  return Boolean(process.env["RESPOND_IO_API_TOKEN"]);
+export function admonWhatsappConfigured(): boolean {
+  return Boolean(process.env["MAKE_ADMON_WHATSAPP_WEBHOOK_URL"]);
 }
 
 /**
- * WhatsApp through the team's Respond.io workspace: the contact is created or updated first,
- * then the message is sent. With RESPOND_IO_WHATSAPP_TEMPLATE set, an approved template carries
- * the text as its single body variable (required when the candidate has not written in 24 hours).
+ * Dedicated Make scenario reuses its Respond connection and approved WhatsApp template.
+ * Never fall back to the email webhook: its Outlook routes must remain untouched.
+ * The message row ID is the idempotency key that Make must deduplicate before sending.
  */
-export async function sendRespondWhatsApp(opts: { to: string; body: string; name?: string }): Promise<SendResult> {
-  const token = process.env["RESPOND_IO_API_TOKEN"];
-  if (!token) return { ok: false, status: "skipped", detail: "Respond no está conectado" };
+export async function sendAdmonWhatsAppViaMake(opts: { to: string; body: string; name?: string; messageId: string; bookingId: string; startsAt: string; meetingLink: string }): Promise<SendResult> {
+  const url = process.env["MAKE_ADMON_WHATSAPP_WEBHOOK_URL"];
+  if (!url) return { ok: false, status: "skipped", detail: "Falta conectar Make a Respond" };
   const digits = opts.to.replace(/[^0-9]/g, "");
   if (digits.length < 10) return { ok: false, status: "failed", detail: "Número sin código de país" };
-  const contact = `https://api.respond.io/v2/contact/${encodeURIComponent(`phone:+${digits}`)}`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const template = process.env["RESPOND_IO_WHATSAPP_TEMPLATE"];
-  const channelId = Number(process.env["RESPOND_IO_CHANNEL_ID"]);
-  const message = template
-    ? { type: "whatsapp_template", template: { name: template, languageCode: process.env["RESPOND_IO_TEMPLATE_LANGUAGE"] ?? "es", components: [{ type: "body", parameters: [{ type: "text", text: opts.body }] }] } }
-    : { type: "text", text: opts.body };
   try {
-    const [firstName = "", ...rest] = (opts.name ?? "").trim().split(/\s+/);
-    const saved = await fetch(contact.replace("/contact/", "/contact/create_or_update/"), {
-      method: "POST", headers, body: JSON.stringify({ firstName: firstName || "Candidato", lastName: rest.join(" "), phone: `+${digits}` }),
+    const res = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": opts.messageId },
+      body: JSON.stringify({
+        route: "admon_whatsapp", provider: "respond", channel: "whatsapp", result: "admon_agenda_whatsapp_reminder",
+        message_id: opts.messageId, booking_id: opts.bookingId, to: `+${digits}`, candidate_name: opts.name ?? "",
+        message_body: opts.body, starts_at: opts.startsAt, meeting_link: opts.meetingLink,
+      }),
     });
-    if (!saved.ok) return { ok: false, status: "failed", detail: `Respond contacto ${saved.status}: ${(await saved.text()).slice(0, 200)}`, httpStatus: saved.status };
-    const res = await fetch(`${contact}/message`, {
-      method: "POST", headers, body: JSON.stringify({ ...(Number.isFinite(channelId) && channelId > 0 ? { channelId } : {}), message }),
-    });
-    const text = (await res.text()).slice(0, 300);
-    if (!res.ok) return { ok: false, status: "failed", detail: `Respond ${res.status}: ${text}`, httpStatus: res.status };
-    return { ok: true, status: "sent", detail: "Enviado por Respond", httpStatus: res.status };
+    if (!res.ok) return { ok: false, status: "failed", detail: `Make WhatsApp: error ${res.status}`, httpStatus: res.status };
+    return { ok: true, status: "accepted", detail: "Recordatorio recibido por Make para Respond; entrega no confirmada", httpStatus: res.status };
   } catch (err) {
-    return { ok: false, status: "failed", httpStatus: null, detail: err instanceof Error ? err.message.slice(0, 300) : "Respond error" };
+    return { ok: false, status: "failed", httpStatus: null, detail: "No se pudo contactar Make para WhatsApp" };
   }
 }
 

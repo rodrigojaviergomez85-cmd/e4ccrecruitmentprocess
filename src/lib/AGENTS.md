@@ -1,2 +1,2 @@
 - ADMON agenda (`/agendar/$slug`): public link, server-only tables; `book_admon_slot` locks capacity and one active booking per email; cron claims each message row once. Why: no overbooking or duplicate emails.
-- ADMON agenda WhatsApp goes only through Respond.io (`sendRespondWhatsApp`, contact upsert then message; optional template/channel env); why: the team's WhatsApp lives in Respond, and academic reminders keep their own sender untouched.
+- ADMON agenda WhatsApp uses a dedicated Make webhook to Respond with message-row idempotency keys; accepted is not delivered. Why: reuse the team's Respond connection without altering academic/email senders; Make must deduplicate and use an approved template.

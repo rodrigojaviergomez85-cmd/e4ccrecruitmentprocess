@@ -166,7 +166,7 @@ function Bookings({ bookings, whatsappAuto }: { bookings: AdmonBookingRow[]; wha
           <ul className="min-w-0 space-y-1 text-xs text-muted-foreground">
             {["confirmation", "followup_1", "followup_2", "whatsapp_reminder"].map((kind) => {
               const m = b.messages.find((x) => x.kind === kind);
-              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" && !whatsappAuto ? "Pendiente: falta conectar Respond" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : emailStatusLabel(m.status);
+              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" && !whatsappAuto ? "Pendiente: falta conectar Make a Respond" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : kind === "whatsapp_reminder" && m.status === "accepted" ? "Recibido por Make · entrega no confirmada" : emailStatusLabel(m.status);
               return <li key={kind} className="break-words"><span className="font-medium text-foreground">{MESSAGE_LABELS[kind]}:</span> {text}</li>;
             })}
           </ul>

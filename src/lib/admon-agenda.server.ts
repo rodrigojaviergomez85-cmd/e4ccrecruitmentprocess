@@ -2,7 +2,7 @@
 import type { WeeklyHours } from "./interviews";
 import { admonEmail, admonSlots, formatAgendaTime, whatsappReminderText, type AdmonAgenda } from "./admon-agenda";
 import { emailRowStatus } from "./email-status";
-import { respondConfigured, sendEmail, sendRespondWhatsApp } from "./notify.server";
+import { admonWhatsappConfigured, sendEmail, sendAdmonWhatsAppViaMake } from "./notify.server";
 
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -63,7 +63,7 @@ export async function bookAdmon(input: { slug: string; startIso: string; fullNam
 
 /**
  * Sends every due message once. Email rows are claimed before sending so overlapping runs cannot
- * duplicate them. WhatsApp always goes out through Respond.io; until it is connected,
+ * duplicate them. WhatsApp goes through Make to Respond.io; until it is connected,
  * the row waits for the staff "Enviar WhatsApp" button.
  */
 export async function dispatchAdmonMessages(bookingId?: string) {
@@ -85,12 +85,12 @@ export async function dispatchAdmonMessages(bookingId?: string) {
       continue;
     }
     const info = { fullName: booking.full_name, title: agenda.title, when: formatAgendaTime(booking.starts_at, agenda.timezone), meetingLink: agenda.meeting_link };
-    if (row.channel === "whatsapp" && !respondConfigured()) { totals.waiting += 1; continue; }
+    if (row.channel === "whatsapp" && !admonWhatsappConfigured()) { totals.waiting += 1; continue; }
     const { data: claimed } = await client.from("admon_booking_messages").update({ attempts: row.attempts + 1 })
       .eq("id", row.id).eq("status", "pending").eq("attempts", row.attempts).select("id");
     if (!claimed?.length) continue;
     let result: { ok: boolean; status: string; detail: string };
-    if (row.channel === "whatsapp") result = await sendRespondWhatsApp({ to: booking.phone, body: whatsappReminderText(info), name: booking.full_name });
+    if (row.channel === "whatsapp") result = await sendAdmonWhatsAppViaMake({ to: booking.phone, body: whatsappReminderText(info), name: booking.full_name, messageId: row.id, bookingId: row.booking_id, startsAt: booking.starts_at, meetingLink: agenda.meeting_link });
     else {
       const mail = admonEmail(row.kind as "confirmation" | "followup_1" | "followup_2", info);
       result = await sendEmail({ to: booking.email, subject: mail.subject, html: mail.html, candidateName: booking.full_name, result: `admon_agenda_${row.kind}` });
