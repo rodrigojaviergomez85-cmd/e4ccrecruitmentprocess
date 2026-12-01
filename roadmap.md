@@ -64,4 +64,5 @@
 - [x] Agenda ADMON (Agente de Atención al Cliente): link público en español, control de días/horas/fechas OFF, correo de confirmación, seguimientos 4 h y 10 min antes, botón de WhatsApp. Verificado con reserva de prueba.
 - [x] Agenda ADMON: guardar y verificar el Zoom confirmado https://zoom.us/j/97824770369.
 - [x] Agenda ADMON: preparar recordatorios WhatsApp por Make hacia Respond sin alterar correos; webhook privado guardado, pruebas aprobadas.
+- [x] Agenda ADMON: bloquear WhatsApp hasta aprobación de plantilla y confirmación del escenario Make; conservar pendientes, JSON e idempotencia, sin repetir prueba. 17 pruebas aprobadas y pausa verificada con sesión de Kenia.
 - [ ] Agenda ADMON: verificar envío real por Make → Respond; espera confirmación del escenario activo con plantilla aprobada y número de prueba autorizado. Publicación pendiente.

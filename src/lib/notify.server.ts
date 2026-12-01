@@ -125,7 +125,9 @@ export async function sendWhatsApp(opts: { to: string; body: string }): Promise<
 }
 
 export function admonWhatsappConfigured(): boolean {
-  return Boolean(process.env["MAKE_ADMON_WHATSAPP_WEBHOOK_URL"]);
+  return Boolean(process.env["MAKE_ADMON_WHATSAPP_WEBHOOK_URL"])
+    && process.env["ADMON_WHATSAPP_TEMPLATE_APPROVED"] === "true"
+    && process.env["ADMON_WHATSAPP_MAKE_READY"] === "true";
 }
 
 /**
@@ -136,6 +138,7 @@ export function admonWhatsappConfigured(): boolean {
 export async function sendAdmonWhatsAppViaMake(opts: { to: string; body: string; name?: string; messageId: string; bookingId: string; startsAt: string; meetingLink: string }): Promise<SendResult> {
   const url = process.env["MAKE_ADMON_WHATSAPP_WEBHOOK_URL"];
   if (!url) return { ok: false, status: "skipped", detail: "Falta conectar Make a Respond" };
+  if (!admonWhatsappConfigured()) return { ok: false, status: "skipped", detail: "WhatsApp en pausa: falta aprobación de plantilla y confirmación de Make" };
   const digits = opts.to.replace(/[^0-9]/g, "");
   if (digits.length < 10) return { ok: false, status: "failed", detail: "Número sin código de país" };
   try {

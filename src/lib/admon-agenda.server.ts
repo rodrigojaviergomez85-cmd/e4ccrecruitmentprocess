@@ -63,8 +63,8 @@ export async function bookAdmon(input: { slug: string; startIso: string; fullNam
 
 /**
  * Sends every due message once. Email rows are claimed before sending so overlapping runs cannot
- * duplicate them. WhatsApp goes through Make to Respond.io; until it is connected,
- * the row waits for the staff "Enviar WhatsApp" button.
+ * duplicate them. WhatsApp stays pending without claims until both the template
+ * approval and Make readiness have been explicitly confirmed.
  */
 export async function dispatchAdmonMessages(bookingId?: string) {
   const client = await db();
@@ -76,6 +76,7 @@ export async function dispatchAdmonMessages(bookingId?: string) {
   if (error) throw new Error(error.message);
   const totals = { processed: (due ?? []).length, accepted: 0, sent: 0, skipped: 0, failed: 0, waiting: 0 };
   for (const row of due ?? []) {
+    if (row.channel === "whatsapp" && !admonWhatsappConfigured()) { totals.waiting += 1; continue; }
     const booking = Array.isArray(row.admon_bookings) ? row.admon_bookings[0] : row.admon_bookings;
     const agenda = booking && (Array.isArray(booking.admon_agendas) ? booking.admon_agendas[0] : booking.admon_agendas);
     const over = !booking || !agenda || booking.status !== "scheduled" || (row.kind !== "confirmation" && new Date(booking.starts_at).getTime() < Date.now());
@@ -85,7 +86,6 @@ export async function dispatchAdmonMessages(bookingId?: string) {
       continue;
     }
     const info = { fullName: booking.full_name, title: agenda.title, when: formatAgendaTime(booking.starts_at, agenda.timezone), meetingLink: agenda.meeting_link };
-    if (row.channel === "whatsapp" && !admonWhatsappConfigured()) { totals.waiting += 1; continue; }
     const { data: claimed } = await client.from("admon_booking_messages").update({ attempts: row.attempts + 1 })
       .eq("id", row.id).eq("status", "pending").eq("attempts", row.attempts).select("id");
     if (!claimed?.length) continue;
@@ -98,7 +98,7 @@ export async function dispatchAdmonMessages(bookingId?: string) {
     const status = emailRowStatus(result);
     // A failed attempt stays pending for the next run until three attempts are used.
     const final = status === "failed" && row.attempts + 1 < 3 ? "pending" : status;
-    await client.from("admon_booking_messages").update({ status: final, sent_at: result.ok ? new Date().toISOString() : null, provider_response: result.detail.slice(0, 300) }).eq("id", row.id);
+    await client.from("admon_booking_messages").update({ status: final, sent_at: status === "sent" ? new Date().toISOString() : null, provider_response: result.detail.slice(0, 300) }).eq("id", row.id);
     if (status === "accepted") totals.accepted += 1; else if (status === "sent") totals.sent += 1; else if (status === "skipped") totals.skipped += 1; else totals.failed += 1;
   }
   return totals;

@@ -82,16 +82,11 @@ export const setAdmonBookingStatus = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Staff opened WhatsApp with the reminder: record it so nobody sends it twice. */
+/** Legacy action must never treat opening a WhatsApp link as proof of sending. */
 export const markAdmonWhatsappSent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    const { db } = await requireAdmonStaff(context.userId, context.supabase, true);
-    const { error } = await db.from("admon_booking_messages").upsert({
-      booking_id: data.id, kind: "whatsapp_reminder", channel: "whatsapp", scheduled_for: new Date().toISOString(), status: "sent",
-      sent_at: new Date().toISOString(), sent_by: context.userId, provider_response: "Enviado manualmente desde la plataforma",
-    }, { onConflict: "booking_id,kind" });
-    if (error) throw new Error("No se pudo registrar el WhatsApp.");
-    return { ok: true };
+  .handler(async ({ context }) => {
+    await requireAdmonStaff(context.userId, context.supabase, true);
+    throw new Error("No se puede marcar WhatsApp como enviado sin confirmación de Respond.");
   });

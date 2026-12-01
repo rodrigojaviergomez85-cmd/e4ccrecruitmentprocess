@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { getAdmonAgendaAdmin, markAdmonWhatsappSent, saveAdmonAgenda, setAdmonBookingStatus, type AdmonBookingRow } from "@/lib/admon-agenda.functions";
-import { BOOKING_STATUS_LABELS, MESSAGE_LABELS, WEEKDAYS_ES, validAgendaHours, whatsappLink, type AdmonAgenda, type AdmonBookingStatus } from "@/lib/admon-agenda";
+import { getAdmonAgendaAdmin, saveAdmonAgenda, setAdmonBookingStatus, type AdmonBookingRow } from "@/lib/admon-agenda.functions";
+import { BOOKING_STATUS_LABELS, MESSAGE_LABELS, WEEKDAYS_ES, validAgendaHours, type AdmonAgenda, type AdmonBookingStatus } from "@/lib/admon-agenda";
 import { emailStatusLabel } from "@/lib/email-status";
 
 const agendaOptions = queryOptions({ queryKey: ["admon-agenda"], queryFn: () => getAdmonAgendaAdmin() });
@@ -127,18 +127,13 @@ function Availability({ agenda }: { agenda: AdmonAgenda }) {
 
 function Bookings({ bookings, whatsappAuto }: { bookings: AdmonBookingRow[]; whatsappAuto: boolean }) {
   const qc = useQueryClient();
-  const setStatus = useServerFn(setAdmonBookingStatus), markSent = useServerFn(markAdmonWhatsappSent);
+  const setStatus = useServerFn(setAdmonBookingStatus);
   const [view, setView] = useState<"upcoming" | "past">("upcoming");
   const [now, setNow] = useState(0);
   useEffect(() => setNow(Date.now()), [bookings]);
   const status = useMutation({
     mutationFn: (v: { id: string; status: AdmonBookingStatus }) => setStatus({ data: v }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["admon-agenda"] }); toast.success("Entrevista actualizada"); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-  const whatsapp = useMutation({
-    mutationFn: (id: string) => markSent({ data: { id } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admon-agenda"] }),
     onError: (e: Error) => toast.error(e.message),
   });
   const isUpcoming = (b: AdmonBookingRow) => b.status === "scheduled" && new Date(b.starts_at).getTime() >= now - 3600000;
@@ -152,10 +147,9 @@ function Bookings({ bookings, whatsappAuto }: { bookings: AdmonBookingRow[]; wha
         <Button size="sm" variant={view === "past" ? "default" : "outline"} onClick={() => setView("past")}>Anteriores y canceladas</Button>
       </div>
     </div>
+    {!whatsappAuto && <p role="status" className="text-sm text-muted-foreground">WhatsApp deshabilitado · pendiente de aprobación de la plantilla y confirmación del escenario Make.</p>}
     {!shown.length ? <p className="border-y border-border py-10 text-center text-sm text-muted-foreground">{view === "upcoming" ? "Todavía no hay entrevistas agendadas." : "No hay entrevistas anteriores en los últimos 30 días."}</p> : <ul className="divide-y divide-border border-y border-border">
       {shown.map((b) => {
-        const wa = b.messages.find((m) => m.kind === "whatsapp_reminder");
-        const waSent = wa?.status === "sent";
         return <li key={b.id} className="grid gap-3 py-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.3fr)_auto]">
           <div className="min-w-0">
             <p className="break-words font-semibold">{b.full_name}</p>
@@ -166,14 +160,12 @@ function Bookings({ bookings, whatsappAuto }: { bookings: AdmonBookingRow[]; wha
           <ul className="min-w-0 space-y-1 text-xs text-muted-foreground">
             {["confirmation", "followup_1", "followup_2", "whatsapp_reminder"].map((kind) => {
               const m = b.messages.find((x) => x.kind === kind);
-              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" && !whatsappAuto ? "Pendiente: falta conectar Make a Respond" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : kind === "whatsapp_reminder" && m.status === "accepted" ? "Recibido por Make · entrega no confirmada" : emailStatusLabel(m.status);
+              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" && !whatsappAuto ? "Pendiente: plantilla por aprobar y Make por confirmar" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : kind === "whatsapp_reminder" && m.status === "accepted" ? "Recibido por Make · entrega no confirmada" : emailStatusLabel(m.status);
               return <li key={kind} className="break-words"><span className="font-medium text-foreground">{MESSAGE_LABELS[kind]}:</span> {text}</li>;
             })}
           </ul>
           <div className="flex flex-wrap items-start gap-2 lg:flex-col lg:items-stretch">
-            <Button size="sm" variant={waSent ? "outline" : "default"} asChild>
-              <a href={whatsappLink(b.phone, b.whatsappText)} target="_blank" rel="noreferrer" onClick={() => whatsapp.mutate(b.id)}><MessageCircle /> {waSent ? "Reenviar WhatsApp" : "Enviar WhatsApp"}</a>
-            </Button>
+            <Button size="sm" variant="outline" disabled><MessageCircle /> {whatsappAuto ? "WhatsApp automático" : "WhatsApp en pausa"}</Button>
             <select className={selectClass} aria-label={`Estado de ${b.full_name}`} value={b.status} disabled={status.isPending} onChange={(e) => status.mutate({ id: b.id, status: e.target.value as AdmonBookingStatus })}>
               {(Object.keys(BOOKING_STATUS_LABELS) as AdmonBookingStatus[]).map((s) => <option key={s} value={s}>{BOOKING_STATUS_LABELS[s]}</option>)}
             </select>
