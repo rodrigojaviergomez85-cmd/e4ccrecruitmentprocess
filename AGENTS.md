@@ -33,4 +33,3 @@
 - Native booking reuses token/checklist gates, locks candidate and shared capacity, and claims delivery once; why: prevent overbooking, duplicate profiles and emails.
 - Native scheduling keeps existing Calendly appointments and sync; uses weekly blocks, OFF dates and rolling 72 hours; why: preserve bookings and honor availability.
 - Agenda: timer rows merge per evaluation+user+30-min bucket; manual entries align to :00/:30. Why: half-hour blocks.
-- ADMON agenda (`/agendar/$slug`): public link, server-only tables; `book_admon_slot` locks capacity and one active booking per email; cron claims each message row once. Why: no overbooking or duplicate emails.

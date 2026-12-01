@@ -52,7 +52,7 @@ function AdmonAgendaPage() {
       <p className="text-xs text-muted-foreground">Funciona en el sitio publicado. El candidato elige día y hora, y recibe su correo de confirmación y dos correos de seguimiento.</p>
     </section>
     <Availability key={JSON.stringify(data.agenda)} agenda={data.agenda} />
-    <Bookings bookings={data.bookings} />
+    <Bookings bookings={data.bookings} whatsappAuto={data.whatsappAuto} />
   </main>;
 }
 
@@ -125,7 +125,7 @@ function Availability({ agenda }: { agenda: AdmonAgenda }) {
   </section>;
 }
 
-function Bookings({ bookings }: { bookings: AdmonBookingRow[] }) {
+function Bookings({ bookings, whatsappAuto }: { bookings: AdmonBookingRow[]; whatsappAuto: boolean }) {
   const qc = useQueryClient();
   const setStatus = useServerFn(setAdmonBookingStatus), markSent = useServerFn(markAdmonWhatsappSent);
   const [view, setView] = useState<"upcoming" | "past">("upcoming");
@@ -166,7 +166,7 @@ function Bookings({ bookings }: { bookings: AdmonBookingRow[] }) {
           <ul className="min-w-0 space-y-1 text-xs text-muted-foreground">
             {["confirmation", "followup_1", "followup_2", "whatsapp_reminder"].map((kind) => {
               const m = b.messages.find((x) => x.kind === kind);
-              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" ? "Pendiente de enviar" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : emailStatusLabel(m.status);
+              const text = !m ? "No aplica (agendó con poco tiempo)" : m.status === "pending" ? (kind === "whatsapp_reminder" && !whatsappAuto ? "Pendiente: falta conectar Respond" : `Programado: ${new Date(m.scheduled_for).toLocaleString("es", { timeZone: "America/El_Salvador", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`) : m.status === "skipped" ? "No enviado" : emailStatusLabel(m.status);
               return <li key={kind} className="break-words"><span className="font-medium text-foreground">{MESSAGE_LABELS[kind]}:</span> {text}</li>;
             })}
           </ul>
