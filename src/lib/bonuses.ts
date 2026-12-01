@@ -55,9 +55,24 @@ export const BONUS_LOST_STATUSES = ["NO SHOW", "DROP OUT BEFORE TRAINING", "DROP
 /** Statuses the Bonos screen may set; certification stays with the Trainer in Training. */
 export const BONUS_EDITABLE_STATUSES = ["RECLUTADO", "IN TRAINING", "NO SHOW", "DROP OUT BEFORE TRAINING", "DROP OUT DURING TRAINING"] as const;
 
-/** Payments exist only once the candidate is CERTIFIED and the real certification date is known. */
-export function bonusInstallments(status: string, certifiedOn: string | null | undefined, amount: number) {
-  return status === "CERTIFIED" && certifiedOn ? schedule(certifiedOn, amount) : [];
+/** What Recruitment did with one installment: still owed, already reported for payment, or cancelled because the coach was deactivated. */
+export const INSTALLMENT_STATES = ["pending", "reported", "not_applicable"] as const;
+export type InstallmentState = (typeof INSTALLMENT_STATES)[number];
+export const INSTALLMENT_STATE_LABELS: Record<InstallmentState, string> = {
+  pending: "Pendiente",
+  reported: "Reportado",
+  not_applicable: "No aplica — coach desactivado",
+};
+
+/** Payments exist only once the candidate is CERTIFIED and the real certification date is known; each one carries its number (bono 1–3) and report state. */
+export function bonusInstallments(status: string, certifiedOn: string | null | undefined, amount: number, states: Record<number, InstallmentState> = {}) {
+  if (status !== "CERTIFIED" || !certifiedOn) return [];
+  return schedule(certifiedOn, amount).map((i, n) => ({ ...i, number: n + 1, state: states[n + 1] ?? ("pending" as InstallmentState) }));
+}
+
+/** An installment is owed at a cut-off while it is still pending and its pay date has arrived (late ones stay owed until reported). */
+export function isDueAtCutoff(i: { payOn: string; state: InstallmentState }, cutoff: string): boolean {
+  return i.state === "pending" && i.payOn <= cutoff;
 }
 
 export function bonusStatusLabel(status: string): string {

@@ -6,8 +6,8 @@ import { BellRing, Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { listBonuses, setCertificationDate, type BonusRow } from "@/lib/bonuses.functions";
-import { BONUS_EDITABLE_STATUSES, BONUS_LOST_STATUSES, bonusStatusLabel, nextCutoff } from "@/lib/bonuses";
+import { listBonuses, setCertificationDate, setInstallmentState, type BonusRow } from "@/lib/bonuses.functions";
+import { BONUS_EDITABLE_STATUSES, BONUS_LOST_STATUSES, INSTALLMENT_STATES, INSTALLMENT_STATE_LABELS, bonusStatusLabel, isDueAtCutoff, nextCutoff, type InstallmentState } from "@/lib/bonuses";
 import { updateTrainingRow } from "@/lib/training.functions";
 
 export const Route = createFileRoute("/_authenticated/bonuses")({
@@ -33,6 +33,7 @@ function BonusesPage() {
   const list = useServerFn(listBonuses);
   const saveDate = useServerFn(setCertificationDate);
   const saveTraining = useServerFn(updateTrainingRow);
+  const saveInstallment = useServerFn(setInstallmentState);
   const { data, isPending } = useQuery({ queryKey: ["bonuses"], queryFn: () => list() });
   const [q, setQ] = useState("");
   const today = todaySv();
@@ -42,13 +43,13 @@ function BonusesPage() {
     const t = q.trim().toLowerCase();
     return (data ?? []).filter((r) => !t || `${r.beneficiary} ${r.candidate}`.toLowerCase().includes(t));
   }, [data, q]);
-  const due = (data ?? []).flatMap((r) => r.installments.filter((i) => i.payOn === cutoff).map((i) => ({ r, i })));
+  const due = (data ?? []).flatMap((r) => r.installments.filter((i) => isDueAtCutoff(i, cutoff)).map((i) => ({ r, i })));
   const missing = (data ?? []).filter((r) => r.trainingStatus === "CERTIFIED" && !r.certifiedOn);
 
   function exportCsv() {
-    const head = ["Tipo", "Beneficiario", "Candidato", "País", "Modalidad", "Inicio de Training", "Estado en Training", "Certificó", "Total", "Cuota", "Mes", "Monto", "Fecha de pago", "Estado"];
-    const lines = rows.flatMap((r) => (r.installments.length ? r.installments : [null]).map((i, n) =>
-      [r.kind, r.beneficiary, r.candidate, r.country, r.modality, r.trainingStart ?? "", bonusStatusLabel(r.trainingStatus), r.trainingStatus === "CERTIFIED" ? (r.certifiedOn ?? "Falta fecha") : "", r.total, i ? n + 1 : "", i?.month ?? "", i?.amount ?? "", i?.payOn ?? "", r.status].map(cell).join(",")));
+    const head = ["Tipo", "Beneficiario", "Candidato", "País", "Modalidad", "Inicio de Training", "Estado en Training", "Certificó", "Total", "Cuota", "Mes", "Monto", "Fecha de pago", "Estado de la cuota", "Estado"];
+    const lines = rows.flatMap((r) => (r.installments.length ? r.installments : [null]).map((i) =>
+      [r.kind, r.beneficiary, r.candidate, r.country, r.modality, r.trainingStart ?? "", bonusStatusLabel(r.trainingStatus), r.trainingStatus === "CERTIFIED" ? (r.certifiedOn ?? "Falta fecha") : "", r.total, i?.number ?? "", i?.month ?? "", i?.amount ?? "", i?.payOn ?? "", i ? INSTALLMENT_STATE_LABELS[i.state] : "", r.status].map(cell).join(",")));
     const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bonos_${today}.csv`; a.click();
   }
@@ -66,12 +67,20 @@ function BonusesPage() {
     } catch (e) { toast.error((e as Error).message); }
   }
 
+  async function setInstallment(r: BonusRow, installment: number, state: InstallmentState) {
+    try {
+      await saveInstallment({ data: { bonusKey: r.key, applicationId: r.applicationId, installment, state } });
+      toast.success(`Bono ${installment}: ${INSTALLMENT_STATE_LABELS[state]}`);
+      await qc.invalidateQueries({ queryKey: ["bonuses"] });
+    } catch (e) { toast.error((e as Error).message); }
+  }
+
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Bonos por pagar</h1>
-          <p className="text-sm text-muted-foreground">Todos los aprobados para Training con bono. Los pagos se calculan cuando el Trainer lo marca certificado: certificó del 1 al 15 → pago el 14; del 16 al 31 → pago el 28.</p>
+          <p className="text-sm text-muted-foreground">Todos los aprobados para Training con bono. Los pagos se calculan cuando el Trainer lo marca certificado: certificó del 1 al 15 → corte del 14; del 16 al 31 → corte del 28. Marca cada bono como Reportado, o No aplica si el coach fue desactivado.</p>
         </div>
         <div className="flex gap-2">
           <Input placeholder="Buscar nombre" value={q} onChange={(e) => setQ(e.target.value)} className="w-56" />
@@ -80,8 +89,8 @@ function BonusesPage() {
       </div>
 
       <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
-        <p className="flex items-center gap-2 font-medium"><BellRing className="h-4 w-4 text-primary" /> Próximo corte: {fmt(cutoff)} — {due.length} cuota(s), ${due.reduce((s, d) => s + d.i.amount, 0)}</p>
-        {due.length > 0 && <ul className="mt-2 text-sm">{due.map(({ r, i }) => <li key={r.key + i.month}>{r.kind}: <b>{r.beneficiary}</b>{r.kind === "Referido" ? ` (referido ${r.candidate})` : ""} — Mes {i.month}, ${i.amount}</li>)}</ul>}
+        <p className="flex items-center gap-2 font-medium"><BellRing className="h-4 w-4 text-primary" /> Próximo corte: {fmt(cutoff)} — {due.length} bono(s) por reportar, ${due.reduce((s, d) => s + d.i.amount, 0)}</p>
+        {due.length > 0 && <ul className="mt-2 text-sm">{due.map(({ r, i }) => <li key={r.key + i.number}>{r.kind}: <b>{r.beneficiary}</b>{r.kind === "Referido" ? ` (referido ${r.candidate})` : ""} — Bono {i.number} (mes {i.month}), ${i.amount}{i.payOn < cutoff ? <span className="text-destructive"> · atrasado desde el corte del {fmt(i.payOn)}</span> : ""}</li>)}</ul>}
         {missing.length > 0 && <p className="mt-2 text-sm text-destructive">{missing.length} certificado(s) sin fecha de certificación: ponla abajo para calcular sus pagos.</p>}
       </div>
 
@@ -111,7 +120,12 @@ function BonusesPage() {
                   <td className="p-3 font-medium">${r.total}</td>
                   <td className="p-3">
                     {BONUS_LOST_STATUSES.includes(r.trainingStatus) ? <span className="text-muted-foreground">No aplica</span> : r.trainingStatus !== "CERTIFIED" ? <span className="text-muted-foreground">Pendiente de certificar</span> : r.installments.length === 0 ? <span className="text-destructive">Falta fecha</span> : r.installments.map((i) => (
-                      <p key={i.month} className={i.payOn === cutoff ? "font-semibold text-primary" : i.payOn < today ? "text-muted-foreground line-through" : ""}>Mes {i.month}: ${i.amount} — {fmt(i.payOn)}</p>
+                      <div key={i.number} className="flex items-center justify-between gap-3 py-0.5">
+                        <span className={`whitespace-nowrap ${i.state !== "pending" ? "text-muted-foreground line-through" : i.payOn < cutoff ? "font-semibold text-destructive" : i.payOn === cutoff ? "font-semibold text-primary" : ""}`}>Bono {i.number} · mes {i.month}: ${i.amount} — {fmt(i.payOn)}</span>
+                        <select aria-label={`Bono ${i.number} de ${r.beneficiary} por ${r.candidate}`} className="h-8 w-56 rounded-md border border-input bg-background px-2 text-xs" value={i.state} onChange={(e) => void setInstallment(r, i.number, e.target.value as InstallmentState)}>
+                          {INSTALLMENT_STATES.map((st) => <option key={st} value={st}>{INSTALLMENT_STATE_LABELS[st]}</option>)}
+                        </select>
+                      </div>
                     ))}
                   </td>
                 </tr>

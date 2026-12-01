@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff, bonusInstallments, bonusStatusLabel, slideReferrer } from "./bonuses.ts";
+import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff, bonusInstallments, bonusStatusLabel, slideReferrer, isDueAtCutoff, INSTALLMENT_STATE_LABELS } from "./bonuses.ts";
 
 test("certified on the 10th pays on the 14th: $200 = 50 m1, 50 m3, 100 m6", () => {
   assert.deepEqual(schedule("2026-10-10", 200).map((i) => [i.amount, i.payOn]), [[50, "2026-11-14"], [50, "2027-01-14"], [100, "2027-04-14"]]);
@@ -39,4 +39,21 @@ test("referrer comes from the first interview slide; sources are not people", ()
   assert.equal(slideReferrer({ referred: "No", referrer_name: "Carlos Arroyo" }), "");
   assert.equal(slideReferrer({ referred: "Yes", referrer_name: "FB " }), "");
   assert.equal(slideReferrer({ referred: "Yes", referrer_name: "NA" }), "");
+});
+
+test("each certified bonus is numbered 1-3 and starts pending; bono 3 exists only on the $200 plan", () => {
+  assert.deepEqual(bonusInstallments("CERTIFIED", "2026-10-10", 200).map((i) => [i.number, i.state]), [[1, "pending"], [2, "pending"], [3, "pending"]]);
+  assert.deepEqual(bonusInstallments("CERTIFIED", "2026-10-10", 100).map((i) => i.number), [1, 2]);
+});
+test("a bonus can be marked reported or not applicable (coach deactivated)", () => {
+  const plan = bonusInstallments("CERTIFIED", "2026-10-10", 200, { 1: "reported", 2: "not_applicable" });
+  assert.deepEqual(plan.map((i) => i.state), ["reported", "not_applicable", "pending"]);
+  assert.equal(INSTALLMENT_STATE_LABELS.not_applicable, "No aplica — coach desactivado");
+});
+test("only pending bonuses are owed at a cut-off; late ones stay owed until reported", () => {
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "pending" }, "2026-12-14"), true);
+  assert.equal(isDueAtCutoff({ payOn: "2026-11-28", state: "pending" }, "2026-12-14"), true);
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "reported" }, "2026-12-14"), false);
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "not_applicable" }, "2026-12-14"), false);
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-28", state: "pending" }, "2026-12-14"), false);
 });
