@@ -49,3 +49,25 @@ export function nextCutoff(today: string): string {
   if (d <= 28) return `${y}-${String(m).padStart(2, "0")}-28`;
   return m === 12 ? `${y + 1}-01-14` : `${y}-${String(m + 1).padStart(2, "0")}-14`;
 }
+
+/** Roster statuses that cancel the bonus; the row stays visible as a record. */
+export const BONUS_LOST_STATUSES = ["NO SHOW", "DROP OUT BEFORE TRAINING", "DROP OUT DURING TRAINING", "NOT CERTIFIED"];
+/** Statuses the Bonos screen may set; certification stays with the Trainer in Training. */
+export const BONUS_EDITABLE_STATUSES = ["RECLUTADO", "IN TRAINING", "NO SHOW", "DROP OUT BEFORE TRAINING", "DROP OUT DURING TRAINING"] as const;
+
+/** Payments exist only once the candidate is CERTIFIED and the real certification date is known. */
+export function bonusInstallments(status: string, certifiedOn: string | null | undefined, amount: number) {
+  return status === "CERTIFIED" && certifiedOn ? schedule(certifiedOn, amount) : [];
+}
+
+export function bonusStatusLabel(status: string): string {
+  return status === "CERTIFIED" ? "CERTIFICADO" : status === "NOT CERTIFIED" ? "NO CERTIFICADO" : status === "IN TRAINING" ? "EN TRAINING" : status;
+}
+
+const NOT_A_PERSON = /^(n\/?a|none|ninguno|no|-+|fb|facebook|ig|instagram|tiktok|tik tok|linkedin|whatsapp|computrabajo|tecoloco|indeed)$/i;
+/** Referrer written on the first interview slide; "" when not referred or when the text is a source, not a person. */
+export function slideReferrer(candidate: Record<string, unknown> | null | undefined): string {
+  if (String(candidate?.["referred"] ?? "") !== "Yes") return "";
+  const name = String(candidate?.["referrer_name"] ?? "").trim().replace(/\s+/g, " ");
+  return name.length < 3 || NOT_A_PERSON.test(name) ? "" : name;
+}

@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listBonuses, setCertificationDate, type BonusRow } from "@/lib/bonuses.functions";
-import { nextCutoff } from "@/lib/bonuses";
+import { BONUS_EDITABLE_STATUSES, BONUS_LOST_STATUSES, bonusStatusLabel, nextCutoff } from "@/lib/bonuses";
+import { updateTrainingRow } from "@/lib/training.functions";
 
 export const Route = createFileRoute("/_authenticated/bonuses")({
   head: () => ({
@@ -31,6 +32,7 @@ function BonusesPage() {
   const qc = useQueryClient();
   const list = useServerFn(listBonuses);
   const saveDate = useServerFn(setCertificationDate);
+  const saveTraining = useServerFn(updateTrainingRow);
   const { data, isPending } = useQuery({ queryKey: ["bonuses"], queryFn: () => list() });
   const [q, setQ] = useState("");
   const today = todaySv();
@@ -41,12 +43,12 @@ function BonusesPage() {
     return (data ?? []).filter((r) => !t || `${r.beneficiary} ${r.candidate}`.toLowerCase().includes(t));
   }, [data, q]);
   const due = (data ?? []).flatMap((r) => r.installments.filter((i) => i.payOn === cutoff).map((i) => ({ r, i })));
-  const missing = (data ?? []).filter((r) => !r.certifiedOn);
+  const missing = (data ?? []).filter((r) => r.trainingStatus === "CERTIFIED" && !r.certifiedOn);
 
   function exportCsv() {
-    const head = ["Tipo", "Beneficiario", "Candidato", "País", "Modalidad", "Certificó", "Total", "Cuota", "Mes", "Monto", "Fecha de pago", "Estado"];
+    const head = ["Tipo", "Beneficiario", "Candidato", "País", "Modalidad", "Inicio de Training", "Estado en Training", "Certificó", "Total", "Cuota", "Mes", "Monto", "Fecha de pago", "Estado"];
     const lines = rows.flatMap((r) => (r.installments.length ? r.installments : [null]).map((i, n) =>
-      [r.kind, r.beneficiary, r.candidate, r.country, r.modality, r.certifiedOn ?? "Falta fecha", r.total, i ? n + 1 : "", i?.month ?? "", i?.amount ?? "", i?.payOn ?? "", r.status].map(cell).join(",")));
+      [r.kind, r.beneficiary, r.candidate, r.country, r.modality, r.trainingStart ?? "", bonusStatusLabel(r.trainingStatus), r.trainingStatus === "CERTIFIED" ? (r.certifiedOn ?? "Falta fecha") : "", r.total, i ? n + 1 : "", i?.month ?? "", i?.amount ?? "", i?.payOn ?? "", r.status].map(cell).join(",")));
     const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bonos_${today}.csv`; a.click();
   }
@@ -56,12 +58,20 @@ function BonusesPage() {
     catch (e) { toast.error((e as Error).message); }
   }
 
+  async function setStatus(r: BonusRow, status: (typeof BONUS_EDITABLE_STATUSES)[number]) {
+    try {
+      await saveTraining({ data: { applicationId: r.applicationId, status } });
+      toast.success("Estado guardado; también se actualizó en Training");
+      await Promise.all([qc.invalidateQueries({ queryKey: ["bonuses"] }), qc.invalidateQueries({ queryKey: ["training-roster"] })]);
+    } catch (e) { toast.error((e as Error).message); }
+  }
+
   return (
     <main className="mx-auto max-w-7xl space-y-5 px-5 py-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Bonos por pagar</h1>
-          <p className="text-sm text-muted-foreground">Solo candidatos certificados. Certificó del 1 al 15 → pago el 14; del 16 al 31 → pago el 28.</p>
+          <p className="text-sm text-muted-foreground">Todos los aprobados para Training con bono. Los pagos se calculan cuando el Trainer lo marca certificado: certificó del 1 al 15 → pago el 14; del 16 al 31 → pago el 28.</p>
         </div>
         <div className="flex gap-2">
           <Input placeholder="Buscar nombre" value={q} onChange={(e) => setQ(e.target.value)} className="w-56" />
@@ -77,11 +87,11 @@ function BonusesPage() {
 
       <div className="overflow-x-auto rounded-lg border bg-card">
         {isPending ? <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-          : rows.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No hay bonos de candidatos certificados.</p>
+          : rows.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">No hay candidatos con bono.</p>
           : (
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-              <tr><th className="p-3">Tipo</th><th className="p-3">Beneficiario</th><th className="p-3">Candidato</th><th className="p-3">Certificó</th><th className="p-3">Total</th><th className="p-3">Cuotas</th></tr>
+              <tr><th className="p-3">Tipo</th><th className="p-3">Beneficiario</th><th className="p-3">Candidato</th><th className="p-3">Inicio de Training</th><th className="p-3">Estado</th><th className="p-3">Certificó</th><th className="p-3">Total</th><th className="p-3">Cuotas</th></tr>
             </thead>
             <tbody className="divide-y">
               {rows.map((r) => (
@@ -89,10 +99,18 @@ function BonusesPage() {
                   <td className="p-3">{r.kind}</td>
                   <td className="p-3 font-medium">{r.beneficiary}</td>
                   <td className="p-3">{r.candidate}<p className="text-xs text-muted-foreground">{r.country} · {r.modality || "—"}</p></td>
-                  <td className="p-3"><Input type="date" className="h-8 w-40" defaultValue={r.certifiedOn ?? ""} onBlur={(e) => e.target.value && e.target.value !== r.certifiedOn && setDate(r, e.target.value)} /></td>
+                  <td className="p-3 whitespace-nowrap">{r.trainingStart ? fmt(r.trainingStart) : "—"}</td>
+                  <td className="p-3">
+                    {(BONUS_EDITABLE_STATUSES as readonly string[]).includes(r.trainingStatus) ? (
+                      <select aria-label={`Estado de ${r.candidate}`} className="h-8 rounded-md border border-input bg-background px-2 text-xs" value={r.trainingStatus} onChange={(e) => void setStatus(r, e.target.value as (typeof BONUS_EDITABLE_STATUSES)[number])}>
+                        {BONUS_EDITABLE_STATUSES.map((s) => <option key={s} value={s}>{bonusStatusLabel(s)}</option>)}
+                      </select>
+                    ) : <span className={r.trainingStatus === "CERTIFIED" ? "rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground" : "text-xs font-medium"}>{bonusStatusLabel(r.trainingStatus)}</span>}
+                  </td>
+                  <td className="p-3">{r.trainingStatus === "CERTIFIED" ? <Input type="date" aria-label={`Fecha de certificación de ${r.candidate}`} className="h-8 w-40" defaultValue={r.certifiedOn ?? ""} onBlur={(e) => e.target.value && e.target.value !== r.certifiedOn && setDate(r, e.target.value)} /> : <span className="text-muted-foreground">—</span>}</td>
                   <td className="p-3 font-medium">${r.total}</td>
                   <td className="p-3">
-                    {r.installments.length === 0 ? <span className="text-destructive">Falta fecha</span> : r.installments.map((i) => (
+                    {BONUS_LOST_STATUSES.includes(r.trainingStatus) ? <span className="text-muted-foreground">No aplica</span> : r.trainingStatus !== "CERTIFIED" ? <span className="text-muted-foreground">Pendiente de certificar</span> : r.installments.length === 0 ? <span className="text-destructive">Falta fecha</span> : r.installments.map((i) => (
                       <p key={i.month} className={i.payOn === cutoff ? "font-semibold text-primary" : i.payOn < today ? "text-muted-foreground line-through" : ""}>Mes {i.month}: ${i.amount} — {fmt(i.payOn)}</p>
                     ))}
                   </td>

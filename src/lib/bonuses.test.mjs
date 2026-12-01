@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff } from "./bonuses.ts";
+import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff, bonusInstallments, bonusStatusLabel, slideReferrer } from "./bonuses.ts";
 
 test("certified on the 10th pays on the 14th: $200 = 50 m1, 50 m3, 100 m6", () => {
   assert.deepEqual(schedule("2026-10-10", 200).map((i) => [i.amount, i.payOn]), [[50, "2026-11-14"], [50, "2027-01-14"], [100, "2027-04-14"]]);
@@ -24,4 +24,19 @@ test("hiring bonus amount parsed; none = 0", () => {
 test("next cut-off", () => {
   assert.equal(nextCutoff("2026-11-16"), "2026-11-28");
   assert.equal(nextCutoff("2026-12-30"), "2027-01-14");
+});
+test("payments start only when certified with a date; dropouts keep the record without payments", () => {
+  assert.equal(bonusInstallments("CERTIFIED", "2026-10-10", 100).length, 2);
+  assert.deepEqual(bonusInstallments("CERTIFIED", null, 100), []);
+  assert.deepEqual(bonusInstallments("IN TRAINING", "2026-10-10", 100), []);
+  assert.deepEqual(bonusInstallments("DROP OUT BEFORE TRAINING", "2026-10-10", 100), []);
+});
+test("trainer's CERTIFIED shows as CERTIFICADO", () => {
+  assert.equal(bonusStatusLabel("CERTIFIED"), "CERTIFICADO");
+});
+test("referrer comes from the first interview slide; sources are not people", () => {
+  assert.equal(slideReferrer({ referred: "Yes", referrer_name: " CARLOS  ARROYO " }), "CARLOS ARROYO");
+  assert.equal(slideReferrer({ referred: "No", referrer_name: "Carlos Arroyo" }), "");
+  assert.equal(slideReferrer({ referred: "Yes", referrer_name: "FB " }), "");
+  assert.equal(slideReferrer({ referred: "Yes", referrer_name: "NA" }), "");
 });

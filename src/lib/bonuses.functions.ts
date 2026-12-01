@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { hiringBonusAmount, referralBonusAmount, schedule } from "./bonuses";
+import { bonusInstallments, hiringBonusAmount, referralBonusAmount, slideReferrer } from "./bonuses";
+import { TRAINING_KEYS } from "./manager-scorecard";
 
 async function requireBonusStaff(userId: string) {
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
@@ -19,49 +20,51 @@ async function requireBonusStaff(userId: string) {
 
 export type BonusRow = {
   key: string; applicationId: string; kind: "Hiring bonus" | "Referido"; beneficiary: string; candidate: string;
-  country: string; modality: string; certifiedOn: string | null; total: number;
+  country: string; modality: string; trainingStart: string | null; trainingStatus: string; certifiedOn: string | null; total: number;
   installments: { month: number; amount: number; payOn: string }[]; status: string;
 };
 
-/** One row per payable bonus: hiring bonus of certified candidates and referral bonus of certified referrals. */
+/** One row per bonus of every candidate approved for Training; payments appear once the Trainer certifies. */
 export const listBonuses = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { db } = await requireBonusStaff(context.userId);
-    const { data: roster } = await db.from("training_roster").select("application_id, outcome_at, agreed_schedule").eq("certification", "CERTIFIED");
-    const ids = (roster ?? []).map((r) => r.application_id);
-    if (!ids.length) return [] as BonusRow[];
-    const [{ data: apps }, { data: evals }, { data: refs }] = await Promise.all([
-      db.from("applications").select("id, full_name, email, country, recruitment_progress(work_modality)").in("id", ids),
-      db.from("interview_evaluations").select("application_id, hiring_bonus, attempt_number, final_result").in("application_id", ids).eq("final_result", "Approved for last step"),
+    const [{ data: apps, error }, { data: refs }] = await Promise.all([
+      db.from("applications")
+        .select("id, full_name, email, country, recruitment_progress(work_modality), training_roster(status, certification, wave_start, outcome_at, agreed_schedule), interview_evaluations(attempt_number, hiring_bonus, final_result, sections, is_test), manager_evaluations(attempt_number, final_decision, evidence)")
+        .eq("status", "Approved for Training").is("archived_at", null).limit(5000),
       db.from("referrals").select("id, application_id, referred_email, bonus_status, referrers(full_name)").limit(5000),
     ]);
-    const appById = new Map((apps ?? []).map((a) => [a.id, a]));
-    const byEmail = new Map((apps ?? []).map((a) => [a.email.trim().toLowerCase(), a.id]));
-    const bonusOf = new Map<string, { attempt: number; text: string | null }>();
-    for (const e of evals ?? []) {
-      const prev = bonusOf.get(e.application_id);
-      if (!prev || e.attempt_number > prev.attempt) bonusOf.set(e.application_id, { attempt: e.attempt_number, text: e.hiring_bonus });
-    }
+    if (error) throw new Error(error.message);
+    const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
     const rows: BonusRow[] = [];
-    for (const r of roster ?? []) {
-      const a = appById.get(r.application_id);
-      if (!a) continue;
-      const prog = (Array.isArray(a.recruitment_progress) ? a.recruitment_progress[0] : a.recruitment_progress) as { work_modality?: string | null } | null;
-      const modality = prog?.work_modality ?? "";
-      const online = /online/i.test(modality);
-      const base = { applicationId: a.id, candidate: a.full_name, country: a.country, modality, certifiedOn: r.outcome_at };
-      const hb = hiringBonusAmount(bonusOf.get(a.id)?.text);
-      if (hb) rows.push({ ...base, key: `h-${a.id}`, kind: "Hiring bonus", beneficiary: a.full_name, total: hb, installments: r.outcome_at ? schedule(r.outcome_at, hb) : [], status: "" });
-      for (const ref of refs ?? []) {
-        const linked = ref.application_id ?? (ref.referred_email ? byEmail.get(ref.referred_email.trim().toLowerCase()) : undefined);
-        if (linked !== a.id) continue;
-        const amt = referralBonusAmount(online, r.agreed_schedule);
+    for (const a of apps ?? []) {
+      const ev = [...(a.interview_evaluations ?? [])]
+        .filter((e) => e.final_result === "Approved for last step" && !e.is_test)
+        .sort((x, y) => (y.attempt_number ?? 0) - (x.attempt_number ?? 0))[0];
+      const mgr = [...(a.manager_evaluations ?? [])]
+        .filter((e) => e.final_decision === "Approved for Training")
+        .sort((x, y) => (y.attempt_number ?? 0) - (x.attempt_number ?? 0))[0];
+      const evidence = (mgr?.evidence as Record<string, string> | null) ?? {};
+      const r = one(a.training_roster);
+      const modality = one(a.recruitment_progress)?.work_modality ?? "";
+      const trainingStatus = r?.certification === "CERTIFIED" || r?.certification === "NOT CERTIFIED" ? r.certification : (r?.status ?? "RECLUTADO");
+      const certifiedOn = trainingStatus === "CERTIFIED" ? (r?.outcome_at ?? null) : null;
+      const base = { applicationId: a.id, candidate: a.full_name, country: a.country, modality, trainingStart: r?.wave_start ?? (evidence[TRAINING_KEYS.startDate] || null), trainingStatus, certifiedOn };
+      const hb = hiringBonusAmount(ev?.hiring_bonus);
+      if (hb) rows.push({ ...base, key: `h-${a.id}`, kind: "Hiring bonus", beneficiary: a.full_name, total: hb, installments: bonusInstallments(trainingStatus, certifiedOn, hb), status: "" });
+      const refAmount = referralBonusAmount(/online/i.test(modality), r?.agreed_schedule || evidence[TRAINING_KEYS.schedule]);
+      const email = a.email.trim().toLowerCase();
+      const linked = (refs ?? []).filter((ref) => (ref.application_id ? ref.application_id === a.id : ref.referred_email?.trim().toLowerCase() === email));
+      for (const ref of linked) {
         const referrer = (ref.referrers as { full_name?: string } | null)?.full_name ?? "—";
-        rows.push({ ...base, key: `r-${ref.id}`, kind: "Referido", beneficiary: referrer, total: amt, installments: r.outcome_at ? schedule(r.outcome_at, amt) : [], status: ref.bonus_status });
+        rows.push({ ...base, key: `r-${ref.id}`, kind: "Referido", beneficiary: referrer, total: refAmount, installments: bonusInstallments(trainingStatus, certifiedOn, refAmount), status: ref.bonus_status });
       }
+      // The referrer written on the first interview slide counts when the Referrals module has no record for this candidate.
+      const slide = linked.length ? "" : slideReferrer((ev?.sections as Record<string, Record<string, unknown>> | null)?.["candidate"]);
+      if (slide) rows.push({ ...base, key: `e-${a.id}`, kind: "Referido", beneficiary: slide, total: refAmount, installments: bonusInstallments(trainingStatus, certifiedOn, refAmount), status: "" });
     }
-    return rows.sort((x, y) => (x.certifiedOn ?? "").localeCompare(y.certifiedOn ?? ""));
+    return rows.sort((x, y) => (y.trainingStart ?? "").localeCompare(x.trainingStart ?? "") || x.candidate.localeCompare(y.candidate));
   });
 
 /** Records the real certification date that starts the bonus count. */
