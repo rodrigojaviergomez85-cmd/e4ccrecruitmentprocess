@@ -30,12 +30,14 @@ import { Route as AuthenticatedScorecardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated/staff'
 import { Route as AuthenticatedTrainingRouteImport } from './routes/_authenticated/training'
+import { Route as AgendarSlugRouteImport } from './routes/agendar.$slug'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ProcessIdRouteImport } from './routes/process.$id'
 import { Route as RespondTokenRouteImport } from './routes/respond.$token'
 import { Route as ScheduleTokenRouteImport } from './routes/schedule.$token'
 import { Route as AuthenticatedAdmonIndexRouteImport } from './routes/_authenticated/admon.index'
 import { Route as AuthenticatedAdmonIdRouteImport } from './routes/_authenticated/admon.$id'
+import { Route as AuthenticatedAdmonAgendaRouteImport } from './routes/_authenticated/admon.agenda'
 import { Route as AuthenticatedAdmonLeadsRouteImport } from './routes/_authenticated/admon.leads'
 import { Route as AuthenticatedAdmonTrainingRouteImport } from './routes/_authenticated/admon.training'
 import { Route as AuthenticatedCandidatesIdRouteImport } from './routes/_authenticated/candidates.$id'
@@ -45,6 +47,7 @@ import { Route as AuthenticatedEvaluationsApplicationIdRouteImport } from './rou
 import { Route as AuthenticatedSecondFilterIndexRouteImport } from './routes/_authenticated/second-filter.index'
 import { Route as AuthenticatedSecondFilterApplicationIdRouteImport } from './routes/_authenticated/second-filter.$applicationId'
 import { Route as ApiPublicSpeedTestRouteImport } from './routes/api/public/speed-test'
+import { Route as ApiPublicCronAdmonAgendaRouteImport } from './routes/api/public/cron/admon-agenda'
 import { Route as ApiPublicCronRemindersRouteImport } from './routes/api/public/cron/reminders'
 import { Route as ApiPublicSheetsInterviewsRouteImport } from './routes/api/public/sheets/interviews'
 import { Route as ApiPublicSheetsLeadEditsRouteImport } from './routes/api/public/sheets/lead-edits'
@@ -155,6 +158,11 @@ const AuthenticatedTrainingRoute = AuthenticatedTrainingRouteImport.update({
   path: '/training',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AgendarSlugRoute = AgendarSlugRouteImport.update({
+  id: '/agendar/$slug',
+  path: '/agendar/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
@@ -185,6 +193,12 @@ const AuthenticatedAdmonIdRoute = AuthenticatedAdmonIdRouteImport.update({
   path: '/admon/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAdmonAgendaRoute =
+  AuthenticatedAdmonAgendaRouteImport.update({
+    id: '/admon/agenda',
+    path: '/admon/agenda',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdmonLeadsRoute = AuthenticatedAdmonLeadsRouteImport.update({
   id: '/admon/leads',
   path: '/admon/leads',
@@ -237,6 +251,12 @@ const ApiPublicSpeedTestRoute = ApiPublicSpeedTestRouteImport.update({
   path: '/api/public/speed-test',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCronAdmonAgendaRoute =
+  ApiPublicCronAdmonAgendaRouteImport.update({
+    id: '/api/public/cron/admon-agenda',
+    path: '/api/public/cron/admon-agenda',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicCronRemindersRoute = ApiPublicCronRemindersRouteImport.update({
   id: '/api/public/cron/reminders',
   path: '/api/public/cron/reminders',
@@ -282,11 +302,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
   '/training': typeof AuthenticatedTrainingRoute
+  '/agendar/$slug': typeof AgendarSlugRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
   '/admon/$id': typeof AuthenticatedAdmonIdRoute
+  '/admon/agenda': typeof AuthenticatedAdmonAgendaRoute
   '/admon/leads': typeof AuthenticatedAdmonLeadsRoute
   '/admon/training': typeof AuthenticatedAdmonTrainingRoute
   '/candidates/$id': typeof AuthenticatedCandidatesIdRoute
@@ -297,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/admon/': typeof AuthenticatedAdmonIndexRoute
   '/evaluations/': typeof AuthenticatedEvaluationsIndexRoute
   '/second-filter/': typeof AuthenticatedSecondFilterIndexRoute
+  '/api/public/cron/admon-agenda': typeof ApiPublicCronAdmonAgendaRoute
   '/api/public/cron/reminders': typeof ApiPublicCronRemindersRoute
   '/api/public/sheets/interviews': typeof ApiPublicSheetsInterviewsRoute
   '/api/public/sheets/lead-edits': typeof ApiPublicSheetsLeadEditsRoute
@@ -323,11 +346,13 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
   '/training': typeof AuthenticatedTrainingRoute
+  '/agendar/$slug': typeof AgendarSlugRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
   '/admon/$id': typeof AuthenticatedAdmonIdRoute
+  '/admon/agenda': typeof AuthenticatedAdmonAgendaRoute
   '/admon/leads': typeof AuthenticatedAdmonLeadsRoute
   '/admon/training': typeof AuthenticatedAdmonTrainingRoute
   '/candidates/$id': typeof AuthenticatedCandidatesIdRoute
@@ -338,6 +363,7 @@ export interface FileRoutesByTo {
   '/admon': typeof AuthenticatedAdmonIndexRoute
   '/evaluations': typeof AuthenticatedEvaluationsIndexRoute
   '/second-filter': typeof AuthenticatedSecondFilterIndexRoute
+  '/api/public/cron/admon-agenda': typeof ApiPublicCronAdmonAgendaRoute
   '/api/public/cron/reminders': typeof ApiPublicCronRemindersRoute
   '/api/public/sheets/interviews': typeof ApiPublicSheetsInterviewsRoute
   '/api/public/sheets/lead-edits': typeof ApiPublicSheetsLeadEditsRoute
@@ -366,11 +392,13 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/staff': typeof AuthenticatedStaffRoute
   '/_authenticated/training': typeof AuthenticatedTrainingRoute
+  '/agendar/$slug': typeof AgendarSlugRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
   '/_authenticated/admon/$id': typeof AuthenticatedAdmonIdRoute
+  '/_authenticated/admon/agenda': typeof AuthenticatedAdmonAgendaRoute
   '/_authenticated/admon/leads': typeof AuthenticatedAdmonLeadsRoute
   '/_authenticated/admon/training': typeof AuthenticatedAdmonTrainingRoute
   '/_authenticated/candidates/$id': typeof AuthenticatedCandidatesIdRoute
@@ -381,6 +409,7 @@ export interface FileRoutesById {
   '/_authenticated/admon/': typeof AuthenticatedAdmonIndexRoute
   '/_authenticated/evaluations/': typeof AuthenticatedEvaluationsIndexRoute
   '/_authenticated/second-filter/': typeof AuthenticatedSecondFilterIndexRoute
+  '/api/public/cron/admon-agenda': typeof ApiPublicCronAdmonAgendaRoute
   '/api/public/cron/reminders': typeof ApiPublicCronRemindersRoute
   '/api/public/sheets/interviews': typeof ApiPublicSheetsInterviewsRoute
   '/api/public/sheets/lead-edits': typeof ApiPublicSheetsLeadEditsRoute
@@ -409,11 +438,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/training'
+    | '/agendar/$slug'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
     | '/admon/$id'
+    | '/admon/agenda'
     | '/admon/leads'
     | '/admon/training'
     | '/candidates/$id'
@@ -424,6 +455,7 @@ export interface FileRouteTypes {
     | '/admon/'
     | '/evaluations/'
     | '/second-filter/'
+    | '/api/public/cron/admon-agenda'
     | '/api/public/cron/reminders'
     | '/api/public/sheets/interviews'
     | '/api/public/sheets/lead-edits'
@@ -450,11 +482,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/training'
+    | '/agendar/$slug'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
     | '/admon/$id'
+    | '/admon/agenda'
     | '/admon/leads'
     | '/admon/training'
     | '/candidates/$id'
@@ -465,6 +499,7 @@ export interface FileRouteTypes {
     | '/admon'
     | '/evaluations'
     | '/second-filter'
+    | '/api/public/cron/admon-agenda'
     | '/api/public/cron/reminders'
     | '/api/public/sheets/interviews'
     | '/api/public/sheets/lead-edits'
@@ -492,11 +527,13 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/staff'
     | '/_authenticated/training'
+    | '/agendar/$slug'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
     | '/_authenticated/admon/$id'
+    | '/_authenticated/admon/agenda'
     | '/_authenticated/admon/leads'
     | '/_authenticated/admon/training'
     | '/_authenticated/candidates/$id'
@@ -507,6 +544,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admon/'
     | '/_authenticated/evaluations/'
     | '/_authenticated/second-filter/'
+    | '/api/public/cron/admon-agenda'
     | '/api/public/cron/reminders'
     | '/api/public/sheets/interviews'
     | '/api/public/sheets/lead-edits'
@@ -524,10 +562,12 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   RetakeRoute: typeof RetakeRoute
   SpeedTestRoute: typeof SpeedTestRoute
+  AgendarSlugRoute: typeof AgendarSlugRoute
   ProcessIdRoute: typeof ProcessIdRoute
   RespondTokenRoute: typeof RespondTokenRoute
   ScheduleTokenRoute: typeof ScheduleTokenRoute
   ApiPublicSpeedTestRoute: typeof ApiPublicSpeedTestRoute
+  ApiPublicCronAdmonAgendaRoute: typeof ApiPublicCronAdmonAgendaRoute
   ApiPublicCronRemindersRoute: typeof ApiPublicCronRemindersRoute
   ApiPublicSheetsInterviewsRoute: typeof ApiPublicSheetsInterviewsRoute
   ApiPublicSheetsLeadEditsRoute: typeof ApiPublicSheetsLeadEditsRoute
@@ -683,6 +723,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTrainingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/agendar/$slug': {
+      id: '/agendar/$slug'
+      path: '/agendar/$slug'
+      fullPath: '/agendar/$slug'
+      preLoaderRoute: typeof AgendarSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/callback'
@@ -723,6 +770,13 @@ declare module '@tanstack/react-router' {
       path: '/admon/$id'
       fullPath: '/admon/$id'
       preLoaderRoute: typeof AuthenticatedAdmonIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admon/agenda': {
+      id: '/_authenticated/admon/agenda'
+      path: '/admon/agenda'
+      fullPath: '/admon/agenda'
+      preLoaderRoute: typeof AuthenticatedAdmonAgendaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admon/leads': {
@@ -788,6 +842,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicSpeedTestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/cron/admon-agenda': {
+      id: '/api/public/cron/admon-agenda'
+      path: '/api/public/cron/admon-agenda'
+      fullPath: '/api/public/cron/admon-agenda'
+      preLoaderRoute: typeof ApiPublicCronAdmonAgendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/reminders': {
       id: '/api/public/cron/reminders'
       path: '/api/public/cron/reminders'
@@ -832,6 +893,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
   AuthenticatedTrainingRoute: typeof AuthenticatedTrainingRoute
   AuthenticatedAdmonIdRoute: typeof AuthenticatedAdmonIdRoute
+  AuthenticatedAdmonAgendaRoute: typeof AuthenticatedAdmonAgendaRoute
   AuthenticatedAdmonLeadsRoute: typeof AuthenticatedAdmonLeadsRoute
   AuthenticatedAdmonTrainingRoute: typeof AuthenticatedAdmonTrainingRoute
   AuthenticatedCandidatesIdRoute: typeof AuthenticatedCandidatesIdRoute
@@ -856,6 +918,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedStaffRoute: AuthenticatedStaffRoute,
   AuthenticatedTrainingRoute: AuthenticatedTrainingRoute,
   AuthenticatedAdmonIdRoute: AuthenticatedAdmonIdRoute,
+  AuthenticatedAdmonAgendaRoute: AuthenticatedAdmonAgendaRoute,
   AuthenticatedAdmonLeadsRoute: AuthenticatedAdmonLeadsRoute,
   AuthenticatedAdmonTrainingRoute: AuthenticatedAdmonTrainingRoute,
   AuthenticatedCandidatesIdRoute: AuthenticatedCandidatesIdRoute,
@@ -893,10 +956,12 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   RetakeRoute: RetakeRoute,
   SpeedTestRoute: SpeedTestRoute,
+  AgendarSlugRoute: AgendarSlugRoute,
   ProcessIdRoute: ProcessIdRoute,
   RespondTokenRoute: RespondTokenRoute,
   ScheduleTokenRoute: ScheduleTokenRoute,
   ApiPublicSpeedTestRoute: ApiPublicSpeedTestRoute,
+  ApiPublicCronAdmonAgendaRoute: ApiPublicCronAdmonAgendaRoute,
   ApiPublicCronRemindersRoute: ApiPublicCronRemindersRoute,
   ApiPublicSheetsInterviewsRoute: ApiPublicSheetsInterviewsRoute,
   ApiPublicSheetsLeadEditsRoute: ApiPublicSheetsLeadEditsRoute,

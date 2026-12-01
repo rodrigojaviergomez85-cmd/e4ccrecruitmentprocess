@@ -14,6 +14,173 @@ export type Database = {
   }
   public: {
     Tables: {
+      admon_agendas: {
+        Row: {
+          active: boolean
+          capacity: number
+          created_at: string
+          duration_minutes: number
+          id: string
+          max_days_ahead: number
+          meeting_link: string
+          min_notice_hours: number
+          off_dates: string[]
+          slug: string
+          timezone: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+          weekly_hours: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          capacity?: number
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          max_days_ahead?: number
+          meeting_link?: string
+          min_notice_hours?: number
+          off_dates?: string[]
+          slug: string
+          timezone?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          weekly_hours?: NonNullable<Json>
+        }
+        Update: {
+          active?: boolean
+          capacity?: number
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          max_days_ahead?: number
+          meeting_link?: string
+          min_notice_hours?: number
+          off_dates?: string[]
+          slug?: string
+          timezone?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          weekly_hours?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      admon_booking_messages: {
+        Row: {
+          attempts: number
+          booking_id: string
+          channel: string
+          created_at: string
+          id: string
+          kind: string
+          provider_response: string | null
+          scheduled_for: string
+          sent_at: string | null
+          sent_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          booking_id: string
+          channel: string
+          created_at?: string
+          id?: string
+          kind: string
+          provider_response?: string | null
+          scheduled_for: string
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          booking_id?: string
+          channel?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          provider_response?: string | null
+          scheduled_for?: string
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admon_booking_messages_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "admon_bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admon_bookings: {
+        Row: {
+          agenda_id: string
+          created_at: string
+          email: string
+          ends_at: string
+          full_name: string
+          id: string
+          lead_id: string | null
+          phone: string
+          starts_at: string
+          status: string
+          status_at: string | null
+          status_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agenda_id: string
+          created_at?: string
+          email: string
+          ends_at: string
+          full_name: string
+          id?: string
+          lead_id?: string | null
+          phone: string
+          starts_at: string
+          status?: string
+          status_at?: string | null
+          status_by?: string | null
+        }
+        Update: {
+          agenda_id?: string
+          created_at?: string
+          email?: string
+          ends_at?: string
+          full_name?: string
+          id?: string
+          lead_id?: string | null
+          phone?: string
+          starts_at?: string
+          status?: string
+          status_at?: string | null
+          status_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admon_bookings_agenda_id_fkey"
+            columns: ["agenda_id"]
+            isOneToOne: false
+            referencedRelation: "admon_agendas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admon_bookings_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "admon_leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admon_candidates: {
         Row: {
           branch: string
@@ -2717,6 +2884,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      book_admon_slot: {
+        Args: {
+          p_agenda: string
+          p_email: string
+          p_lead: string
+          p_name: string
+          p_phone: string
+          p_start: string
+        }
+        Returns: string
+      }
       book_appointment: {
         Args: {
           _application_id: string

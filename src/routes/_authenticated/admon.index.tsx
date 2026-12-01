@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown, Loader2, Plus, Search, X } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,6 +96,7 @@ function AdmonList() {
             <Button variant="outline" asChild className="flex-1 sm:flex-none">
               <Link to="/admon/leads"><Search /> Leads ADMON</Link>
             </Button>
+            <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/agenda"><CalendarDays /> Agenda ADMON</Link></Button>
             <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/training">Training ADMON <ArrowRight /></Link></Button>
             <Button onClick={() => setOpen(true)} className="flex-1 sm:flex-none"><Plus /> Nuevo candidato</Button>
           </div>

@@ -61,3 +61,5 @@
 - [x] Horario editable de lunes a sábado, días OFF y regla de 72 horas (ventana máxima de 72 horas confirmada).
 - [x] Limitar reservas a las próximas 72 horas (confirmado), excluyendo domingo y días OFF.
 - [x] Rediseñar Agenda con cinco prioridades A1–A5 guardables y cuaderno por bloques de 30 minutos; conservar resumen semanal. Persistencia, recarga, 15 pruebas y móvil verificados.
+- [x] Agenda ADMON (Agente de Atención al Cliente): link público en español, control de días/horas/fechas OFF, correo de confirmación, seguimientos 4 h y 10 min antes, botón de WhatsApp. Verificado con reserva de prueba.
+- [ ] Agenda ADMON: poner el enlace de Zoom y definir WhatsApp automático o manual (espera respuesta de Kenia).
