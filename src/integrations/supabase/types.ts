@@ -187,6 +187,7 @@ export type Database = {
           country: string
           created_at: string
           created_by: string | null
+          cv_files: NonNullable<Json>
           cv_link: string
           email: string
           full_name: string
@@ -218,6 +219,7 @@ export type Database = {
           country?: string
           created_at?: string
           created_by?: string | null
+          cv_files?: NonNullable<Json>
           cv_link?: string
           email?: string
           full_name: string
@@ -248,6 +250,7 @@ export type Database = {
           country?: string
           created_at?: string
           created_by?: string | null
+          cv_files?: NonNullable<Json>
           cv_link?: string
           email?: string
           full_name?: string

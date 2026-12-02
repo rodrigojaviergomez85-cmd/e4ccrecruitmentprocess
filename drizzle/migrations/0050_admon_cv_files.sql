@@ -1,0 +1,2 @@
+ALTER TABLE public.admon_candidates ADD COLUMN IF NOT EXISTS cv_files jsonb NOT NULL DEFAULT '[]'::jsonb;
+COMMENT ON COLUMN public.admon_candidates.cv_files IS 'CV photos/files stored in the private admon-cvs bucket: [{path, name, type, size, by, at}]';

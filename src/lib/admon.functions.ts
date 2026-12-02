@@ -34,6 +34,7 @@ export type AdmonCandidate = {
   reference_calls: { result: string; comment: string; by?: string | null; at?: string | null }[];
   training_status: "pending" | "in_training" | "dropout" | "completed";
   training_comment: string;
+  cv_files?: import("./admon-cv").AdmonCvFile[] | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })

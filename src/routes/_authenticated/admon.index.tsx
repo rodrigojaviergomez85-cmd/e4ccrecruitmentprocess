@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CvFilePicker, useAdmonCvUpload } from "@/components/admon/CvFiles";
+import { CV_MAX_FILES } from "@/lib/admon-cv";
 import { createAdmon, listAdmon, type AdmonCandidate } from "@/lib/admon.functions";
 import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, STAGE_LABELS, matchesResult, type AdmonResultFilter, type AdmonStage } from "@/lib/admon";
 import { cn } from "@/lib/utils";
@@ -284,6 +286,8 @@ function NewCandidate({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const empty = { full_name: "", email: "", phone: "", cv_link: "", country: "", branch: "", position: "" };
   const [f, setF] = useState(empty);
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const upload = useAdmonCvUpload();
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   async function submit() {
@@ -291,8 +295,9 @@ function NewCandidate({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
     setBusy(true);
     try {
       const { id } = await create({ data: f });
+      if (files.length) await upload(id, files, 0);
       await qc.invalidateQueries({ queryKey: admonQuery.queryKey });
-      setF(empty); onOpenChange(false);
+      setF(empty); setFiles([]); onOpenChange(false);
       await navigate({ to: "/admon/$id", params: { id } });
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   }
@@ -305,7 +310,13 @@ function NewCandidate({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           <div className="sm:col-span-2"><Label>Nombre completo *</Label><Input value={f.full_name} onChange={set("full_name")} /></div>
           <div><Label>Correo</Label><Input type="email" value={f.email} onChange={set("email")} /></div>
           <div><Label>Teléfono</Label><Input value={f.phone} onChange={set("phone")} /></div>
-          <div className="sm:col-span-2"><Label>Link del CV</Label><Input value={f.cv_link} onChange={set("cv_link")} placeholder="https://" /></div>
+          <div className="space-y-2 sm:col-span-2"><Label htmlFor="new-cv-link">CV: pega el link o adjunta fotos / archivo</Label><Input id="new-cv-link" value={f.cv_link} onChange={set("cv_link")} placeholder="https://" />
+            <div className="flex flex-wrap items-center gap-2">
+              <CvFilePicker busy={busy} onPick={(picked) => setFiles((cur) => [...cur, ...picked].slice(0, CV_MAX_FILES))} />
+              <span className="text-xs text-muted-foreground">Fotos o PDF, hasta 10 MB cada uno.</span>
+            </div>
+            {files.length > 0 && <ul className="space-y-1 text-sm">{files.map((file, i) => <li key={`${file.name}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><span className="truncate">{file.name}</span><Button type="button" variant="ghost" size="sm" onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>Quitar</Button></li>)}</ul>}
+          </div>
           <div className="sm:col-span-2"><Label>Puesto *</Label>
             <select className={selectCls} value={f.position} onChange={set("position")}><option value="">Elegir…</option>{ADMON_POSITIONS.map((p) => <option key={p}>{p}</option>)}</select></div>
           <div><Label>País</Label>

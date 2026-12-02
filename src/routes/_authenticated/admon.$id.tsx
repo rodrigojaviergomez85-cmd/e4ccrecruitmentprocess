@@ -16,6 +16,8 @@ import {
 import { cn } from "@/lib/utils";
 import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
 import { EditAdmonBasics } from "@/components/admon/EditBasics";
+import { AdmonCvFiles } from "@/components/admon/CvFiles";
+import { canAttachAdmonCv } from "@/lib/admon-cv";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 
 export const Route = createFileRoute("/_authenticated/admon/$id")({
@@ -68,6 +70,7 @@ function AdmonDetail() {
             {(!data.operationsOnly || (data.canScreen && c.stage === "screening")) && <EditAdmonBasics candidate={c} />}
           </div>
         </div>
+        <div className="mt-4"><AdmonCvFiles candidate={c} editable={canAttachAdmonCv(data, c.stage)} /></div>
         <nav className="mt-5 grid grid-cols-3 gap-2" aria-label="Etapas">
           {STEPS.map((s, i) => {
             const decision = c[`${s}_decision`];
