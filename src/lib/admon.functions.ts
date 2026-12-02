@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { nextStage, type AdmonStage } from "./admon";
+import { admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 
 export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<Database>, fullOnly = false) {
@@ -15,16 +15,11 @@ export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<D
     authDb.from("staff_profiles").select("active, email").eq("user_id", userId).maybeSingle(),
   ]);
   const tier = staffTier((roles ?? []).map((r) => r.role as string));
-  // Restricted ADMON interviewers (Operations / Technical) only touch the stages assigned to them.
-  const operationsOnly = !tier.isStaff && (tier.isOperationsManager || tier.isTechnicalInterviewer);
-  const myStages: ("operations" | "technical")[] = operationsOnly
-    ? [...(tier.isOperationsManager ? ["operations" as const] : []), ...(tier.isTechnicalInterviewer ? ["technical" as const] : [])]
-    : [];
-  if (roleError || profileError || (!tier.isStaff && !operationsOnly) || (fullOnly && !tier.isStaff) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
+  // Restricted ADMON interviewers (Operations / Technical) screen or evaluate only what the shared rules allow.
+  const access = admonAccess(tier);
+  if (roleError || profileError || !access || (fullOnly && !tier.isStaff) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  // Sales managers (technical interviewers) read the whole ADMON pipeline and evaluate any stage-3 candidate.
-  const seesAll = operationsOnly && tier.isTechnicalInterviewer;
-  return { db, email: profile?.email ?? null, operationsOnly, myStages, seesAll };
+  return { db, email: profile?.email ?? null, access, ...access, seesAll: access.operationsOnly && access.seesAll };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,7 +39,7 @@ export type AdmonCandidate = {
 export const listAdmon = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { db, operationsOnly, myStages, seesAll } = await requireAdmonStaff(context.userId, context.supabase);
+    const { db, access, operationsOnly, myStages, seesAll, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
     const [{ data, error }, { data: staff }, { data: roleRows }] = await Promise.all([
       db.from("admon_candidates").select("*").order("created_at", { ascending: false }).limit(1000),
       db.from("staff_profiles").select("user_id, full_name, active").order("full_name"),
@@ -57,10 +52,9 @@ export const listAdmon = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     return {
       me: context.userId,
-      candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => !operationsOnly || seesAll
-        || (myStages.includes("operations") && c.operations_interviewer === context.userId)
-        || (myStages.includes("technical") && c.technical_interviewer === context.userId)),
+      candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c)),
       operationsOnly,
+      canScreen,
       myStages,
       seesAll,
       staff: (staff ?? []).map((s) => ({ id: s.user_id as string, name: s.full_name as string })),
@@ -83,7 +77,8 @@ export const createAdmon = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => basics.parse(d))
   .handler(async ({ data, context }) => {
-    const { db, email } = await requireAdmonStaff(context.userId, context.supabase, true);
+    const { db, email, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
+    if (!canScreen) throw new Error("Solo quienes hacen screening pueden crear candidatos.");
     const { data: row, error } = await db.from("admon_candidates")
       .insert({ ...data, email: data.email.toLowerCase(), created_by: context.userId }).select("id").single();
     if (error) throw new Error(error.message);
@@ -95,8 +90,12 @@ export const updateAdmonBasics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => basics.extend({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { db, email } = await requireAdmonStaff(context.userId, context.supabase, true);
+    const { db, email, operationsOnly, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
     const { id, ...rest } = data;
+    if (operationsOnly) {
+      const { data: row } = await db.from("admon_candidates").select("stage").eq("id", id).maybeSingle();
+      if (!canScreen || row?.stage !== "screening") throw new Error("Solo puedes corregir datos durante el screening.");
+    }
     const { error } = await db.from("admon_candidates").update({ ...rest, email: rest.email.toLowerCase() }).eq("id", id);
     if (error) throw new Error(error.message);
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.update_basics", entityType: "admon_candidate", entityId: id, newValue: rest });
@@ -115,11 +114,11 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     nextInterviewer: z.string().uuid().optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const { db, email, operationsOnly, myStages, seesAll } = await requireAdmonStaff(context.userId, context.supabase);
-    const { data: current, error: e1 } = await db.from("admon_candidates").select("stage, operations_interviewer, technical_interviewer").eq("id", data.id).single();
+    const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
+    const { data: current, error: e1 } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer").eq("id", data.id).single();
     if (e1) throw new Error(e1.message);
     if (current.stage !== data.stage) throw new Error("Esta etapa ya fue cerrada.");
-    if (operationsOnly && (data.stage === "screening" || !myStages.includes(data.stage) || (current[`${data.stage}_interviewer`] !== context.userId && !(seesAll && data.stage === "technical")))) throw new Error("Solo puedes evaluar las entrevistas asignadas a ti.");
+    if (!canEditAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes evaluar las entrevistas asignadas a ti.");
     if (data.finish === "pass" && data.stage !== "technical") {
       if (!data.nextInterviewer) throw new Error("Elige quién hará la siguiente entrevista.");
       const role = data.stage === "screening" ? "operations_manager" : "technical_interviewer";
@@ -148,10 +147,10 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), stage: z.enum(["screening", "operations", "technical"]) }).parse(d))
   .handler(async ({ data, context }) => {
-    const { db, email, operationsOnly, myStages } = await requireAdmonStaff(context.userId, context.supabase);
-    if (operationsOnly) {
-      const { data: assigned } = await db.from("admon_candidates").select("operations_interviewer, technical_interviewer").eq("id", data.id).single();
-      if (data.stage === "screening" || !myStages.includes(data.stage) || assigned?.[`${data.stage}_interviewer`] !== context.userId) throw new Error("Solo puedes reabrir tus propias entrevistas.");
+    const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
+    if (access.operationsOnly) {
+      const { data: assigned } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer").eq("id", data.id).single();
+      if (!assigned || !canReopenAdmonStage(access, context.userId, data.stage, assigned as never)) throw new Error("Solo puedes reabrir tus propias entrevistas.");
     }
     const { error } = await db.from("admon_candidates")
       .update({ stage: data.stage, [`${data.stage}_decision`]: null, [`${data.stage}_at`]: null } as never).eq("id", data.id);

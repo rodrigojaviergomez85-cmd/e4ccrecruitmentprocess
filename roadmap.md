@@ -66,3 +66,4 @@
 - [x] Agenda ADMON: preparar recordatorios WhatsApp por Make hacia Respond sin alterar correos; webhook privado guardado, pruebas aprobadas.
 - [x] Agenda ADMON: bloquear WhatsApp hasta aprobación de plantilla y confirmación del escenario Make; conservar pendientes, JSON e idempotencia, sin repetir prueba. 17 pruebas aprobadas y pausa verificada con sesión de Kenia.
 - [ ] Agenda ADMON: verificar envío real por Make → Respond; espera confirmación del escenario activo con plantilla aprobada y número de prueba autorizado. Publicación pendiente.
+- [x] ADMON: todos los Gerentes de Operaciones pueden hacer screening (crear candidato, completar screening, corregir datos en esa etapa); sin Leads, Agenda ni Training.

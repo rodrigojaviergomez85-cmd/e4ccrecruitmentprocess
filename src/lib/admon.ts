@@ -35,6 +35,35 @@ export function matchesResult(c: { screening_decision: string | null; operations
   return c.technical_decision === "Pasa";
 }
 
+/** What a signed-in person may do in ADMON. Operations Managers also screen; Sales Managers read everything. */
+export type AdmonAccess = { operationsOnly: boolean; myStages: ("operations" | "technical")[]; seesAll: boolean; canScreen: boolean };
+type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null };
+export function admonAccess(tier: { isStaff: boolean; isOperationsManager: boolean; isTechnicalInterviewer: boolean }): AdmonAccess | null {
+  if (tier.isStaff) return { operationsOnly: false, myStages: [], seesAll: true, canScreen: true };
+  if (!tier.isOperationsManager && !tier.isTechnicalInterviewer) return null;
+  return {
+    operationsOnly: true,
+    myStages: [...(tier.isOperationsManager ? ["operations" as const] : []), ...(tier.isTechnicalInterviewer ? ["technical" as const] : [])],
+    seesAll: tier.isTechnicalInterviewer,
+    canScreen: tier.isOperationsManager,
+  };
+}
+const assignedTo = (c: AdmonOwners, stage: "operations" | "technical") => (stage === "operations" ? c.operations_interviewer : c.technical_interviewer);
+export function canSeeAdmonCandidate(a: AdmonAccess, me: string, c: AdmonOwners) {
+  return !a.operationsOnly || a.seesAll || (a.canScreen && (c.stage === "screening" || c.screening_by === me))
+    || a.myStages.some((s) => assignedTo(c, s) === me);
+}
+export function canEditAdmonStage(a: AdmonAccess, me: string, stage: "screening" | "operations" | "technical", c: AdmonOwners) {
+  if (!a.operationsOnly) return true;
+  if (stage === "screening") return a.canScreen;
+  return a.myStages.includes(stage) && (assignedTo(c, stage) === me || (a.seesAll && stage === "technical"));
+}
+export function canReopenAdmonStage(a: AdmonAccess, me: string, stage: "screening" | "operations" | "technical", c: AdmonOwners) {
+  if (!a.operationsOnly) return true;
+  if (stage === "screening") return a.canScreen && c.screening_by === me;
+  return a.myStages.includes(stage) && assignedTo(c, stage) === me;
+}
+
 /** Next stage after a "pasa" decision; any "no pasa" ends the process. */
 export function nextStage(stage: "screening" | "operations" | "technical", passes: boolean): AdmonStage {
   if (!passes) return "rejected";

@@ -16,3 +16,29 @@ tr("result filters: training approval requires passing the technical interview",
   assertR.equal(matchesResult(c, "approved_training"), false);
   assertR.equal(matchesResult({ screening_decision: "No pasa", operations_decision: null, technical_decision: null }, "passed_screening"), false);
 });
+
+import { admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate } from "./admon.ts";
+const ops = admonAccess({ isStaff: false, isOperationsManager: true, isTechnicalInterviewer: false });
+const tech = admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: true });
+const cand = (o) => ({ stage: "screening", screening_by: null, operations_interviewer: null, technical_interviewer: null, ...o });
+tr("every Operations Manager can do ADMON screening", () => {
+  assertR.equal(ops.canScreen, true);
+  assertR.equal(canSeeAdmonCandidate(ops, "me", cand({})), true);
+  assertR.equal(canEditAdmonStage(ops, "me", "screening", cand({})), true);
+});
+tr("Operations Managers still evaluate only the Operations interviews assigned to them", () => {
+  const other = cand({ stage: "operations", screening_by: "x", operations_interviewer: "other" });
+  assertR.equal(canSeeAdmonCandidate(ops, "me", other), false);
+  assertR.equal(canEditAdmonStage(ops, "me", "operations", other), false);
+  assertR.equal(canEditAdmonStage(ops, "me", "operations", cand({ stage: "operations", operations_interviewer: "me" })), true);
+  assertR.equal(canEditAdmonStage(ops, "me", "technical", cand({ stage: "technical", technical_interviewer: "me" })), false);
+});
+tr("an Operations Manager reopens only the screening they closed", () => {
+  assertR.equal(canReopenAdmonStage(ops, "me", "screening", cand({ stage: "operations", screening_by: "me" })), true);
+  assertR.equal(canReopenAdmonStage(ops, "me", "screening", cand({ stage: "operations", screening_by: "x" })), false);
+});
+tr("Sales Managers do not screen; other roles get no ADMON access", () => {
+  assertR.equal(tech.canScreen, false);
+  assertR.equal(canEditAdmonStage(tech, "me", "screening", cand({})), false);
+  assertR.equal(admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
+});

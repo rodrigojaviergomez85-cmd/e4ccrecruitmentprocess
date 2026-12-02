@@ -62,7 +62,7 @@ function AdmonList() {
 
   const candidates = data?.candidates ?? [];
   const names = useMemo(() => new Map((data?.staff ?? []).map((s) => [s.id, s.name])), [data]);
-  const mine = (c: AdmonCandidate) => data?.seesAll ? c.stage === "technical" || (c.stage === "operations" && c.operations_interviewer === data.me) :
+  const mine = (c: AdmonCandidate) => data?.seesAll ? c.stage === "technical" || (data.canScreen && c.stage === "screening") || (c.stage === "operations" && c.operations_interviewer === data.me) :
     c.stage === "screening" || (c.stage === "operations" && c.operations_interviewer === data?.me) || (c.stage === "technical" && c.technical_interviewer === data?.me);
   const inView = (c: AdmonCandidate, selected: ListView) =>
     selected === "all" ? true : selected === "mine" ? mine(c) : c.stage === "rejected";
@@ -91,13 +91,15 @@ function AdmonList() {
           <h1 className="text-2xl font-semibold text-navy sm:text-3xl">Contratación ADMON</h1>
           <p className="mt-1 text-sm text-muted-foreground sm:text-base">Personal administrativo y ventas</p>
         </div>
-        {data?.operationsOnly === false && (
+        {data?.canScreen && (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Button variant="outline" asChild className="flex-1 sm:flex-none">
-              <Link to="/admon/leads"><Search /> Leads ADMON</Link>
-            </Button>
-            <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/agenda"><CalendarDays /> Agenda ADMON</Link></Button>
-            <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/training">Training ADMON <ArrowRight /></Link></Button>
+            {!data.operationsOnly && <>
+              <Button variant="outline" asChild className="flex-1 sm:flex-none">
+                <Link to="/admon/leads"><Search /> Leads ADMON</Link>
+              </Button>
+              <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/agenda"><CalendarDays /> Agenda ADMON</Link></Button>
+              <Button variant="outline" asChild className="flex-1 sm:flex-none"><Link to="/admon/training">Training ADMON <ArrowRight /></Link></Button>
+            </>}
             <Button onClick={() => setOpen(true)} className="flex-1 sm:flex-none"><Plus /> Nuevo candidato</Button>
           </div>
         )}
@@ -185,7 +187,7 @@ function AdmonList() {
           <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : rows.length === 0 ? (
           <p className="p-10 text-center text-sm text-muted-foreground">
-            {q || stageFilter ? "No hay candidatos con estos filtros." : data?.operationsOnly ? "No tienes entrevistas asignadas aquí." : "No hay candidatos aquí. Usa “Nuevo candidato” para empezar un screening."}
+            {q || stageFilter ? "No hay candidatos con estos filtros." : data?.operationsOnly && !data.canScreen ? "No tienes entrevistas asignadas aquí." : "No hay candidatos aquí. Usa “Nuevo candidato” para empezar un screening."}
           </p>
         ) : (
           <>

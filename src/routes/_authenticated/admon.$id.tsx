@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { listAdmon, reopenAdmonStage, saveAdmonStage, type AdmonCandidate } from "@/lib/admon.functions";
 import {
   ADMON_EVALUATORS, JOB_FIELDS, MAX_JOBS, MAX_REFERENCES, OPERATIONS_CLOSE, OPERATIONS_SECTIONS, REFERENCE_FIELDS,
-  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, isSalesPosition, type Field, type Section,
+  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, canEditAdmonStage, isSalesPosition, type Field, type Section,
 } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
@@ -65,7 +65,7 @@ function AdmonDetail() {
           <div className="flex flex-col items-end gap-2">
             <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{STAGE_LABELS[c.stage]}</span>
             {c.cv_link && <a href={c.cv_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary underline">Ver CV <ExternalLink className="h-3.5 w-3.5" /></a>}
-            {!data.operationsOnly && <EditAdmonBasics candidate={c} />}
+            {(!data.operationsOnly || (data.canScreen && c.stage === "screening")) && <EditAdmonBasics candidate={c} />}
           </div>
         </div>
         <nav className="mt-5 grid grid-cols-3 gap-2" aria-label="Etapas">
@@ -90,7 +90,7 @@ function AdmonDetail() {
 
       {view !== "screening" && reached(view) && <PreviousNotes c={c} upTo={view} />}
       {!data.operationsOnly && c.screening_decision === "Pasa" && <details className="border-b py-3"><summary className="cursor-pointer font-medium">Llamadas de referencias</summary><div className="pt-4"><AdmonReferenceCalls key={c.id} candidate={c} /></div></details>}
-      <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && (!data.operationsOnly || (view !== "screening" && data.myStages.includes(view) && (c[`${view}_interviewer`] === data.me || (data.seesAll && view === "technical"))))} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} />
+      <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && canEditAdmonStage(data, data.me, view, c)} evaluator={data.operationsOnly ? names.get(data.me) ?? "" : ""} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} />
     </main>
   );
 }
@@ -112,7 +112,7 @@ function PreviousNotes({ c, upTo }: { c: AdmonCandidate; upTo: Stage }) {
   );
 }
 
-function StageForm({ c, stage, editable, staff }: { c: AdmonCandidate; stage: Stage; editable: boolean; staff: { id: string; name: string }[] }) {
+function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate; stage: Stage; editable: boolean; staff: { id: string; name: string }[]; evaluator: string }) {
   const save = useServerFn(saveAdmonStage);
   const reopen = useServerFn(reopenAdmonStage);
   const qc = useQueryClient();
@@ -147,7 +147,7 @@ function StageForm({ c, stage, editable, staff }: { c: AdmonCandidate; stage: St
         {stage === "screening" && (
           <Card title="Evaluador(a)">
             <select className={cn(selectCls, "max-w-xs")} value={String(a["evaluator"] ?? "")} onChange={(e) => set("evaluator", e.target.value)}>
-              <option value="">Elegir…</option>{ADMON_EVALUATORS.map((x) => <option key={x}>{x}</option>)}
+              <option value="">Elegir…</option>{[...new Set([...ADMON_EVALUATORS, evaluator, String(a["evaluator"] ?? "")])].filter(Boolean).map((x) => <option key={x}>{x}</option>)}
             </select>
           </Card>
         )}
