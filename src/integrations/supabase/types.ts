@@ -196,6 +196,7 @@ export type Database = {
           operations_at: string | null
           operations_decision: string | null
           operations_interviewer: string | null
+          operations_no_show_at: string | null
           operations_scheduled_at: string | null
           phone: string
           position: string
@@ -229,6 +230,7 @@ export type Database = {
           operations_at?: string | null
           operations_decision?: string | null
           operations_interviewer?: string | null
+          operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
           phone?: string
           position?: string
@@ -261,6 +263,7 @@ export type Database = {
           operations_at?: string | null
           operations_decision?: string | null
           operations_interviewer?: string | null
+          operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
           phone?: string
           position?: string

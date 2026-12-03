@@ -1,5 +1,5 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
-export type AdmonStageEmailKind = "second_filter" | "thanks";
+export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show";
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -34,7 +34,7 @@ const positionLabel = (p: string) => p.toLowerCase().replace(/(^|\s)(\p{L})(\p{L
 
 /** One email per candidate and appointment time: changing the time allows a new email, repeating it does not. */
 export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, scheduledIso?: string | null) {
-  return kind === "thanks" ? `thanks:${candidateId}` : `second_filter:${candidateId}:${scheduledIso ?? ""}`;
+  return kind === "thanks" ? `thanks:${candidateId}` : `${kind}:${candidateId}:${scheduledIso ?? ""}`;
 }
 /** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure can be retried. */
 export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent"; }
@@ -53,5 +53,44 @@ export function buildThanksEmail(o: { fullName: string; position: string }) {
   return {
     subject: "E4CC — Gracias por participar en nuestro proceso de selección",
     html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Queremos agradecerte sinceramente por tu tiempo y por tu interés en formar parte de E4CC${o.position ? `, así como por participar en nuestro proceso para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}.</p><p>Después de revisar tu perfil, en esta ocasión no continuaremos con tu proceso para esta plaza. Conservaremos tus datos para tomarte en cuenta en futuras oportunidades que se ajusten a tu perfil.</p><p>Te deseamos muchos éxitos en tu búsqueda y en tus proyectos profesionales.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+  };
+}
+
+/** Follow-up for a candidate who missed the second filter: invites a reply to reschedule, nothing internal. */
+export function buildNoShowEmail(o: { fullName: string; position: string; interviewer: string; scheduledIso: string }) {
+  return {
+    subject: "E4CC — Te esperamos en tu segundo filtro: ¿reagendamos?",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te esperábamos en tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, programado para el <b>${escapeHtml(formatSecondFilterWhen(o.scheduledIso))}</b> (hora de Centroamérica), y no pudimos contar con tu participación.</p><p>Sabemos que pueden surgir imprevistos. Si todavía te interesa continuar con tu proceso en E4CC, <b>responde a este correo</b> y con gusto coordinamos una nueva fecha y hora.</p><p>Quedamos atentos a tu respuesta.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+  };
+}
+
+/** A no-show can only be recorded once the appointment time has arrived, and only once per appointment. */
+export function canMarkNoShow(c: { operations_scheduled_at?: string | null; operations_no_show_at?: string | null }, nowMs: number) {
+  return Boolean(c.operations_scheduled_at) && !c.operations_no_show_at && new Date(c.operations_scheduled_at as string).getTime() <= nowMs;
+}
+
+/** "10:30 a. m." in Central America time. */
+export function formatSecondFilterTime(iso: string) { return formatSecondFilterWhen(iso).split(", ")[1] ?? ""; }
+
+type AgendaItem = { operations_scheduled_at?: string | null; operations_no_show_at?: string | null };
+/** Pending second-filter interviews: by day and time, then the no-shows to reschedule, then those still without a date. */
+export function groupOperationsAgenda<T extends AgendaItem>(items: T[], nowMs: number) {
+  const dayOf = (ms: number) => new Date(ms - OFFSET_MS).toISOString().slice(0, 10);
+  const today = dayOf(nowMs);
+  const tomorrow = dayOf(nowMs + 24 * 60 * 60 * 1000);
+  const at = (c: T) => new Date(c.operations_scheduled_at as string).getTime();
+  const days = new Map<string, T[]>();
+  for (const c of items.filter((x) => x.operations_scheduled_at && !x.operations_no_show_at).sort((a, b) => at(a) - at(b))) {
+    const key = dayOf(at(c));
+    days.set(key, [...(days.get(key) ?? []), c]);
+  }
+  return {
+    days: [...days].map(([date, list]) => {
+      const d = new Date(`${date}T12:00:00Z`);
+      const name = `${DAYS[d.getUTCDay()] ?? ""} ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()] ?? ""}`;
+      return { date, label: date === today ? `Hoy · ${name}` : date === tomorrow ? `Mañana · ${name}` : name, overdue: date < today, items: list };
+    }),
+    noShows: items.filter((x) => x.operations_no_show_at),
+    unscheduled: items.filter((x) => !x.operations_scheduled_at && !x.operations_no_show_at),
   };
 }

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey } from "./admon-stage-emails.ts";
+import { buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey } from "./admon-stage-emails.ts";
 
 const ZOOM = "https://zoom.us/j/94385056876";
 test("second-filter time is typed and shown in Central America time", () => {
@@ -32,4 +32,31 @@ test("one email per candidate and appointment: same time is blocked, a new time 
   expect(stageEmailKey("thanks", "c1")).toBe("thanks:c1");
   expect(["requesting", "accepted", "sent"].map(stageEmailBlocked)).toEqual([true, true, true]);
   expect([stageEmailBlocked("failed"), stageEmailBlocked(undefined)]).toEqual([false, false]);
+});
+
+const NOW = new Date("2026-12-04T17:00:00.000Z").getTime(); // viernes 4 dic, 11:00 a. m. Centroamérica
+test("no-show only once the interview time has arrived, and only once per appointment", () => {
+  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z" }, NOW)).toBe(true);
+  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T17:30:00.000Z" }, NOW)).toBe(false);
+  expect(canMarkNoShow({ operations_scheduled_at: null }, NOW)).toBe(false);
+  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z", operations_no_show_at: "2026-12-04T16:50:00.000Z" }, NOW)).toBe(false);
+});
+test("no-show follow-up invites the candidate to reschedule and is keyed to that appointment", () => {
+  const m = buildNoShowEmail({ fullName: "César Baltodano", position: "AGENTE DE VENTAS", interviewer: "Christian Orellana", scheduledIso: "2026-12-04T17:30:00.000Z" });
+  for (const part of ["César Baltodano", "Christian Orellana", "viernes 4 de diciembre de 2026, 11:30 a. m.", "responde a este correo"]) expect(m.html).toContain(part);
+  expect(stageEmailKey("no_show", "c1", "2026-12-04T17:30:00.000Z")).not.toBe(stageEmailKey("no_show", "c1", "2026-12-07T17:30:00.000Z"));
+  expect(stageEmailKey("no_show", "c1", "2026-12-04T17:30:00.000Z")).not.toBe(stageEmailKey("second_filter", "c1", "2026-12-04T17:30:00.000Z"));
+});
+test("pending interviews are grouped by day in time order, with no-shows and undated apart", () => {
+  const g = groupOperationsAgenda([
+    { id: "mon", operations_scheduled_at: "2026-12-07T17:00:00.000Z" },
+    { id: "late", operations_scheduled_at: "2026-12-04T20:00:00.000Z" },
+    { id: "early", operations_scheduled_at: "2026-12-04T16:00:00.000Z" },
+    { id: "none", operations_scheduled_at: null },
+    { id: "absent", operations_scheduled_at: "2026-12-03T16:00:00.000Z", operations_no_show_at: "2026-12-03T17:00:00.000Z" },
+  ], NOW);
+  expect(g.days.map((d) => d.label)).toEqual(["Hoy · viernes 4 de diciembre", "lunes 7 de diciembre"]);
+  expect(g.days[0].items.map((c) => c.id)).toEqual(["early", "late"]);
+  expect(g.noShows.map((c) => c.id)).toEqual(["absent"]);
+  expect(g.unscheduled.map((c) => c.id)).toEqual(["none"]);
 });

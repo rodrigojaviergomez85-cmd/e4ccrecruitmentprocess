@@ -37,6 +37,7 @@ export type AdmonCandidate = {
   training_comment: string;
   cv_files?: import("./admon-cv").AdmonCvFile[] | null;
   operations_scheduled_at?: string | null;
+  operations_no_show_at?: string | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })
@@ -145,6 +146,7 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
       if (data.finish === "pass" && data.stage === "screening") {
         patch["operations_interviewer"] = data.nextInterviewer;
         patch["operations_scheduled_at"] = data.secondFilter ? centralAmericaIso(data.secondFilter.date, data.secondFilter.time) : null;
+        patch["operations_no_show_at"] = null;
       }
       if (data.finish === "pass" && data.stage === "operations") patch["technical_interviewer"] = data.nextInterviewer;
     }

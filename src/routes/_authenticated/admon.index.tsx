@@ -10,9 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CvFilePicker, useAdmonCvUpload } from "@/components/admon/CvFiles";
+import { OperationsAgenda } from "@/components/admon/OperationsAgenda";
 import { CV_MAX_FILES } from "@/lib/admon-cv";
 import { createAdmon, listAdmon, type AdmonCandidate } from "@/lib/admon.functions";
-import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, STAGE_LABELS, matchesResult, type AdmonResultFilter, type AdmonStage } from "@/lib/admon";
+import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, STAGE_LABELS, canEditAdmonStage, matchesResult, type AdmonResultFilter, type AdmonStage } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admon/")({
@@ -106,6 +107,19 @@ function AdmonList() {
           </div>
         )}
       </header>
+
+      {data && (!data.operationsOnly || data.myStages.includes("operations")) && (() => {
+        // Operations Managers see their own interviews; Recruitment sees every pending second filter.
+        const pending = candidates.filter((c) => c.stage === "operations" && (!data.operationsOnly || c.operations_interviewer === data.me));
+        if (!data.operationsOnly && pending.length === 0) return null;
+        return (
+          <OperationsAgenda
+            title={data.operationsOnly ? "Mis entrevistas pendientes" : "Segundo filtro: entrevistas pendientes"}
+            candidates={pending} emails={data.stageEmails} names={names} showInterviewer={!data.operationsOnly}
+            canAct={(c) => canEditAdmonStage(data, data.me, "operations", c)}
+          />
+        );
+      })()}
 
       <section aria-label="Filtrar por etapa" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {STAGES.map((stage, index) => {
