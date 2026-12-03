@@ -69,3 +69,4 @@
 - [x] ADMON: todos los Gerentes de Operaciones pueden hacer screening (crear candidato, completar screening, corregir datos en esa etapa); sin Leads, Agenda ni Training.
 - [x] ADMON: adjuntar fotos o archivos del CV (además del link) al crear candidato, en su expediente y en Training.
 - [x] Rediseñar exclusivamente la portada de Coaches en inglés: tres pasos visuales, aplicación principal y Retake secundario; móvil, escritorio y enlaces originales verificados sin alterar otros procesos.
+- [x] Compactar la portada de Coaches para mostrar toda la información sin desplazamiento vertical en celular y escritorio; verificado desde 320×568 hasta 1440×900.
