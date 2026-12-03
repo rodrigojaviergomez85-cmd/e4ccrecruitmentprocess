@@ -8,6 +8,7 @@ import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
 import { admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
+import { centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
 export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<Database>, fullOnly = false) {
   const [{ data: roles, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
@@ -35,25 +36,30 @@ export type AdmonCandidate = {
   training_status: "pending" | "in_training" | "dropout" | "completed";
   training_comment: string;
   cv_files?: import("./admon-cv").AdmonCvFile[] | null;
+  operations_scheduled_at?: string | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { db, access, operationsOnly, myStages, seesAll, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
-    const [{ data, error }, { data: staff }, { data: roleRows }] = await Promise.all([
+    const [{ data, error }, { data: staff }, { data: roleRows }, { data: emailRows }] = await Promise.all([
       db.from("admon_candidates").select("*").order("created_at", { ascending: false }).limit(1000),
       db.from("staff_profiles").select("user_id, full_name, active").order("full_name"),
       db.from("user_roles").select("user_id, role").in("role", ["operations_manager", "technical_interviewer"]),
+      db.from("admon_stage_emails").select("candidate_id, kind, dedupe_key, status, requested_at").limit(5000),
     ]);
     const withRole = (role: string) => new Set((roleRows ?? []).filter((r) => r.role === role).map((r) => r.user_id as string));
     const opsIds = withRole("operations_manager");
     const techIds = withRole("technical_interviewer");
     const activeStaff = (staff ?? []).filter((s) => s.active !== false).map((s) => ({ id: s.user_id as string, name: s.full_name as string }));
     if (error) throw new Error(error.message);
+    const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c));
+    const visible = new Set(candidates.map((c) => c.id));
     return {
       me: context.userId,
-      candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c)),
+      candidates,
+      stageEmails: ((emailRows ?? []) as AdmonStageEmailRow[]).filter((e) => visible.has(e.candidate_id)),
       operationsOnly,
       canScreen,
       myStages,
@@ -113,6 +119,8 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     answers,
     finish: z.enum(["pass", "fail"]).optional(),
     nextInterviewer: z.string().uuid().optional(),
+    // Second-filter appointment typed in Central America time; with it, the approval email goes out on "Pasa".
+    secondFilter: z.object({ date: z.string(), time: z.string() }).optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
@@ -134,13 +142,25 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
       patch[`${data.stage}_at`] = now;
       patch["stage"] = nextStage(data.stage, data.finish === "pass");
       if (data.stage === "screening") patch["screening_by"] = context.userId;
-      if (data.finish === "pass" && data.stage === "screening") patch["operations_interviewer"] = data.nextInterviewer;
+      if (data.finish === "pass" && data.stage === "screening") {
+        patch["operations_interviewer"] = data.nextInterviewer;
+        patch["operations_scheduled_at"] = data.secondFilter ? centralAmericaIso(data.secondFilter.date, data.secondFilter.time) : null;
+      }
       if (data.finish === "pass" && data.stage === "operations") patch["technical_interviewer"] = data.nextInterviewer;
     }
     const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     if (data.finish) await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.${data.finish}`, entityType: "admon_candidate", entityId: data.id, newValue: { stage: patch["stage"] } });
-    return { ok: true };
+    // Candidate emails: thank-you on any "No pasa"; second-filter approval when screening passes with a date and time.
+    const kind = data.finish === "fail" ? "thanks" as const : data.finish === "pass" && data.stage === "screening" && data.secondFilter ? "second_filter" as const : null;
+    if (!kind) return { ok: true, email: null };
+    try {
+      const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
+      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind, actorId: context.userId, actorEmail: email }) };
+    } catch (e) {
+      // The decision is already saved; report the email problem instead of failing the whole close.
+      return { ok: true, email: { status: "failed" as const, detail: e instanceof Error ? e.message : "No se pudo solicitar el correo." } };
+    }
   });
 
 /** Reopens the last closed stage (e.g. a decision recorded by mistake). */

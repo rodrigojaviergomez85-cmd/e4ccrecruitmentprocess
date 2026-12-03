@@ -18,6 +18,8 @@ import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
 import { EditAdmonBasics } from "@/components/admon/EditBasics";
 import { AdmonCvFiles } from "@/components/admon/CvFiles";
 import { canAttachAdmonCv } from "@/lib/admon-cv";
+import { AdmonSecondFilter, AdmonThanksEmail } from "@/components/admon/StageEmails";
+import { centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 
 export const Route = createFileRoute("/_authenticated/admon/$id")({
@@ -91,6 +93,8 @@ function AdmonDetail() {
         </nav>
       </header>
 
+      {c.stage === "operations" && <AdmonSecondFilter key={`${c.id}-${c.operations_scheduled_at ?? ""}`} candidate={c} interviewer={names.get(c.operations_interviewer ?? "") ?? ""} emails={data.stageEmails} editable={data.canScreen} />}
+      {c.stage === "rejected" && <AdmonThanksEmail candidate={c} emails={data.stageEmails} />}
       {view !== "screening" && reached(view) && <PreviousNotes c={c} upTo={view} />}
       {!data.operationsOnly && c.screening_decision === "Pasa" && <details className="border-b py-3"><summary className="cursor-pointer font-medium">Llamadas de referencias</summary><div className="pt-4"><AdmonReferenceCalls key={c.id} candidate={c} /></div></details>}
       <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && canEditAdmonStage(data, data.me, view, c)} evaluator={data.operationsOnly ? names.get(data.me) ?? "" : ""} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} />
@@ -121,18 +125,31 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
   const qc = useQueryClient();
   const [a, setA] = useState<Answers>(() => ({ ...(c[stage] as Answers) }));
   const [next, setNext] = useState("");
+  const [sfDate, setSfDate] = useState("");
+  const [sfTime, setSfTime] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const set = (k: string, v: unknown) => setA((p) => ({ ...p, [k]: v }));
   const sales = isSalesPosition(c.position);
 
   async function run(kind: "draft" | "pass" | "fail") {
     if (kind === "pass" && stage !== "technical" && !next) { toast.error("Elige quién hará la siguiente entrevista."); return; }
-    if (kind !== "draft" && !confirm(kind === "pass" ? (stage === "technical" ? "¿Aprobar para contratación?" : "¿Pasa a la siguiente entrevista?") : "¿Confirmas que NO continúa?")) return;
+    // Screening "Pasa": the second-filter date and time go into the approval email.
+    let secondFilter: { date: string; time: string } | null = null;
+    let question = kind === "pass" ? (stage === "technical" ? "¿Aprobar para contratación?" : "¿Pasa a la siguiente entrevista?") : `¿Confirmas que NO continúa?${c.email ? ` Se enviará el correo de agradecimiento a ${c.email}.` : ""}`;
+    if (kind === "pass" && stage === "screening") {
+      if (sfDate || sfTime) {
+        try { question = `¿Pasa al segundo filtro? Se enviará a ${c.email || "el candidato"} el correo de aprobado con la cita del ${formatSecondFilterWhen(centralAmericaIso(sfDate, sfTime))}.`; }
+        catch (e) { toast.error((e as Error).message); return; }
+        secondFilter = { date: sfDate, time: sfTime };
+      } else question = "¿Pasa al segundo filtro? No pusiste fecha y hora: el correo de aprobado no se enviará todavía.";
+    }
+    if (kind !== "draft" && !confirm(question)) return;
     setBusy(kind);
     try {
-      await save({ data: { id: c.id, stage, answers: a, ...(kind !== "draft" ? { finish: kind } : {}), ...(kind === "pass" && next ? { nextInterviewer: next } : {}) } });
+      const r = await save({ data: { id: c.id, stage, answers: a, ...(kind !== "draft" ? { finish: kind } : {}), ...(kind === "pass" && next ? { nextInterviewer: next } : {}), ...(secondFilter ? { secondFilter } : {}) } });
       await qc.invalidateQueries({ queryKey: admonQuery.queryKey });
       toast.success(kind === "draft" ? "Guardado" : kind === "pass" ? "Listo, avanzó de etapa" : "Proceso cerrado");
+      if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
   async function doReopen() {
@@ -177,6 +194,10 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
                 {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             )}
+            {stage === "screening" && <>
+              <Input type="date" className="w-40" value={sfDate} onChange={(e) => setSfDate(e.target.value)} aria-label="Fecha del segundo filtro" title="Fecha del segundo filtro" />
+              <Input type="time" step={300} className="w-32" value={sfTime} onChange={(e) => setSfTime(e.target.value)} aria-label="Hora del segundo filtro (Centroamérica)" title="Hora del segundo filtro (hora de Centroamérica)" />
+            </>}
             <Button variant="outline" className="border-destructive text-destructive" onClick={() => void run("fail")} disabled={!!busy}><X /> No pasa</Button>
             <Button onClick={() => void run("pass")} disabled={!!busy}><Check /> {stage === "technical" ? "Aprobar contratación" : "Pasa"}</Button>
           </div>

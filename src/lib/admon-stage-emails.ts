@@ -1,0 +1,57 @@
+/** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
+export type AdmonStageEmailKind = "second_filter" | "thanks";
+export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
+
+const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"] as const;
+/** Central America (El Salvador, Nicaragua, Guatemala) is UTC-6 all year. */
+const OFFSET_MS = 6 * 60 * 60 * 1000;
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+
+/** Date (YYYY-MM-DD) + time (HH:MM) typed in Central America time -> UTC ISO string. */
+export function centralAmericaIso(date: string, time: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Indica la fecha y la hora del segundo filtro.");
+  const at = new Date(`${date}T${time}:00-06:00`);
+  if (Number.isNaN(at.getTime())) throw new Error("Fecha u hora inválida.");
+  const local = new Date(at.getTime() - OFFSET_MS).toISOString();
+  if (local.slice(0, 10) !== date) throw new Error("Fecha u hora inválida.");
+  return at.toISOString();
+}
+/** UTC ISO -> the date and time inputs, in Central America time. */
+export function centralAmericaParts(iso: string | null | undefined): { date: string; time: string } {
+  if (!iso) return { date: "", time: "" };
+  const local = new Date(new Date(iso).getTime() - OFFSET_MS).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+/** "viernes 4 de diciembre de 2026, 10:30 a. m." */
+export function formatSecondFilterWhen(iso: string): string {
+  const d = new Date(new Date(iso).getTime() - OFFSET_MS);
+  const h = d.getUTCHours();
+  const minutes = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${DAYS[d.getUTCDay()] ?? ""} ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()] ?? ""} de ${d.getUTCFullYear()}, ${h % 12 === 0 ? 12 : h % 12}:${minutes} ${h < 12 ? "a. m." : "p. m."}`;
+}
+const positionLabel = (p: string) => p.toLowerCase().replace(/(^|\s)(\p{L})(\p{L}{2,})/gu, (_m, s: string, a: string, b: string) => `${s}${a.toUpperCase()}${b}`);
+
+/** One email per candidate and appointment time: changing the time allows a new email, repeating it does not. */
+export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, scheduledIso?: string | null) {
+  return kind === "thanks" ? `thanks:${candidateId}` : `second_filter:${candidateId}:${scheduledIso ?? ""}`;
+}
+/** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure can be retried. */
+export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent"; }
+
+/** Candidate-facing text only: never include scores, red flags or internal comments. */
+export function buildSecondFilterEmail(o: { fullName: string; position: string; interviewer: string; scheduledIso: string; meetingLink: string }) {
+  if (!/^https:\/\/\S+$/.test(o.meetingLink)) throw new Error(`Falta el enlace de Zoom de ${o.interviewer || "el Gerente de Operaciones"}.`);
+  const when = formatSecondFilterWhen(o.scheduledIso);
+  const link = escapeHtml(o.meetingLink);
+  return {
+    subject: "E4CC — Aprobado(a) para segundo filtro con el Gerente de Operaciones",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu primera entrevista para la plaza de ${escapeHtml(positionLabel(o.position))} en E4CC.</p><p>El siguiente paso es tu <b>segundo filtro con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}</b>.</p><ul><li><b>Fecha y hora:</b> ${escapeHtml(when)} (hora de Centroamérica)</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+  };
+}
+export function buildThanksEmail(o: { fullName: string; position: string }) {
+  return {
+    subject: "E4CC — Gracias por participar en nuestro proceso de selección",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Queremos agradecerte sinceramente por tu tiempo y por tu interés en formar parte de E4CC${o.position ? `, así como por participar en nuestro proceso para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}.</p><p>Después de revisar tu perfil, en esta ocasión no continuaremos con tu proceso para esta plaza. Conservaremos tus datos para tomarte en cuenta en futuras oportunidades que se ajusten a tu perfil.</p><p>Te deseamos muchos éxitos en tu búsqueda y en tus proyectos profesionales.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+  };
+}

@@ -196,6 +196,7 @@ export type Database = {
           operations_at: string | null
           operations_decision: string | null
           operations_interviewer: string | null
+          operations_scheduled_at: string | null
           phone: string
           position: string
           reference_calls: NonNullable<Json>
@@ -228,6 +229,7 @@ export type Database = {
           operations_at?: string | null
           operations_decision?: string | null
           operations_interviewer?: string | null
+          operations_scheduled_at?: string | null
           phone?: string
           position?: string
           reference_calls?: NonNullable<Json>
@@ -259,6 +261,7 @@ export type Database = {
           operations_at?: string | null
           operations_decision?: string | null
           operations_interviewer?: string | null
+          operations_scheduled_at?: string | null
           phone?: string
           position?: string
           reference_calls?: NonNullable<Json>
@@ -404,6 +407,57 @@ export type Database = {
             foreignKeyName: "admon_preparation_emails_candidate_id_fkey"
             columns: ["candidate_id"]
             isOneToOne: true
+            referencedRelation: "admon_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admon_stage_emails: {
+        Row: {
+          body: string
+          candidate_id: string
+          dedupe_key: string
+          http_status: number | null
+          id: string
+          kind: string
+          requested_at: string
+          requested_by: string
+          status: string
+          subject: string
+          to_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          candidate_id: string
+          dedupe_key: string
+          http_status?: number | null
+          id?: string
+          kind: string
+          requested_at?: string
+          requested_by: string
+          status?: string
+          subject: string
+          to_email: string
+        }
+        Update: {
+          body?: string
+          candidate_id?: string
+          dedupe_key?: string
+          http_status?: number | null
+          id?: string
+          kind?: string
+          requested_at?: string
+          requested_by?: string
+          status?: string
+          subject?: string
+          to_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admon_stage_emails_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
             referencedRelation: "admon_candidates"
             referencedColumns: ["id"]
           },
@@ -2426,6 +2480,7 @@ export type Database = {
       staff_profiles: {
         Row: {
           active: boolean
+          admon_zoom_link: string | null
           created_at: string
           created_by: string | null
           email: string
@@ -2438,6 +2493,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          admon_zoom_link?: string | null
           created_at?: string
           created_by?: string | null
           email: string
@@ -2449,6 +2505,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          admon_zoom_link?: string | null
           created_at?: string
           created_by?: string | null
           email?: string
