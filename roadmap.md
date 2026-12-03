@@ -71,4 +71,5 @@
 - [x] Rediseñar exclusivamente la portada de Coaches en inglés: tres pasos visuales, aplicación principal y Retake secundario; móvil, escritorio y enlaces originales verificados sin alterar otros procesos.
 - [x] Compactar la portada de Coaches para mostrar toda la información sin desplazamiento vertical en celular y escritorio; verificado desde 320×568 hasta 1440×900.
 - [x] ADMON: fecha y hora del segundo filtro, correo de aprobado con Zoom del Gerente de Operaciones y correo de agradecimiento a quienes no continúan, sin duplicados.
-- [ ] ADMON: enviar correos de segundo filtro a los ya aprobados y agradecimientos anteriores; espera confirmación de Kenia, fecha de César Baltodano y horarios faltantes.
+- [x] ADMON: solicitar los siete correos de segundo filtro autorizados, incluyendo César Baltodano el 4 de diciembre de 2026 a las 11:30 (UTC-6), y los 23 agradecimientos anteriores autorizados, sin duplicados; Make aceptó los 30 (200), entrega aún no confirmada.
+- [ ] ADMON: completar horarios de segundo filtro de Claudia Lizeth Escobar Reyes, Deborah de los Angeles Fuentes Ortiz, Jahoska Daniela Cruz Cabrera, Maydeling Taisha Vargas Morales y Nayiris Solano Porras; espera horarios de Kenia (excluye PRUEBA ADMON QA).
