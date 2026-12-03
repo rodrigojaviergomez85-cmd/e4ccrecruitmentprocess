@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ClipboardList, RefreshCw, Sparkles, Video } from "lucide-react";
+import { ArrowRight, Check, ClipboardList, RefreshCw, Video, Zap } from "lucide-react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/button";
@@ -9,30 +9,21 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Join E4CC — Teacher Application" },
-      {
-        name: "description",
-        content:
-          "Apply to become an English teacher at E4CC. Complete your profile and record two short video answers in about 10 minutes.",
-      },
-      { property: "og:title", content: "Join E4CC — Teacher Application" },
+      { title: "Become an English Coach — E4CC" },
+      { name: "description", content: "Your next opportunity starts at E4CC. Apply to become an English Coach with your basic information and two short video answers." },
+      { property: "og:title", content: "Become an English Coach — E4CC" },
+      { property: "og:description", content: "Your English. Your Talent. Your Next Opportunity. Complete your profile and record two short video answers to apply at E4CC." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      {
-        property: "og:description",
-        content:
-          "Apply to become an English teacher at E4CC. Record two short video answers directly in your browser.",
-      },
     ],
   }),
   component: Welcome,
 });
 
 const STEPS = [
-  { icon: ClipboardList, title: "Step 1", text: "Complete your profile" },
-  { icon: Video, title: "Step 2", text: "Record Video 1" },
-  { icon: Video, title: "Step 3", text: "Record Video 2" },
-  { icon: Sparkles, title: "Step 4", text: "Submit your application" },
+  { icon: ClipboardList, title: "Complete Your Profile", text: "Enter your basic information." },
+  { icon: Video, title: "Show Us Your English", text: "Record two short video answers." },
+  { icon: Check, title: "You're All Set!", text: "Submit your application for review." },
 ];
 
 function Welcome() {
@@ -47,88 +38,61 @@ function Welcome() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-secondary/60 via-background to-background">
-      <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-6">
-        <BrandMark className="h-8" />
-        {signedIn ? (
-          <Link
-            to="/dashboard"
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            Go to dashboard
-          </Link>
-        ) : (
-          <Link
-            to="/auth"
-            className="text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            Recruiter login
-          </Link>
-        )}
+    <main className="min-h-screen border-t-4 border-primary bg-card text-card-foreground">
+      <header className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-7">
+        <BrandMark className="h-9 sm:h-11" />
+        <Button asChild variant="ghost" size="sm" className="shrink-0 text-muted-foreground">
+          {signedIn ? <Link to="/dashboard">Go to dashboard</Link> : <Link to="/auth">Recruiter Login</Link>}
+        </Button>
       </header>
 
-      <div className="mx-auto max-w-3xl px-5 pb-20">
-        <div className="rounded-[2rem] border border-border bg-card p-6 shadow-sm sm:p-10">
-          <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
-            <Sparkles className="h-3.5 w-3.5" /> Now hiring English teachers
-          </span>
-          <h1 className="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl">
-            Join E4CC
-          </h1>
-          <p className="mt-3 text-lg font-medium text-primary">
-            Show us your English in just a few minutes.
-          </p>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
-            We&apos;d love to learn more about you. You will answer two short questions by
-            recording yourself speaking in English. Each answer should be between 1 and 2 minutes.
-          </p>
-
-          <ol className="mt-8 grid gap-3 sm:grid-cols-2">
-            {STEPS.map(({ icon: Icon, title, text }) => (
-              <li
-                key={title}
-                className="flex items-start gap-3 rounded-2xl border border-border bg-secondary/40 p-4"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {title}
-                  </span>
-                  <span className="block font-semibold">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-8">
-            <h2 className="text-xl font-bold">Have you applied to E4CC before?</h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <section className="rounded-lg border border-border bg-background p-5">
-                <ClipboardList className="h-6 w-6 text-primary" />
-                <h3 className="mt-3 font-bold">This is my first application</h3>
-                <p className="mt-1 min-h-10 text-sm text-muted-foreground">Start your application and complete the English evaluation.</p>
-                <Button asChild className="mt-4 w-full">
-                  <Link to="/apply">Start My Application <ArrowRight className="ml-2 h-4 w-4" /></Link>
-                </Button>
-              </section>
-              <section className="rounded-lg border border-border bg-background p-5">
-                <RefreshCw className="h-6 w-6 text-primary" />
-                <h3 className="mt-3 font-bold">I’m returning for a Retake</h3>
-                <p className="mt-1 min-h-10 text-sm text-muted-foreground">Access your previous application and schedule your next interview.</p>
-                <Button asChild variant="outline" className="mt-4 w-full">
-                  <Link to="/retake">Continue My Retake <ArrowRight className="ml-2 h-4 w-4" /></Link>
-                </Button>
-              </section>
-            </div>
-          </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            You will need a working camera and microphone. Videos must be recorded here — uploads
-            are not accepted.
-          </p>
+      <section aria-labelledby="welcome-heading" className="mx-auto max-w-4xl px-5 pb-7 pt-5 text-center sm:px-8 sm:pb-10 sm:pt-10 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-700">
+        <span className="inline-flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-xs font-bold tracking-normal text-navy">
+          <Zap className="h-4 w-4 text-primary" aria-hidden="true" /> QUICK &amp; EASY APPLICATION
+        </span>
+        <h1 id="welcome-heading" className="mt-5 text-3xl font-bold leading-tight tracking-normal text-navy sm:mt-6 sm:text-5xl sm:leading-tight">
+          Your English. Your Talent.<br />
+          <span className="text-primary">Your Next Opportunity.</span>
+        </h1>
+        <p className="mt-4 text-lg font-semibold text-navy sm:text-2xl">Become an English Coach at E4CC!</p>
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Apply in just a few minutes! Simply enter your basic information and record two short video answers in English directly from your phone or computer.
+        </p>
+        <p className="mt-4 text-sm font-semibold text-navy sm:text-base">No long forms. No complicated steps.</p>
+        <div className="mx-auto mt-5 max-w-sm sm:mt-6">
+          <Button asChild size="lg" className="group h-14 w-full rounded-lg text-base font-bold motion-safe:transition-transform motion-safe:hover:-translate-y-0.5">
+            <Link to="/apply">Start My Application <ArrowRight className="ml-2 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" aria-hidden="true" /></Link>
+          </Button>
+          <p className="mt-3 text-xs font-medium text-muted-foreground sm:text-sm">Your next opportunity starts here!</p>
         </div>
-      </div>
+      </section>
+
+      <section aria-label="Application steps" className="mx-auto max-w-5xl px-5 sm:px-8">
+        <ol className="grid gap-3 sm:grid-cols-3 sm:gap-5">
+          {STEPS.map(({ icon: Icon, title, text }, index) => (
+            <li key={title} className="flex items-center gap-4 rounded-lg border border-border bg-secondary/40 p-4 sm:items-start sm:p-5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-card text-primary">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-muted-foreground">STEP {index + 1}</span>
+                <h2 className="mt-1 text-base font-semibold leading-snug tracking-normal text-navy">{title}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-label="Retake" className="mx-auto mt-7 max-w-5xl border-t border-border px-5 pb-5 pt-5 text-center sm:mt-9 sm:px-8 sm:pt-6">
+        <p className="text-sm text-muted-foreground">Already applied and eligible for a Retake?</p>
+        <Button asChild variant="ghost" className="mt-1 text-navy">
+          <Link to="/retake"><RefreshCw className="h-4 w-4" aria-hidden="true" /> Continue My Retake <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+        </Button>
+      </section>
+      <footer className="mx-auto max-w-xl px-5 pb-7 text-center">
+        <p className="text-xs leading-relaxed text-muted-foreground">Make sure your camera and microphone are working. Videos must be recorded directly on this platform.</p>
+      </footer>
     </main>
   );
 }
