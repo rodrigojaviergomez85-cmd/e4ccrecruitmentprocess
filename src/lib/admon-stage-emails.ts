@@ -1,5 +1,5 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
-export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show";
+export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled";
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -61,6 +61,16 @@ export function buildNoShowEmail(o: { fullName: string; position: string; interv
   return {
     subject: "E4CC — Te esperamos en tu segundo filtro: ¿reagendamos?",
     html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te esperábamos en tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, programado para el <b>${escapeHtml(formatSecondFilterWhen(o.scheduledIso))}</b> (hora de Centroamérica), y no pudimos contar con tu participación.</p><p>Sabemos que pueden surgir imprevistos. Si todavía te interesa continuar con tu proceso en E4CC, <b>responde a este correo</b> y con gusto coordinamos una nueva fecha y hora.</p><p>Quedamos atentos a tu respuesta.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+  };
+}
+
+/** Update sent when the second filter moves to a new date and time; carries the same Zoom link. */
+export function buildRescheduledEmail(o: { fullName: string; position: string; interviewer: string; previousIso?: string | null; scheduledIso: string; meetingLink: string }) {
+  if (!/^https:\/\/\S+$/.test(o.meetingLink)) throw new Error(`Falta el enlace de Zoom de ${o.interviewer || "el Gerente de Operaciones"}.`);
+  const link = escapeHtml(o.meetingLink);
+  return {
+    subject: "E4CC — Tu segundo filtro fue reagendado",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 

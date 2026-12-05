@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { assignManager, listManagerDecisions, listSecondFilterQueue } from "@/lib/manager.functions";
 import { ManagerMyFilters } from "@/components/ManagerMyFilters";
+import { RescheduleSecondFilter } from "@/components/RescheduleSecondFilter";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/second-filter/")({
@@ -145,7 +146,9 @@ function QueuePage() {
                   Approved {fmt(r.approvedAt)} · {r.daysWaiting ?? "—"} days waiting · Last contact {fmt(r.lastContactAt)}
                 </p>
                 <p className="text-xs font-medium text-primary">
-                  {r.appointmentAt ? `Scheduled ${new Date(r.appointmentAt).toLocaleString()} · ${r.appointmentStatus}` : "Not scheduled"}
+                  {r.rescheduled && r.agendaAt
+                    ? `Rescheduled to ${new Date(r.agendaAt).toLocaleString()}`
+                    : r.appointmentAt ? `Scheduled ${new Date(r.appointmentAt).toLocaleString()} · ${r.appointmentStatus}` : "Not scheduled"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -160,6 +163,7 @@ function QueuePage() {
                 ) : (
                   <span className="text-xs text-muted-foreground">Manager: {r.managerName ?? "Unassigned"}</span>
                 )}
+                <RescheduleSecondFilter row={r} />
                 <Button asChild size="sm">
                   <Link to="/second-filter/$applicationId" params={{ applicationId: r.id }}>Review Candidate</Link>
                 </Button>

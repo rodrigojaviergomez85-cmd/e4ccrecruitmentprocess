@@ -5,7 +5,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { MANAGER_DECISIONS, TRAINING_KEYS, missingTraining, type ManagerDecision } from "./manager-scorecard";
-import { ffStartIso } from "./evaluations";
+import { FF_TIMEZONES, ffStartIso } from "./evaluations";
+import { buildFinalFilterRescheduledEmail, rescheduleProblem, rescheduledFinalFilterDetails, secondFilterAgendaAt } from "./second-filter-reschedule";
 import { PENDING_SECOND_FILTER, staffTier } from "./roles";
 
 async function getAdmin() {
@@ -94,7 +95,7 @@ export const listSecondFilterQueue = createServerFn({ method: "POST" })
     let query = ctx.db
       .from("applications")
       .select(
-        "id, full_name, country, country_code, city, status, assigned_manager_id, recruitment_approved_at, last_contact_at, recruitment_progress(work_modality), appointments(starts_at, status, created_at), interview_evaluations(attempt_number, final_result, decided_at, submitted_at, sections), candidate_emails(created_at)",
+        "id, full_name, country, country_code, city, status, assigned_manager_id, recruitment_approved_at, last_contact_at, second_filter_rescheduled_at, second_filter_rescheduled_set_at, recruitment_progress(work_modality), appointments(starts_at, status, created_at), interview_evaluations(attempt_number, final_result, decided_at, submitted_at, sections), candidate_emails(created_at)",
       )
       .eq("status", PENDING_SECOND_FILTER)
       .is("archived_at", null)
@@ -120,7 +121,12 @@ export const listSecondFilterQueue = createServerFn({ method: "POST" })
       const manualAt = ffr["ff_known"] === "yes"
         ? ffStartIso(String(ffr["ff_date"] ?? ""), String(ffr["ff_time"] ?? ""), String(ffr["ff_timezone"] ?? ""))
         : null;
-      const agendaAt = scheduled ? appt!.starts_at : manualAt;
+      const agendaAt = secondFilterAgendaAt({
+        rescheduledAt: a.second_filter_rescheduled_at,
+        rescheduledSetAt: a.second_filter_rescheduled_set_at,
+        appointment: scheduled ? appt! : null,
+        manualAt,
+      });
       const lastEmail = [...(a.candidate_emails ?? [])].sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
       return {
         id: a.id,
@@ -137,6 +143,7 @@ export const listSecondFilterQueue = createServerFn({ method: "POST" })
         appointmentAt: scheduled ? appt!.starts_at : null,
         appointmentStatus: scheduled ? appt!.status : "Not scheduled",
         agendaAt,
+        rescheduled: Boolean(a.second_filter_rescheduled_at) && agendaAt === a.second_filter_rescheduled_at,
         isRetake: evals.length > 1,
       };
     });
@@ -280,6 +287,89 @@ export const markSecondFilterNoShow = createServerFn({ method: "POST" })
       training: {},
     });
     return { ok: true, email };
+  });
+
+/**
+ * Staff move a pending second filter to a new date and time; the candidate gets one update email.
+ * The atomic update claims the new time first, so a repeated click never emails twice.
+ */
+export const rescheduleSecondFilter = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({
+      applicationId: z.string().uuid(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      timezone: z.enum(FF_TIMEZONES),
+    }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await managerCtx(context.userId);
+    const app = await assertAccess(ctx, data.applicationId);
+    if (app.status !== PENDING_SECOND_FILTER) throw new Error("This candidate is no longer pending the second filter.");
+    const at = ffStartIso(data.date, data.time, data.timezone);
+    const { data: current } = await ctx.db.from("applications").select("second_filter_rescheduled_at").eq("id", app.id).maybeSingle();
+    const problem = rescheduleProblem(at, current?.second_filter_rescheduled_at, Date.now());
+    if (problem || !at) throw new Error(problem ?? "Enter the new date and time.");
+    const { data: claimed, error: claimError } = await ctx.db
+      .from("applications")
+      .update({ second_filter_rescheduled_at: at, second_filter_rescheduled_set_at: new Date().toISOString() })
+      .eq("id", app.id)
+      .eq("status", PENDING_SECOND_FILTER)
+      .or(`second_filter_rescheduled_at.is.null,second_filter_rescheduled_at.neq."${at}"`)
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw new Error("Could not save the new date.");
+    if (!claimed) throw new Error("This interview is already rescheduled to that date and time.");
+    await writeAudit(ctx.db as never, {
+      actorId: context.userId,
+      actorEmail: ctx.email,
+      action: "second_filter.reschedule",
+      entityType: "application",
+      entityId: app.id,
+      applicationId: app.id,
+      oldValue: { at: current?.second_filter_rescheduled_at ?? null },
+      newValue: { at, timezone: data.timezone },
+    });
+    if (!app.email) return { saved: true, at, email: { ok: false, status: "skipped" as const, detail: "Saved, but the candidate has no email on file." } };
+    try {
+      const [{ data: evals }, { data: appts }, managers] = await Promise.all([
+        ctx.db.from("interview_evaluations").select("attempt_number, final_result, sections").eq("application_id", app.id).order("attempt_number", { ascending: false }),
+        ctx.db.from("appointments").select("starts_at, status, meeting_link").eq("application_id", app.id).order("starts_at", { ascending: false }),
+        managerNames(ctx.db),
+      ]);
+      const approved = (evals ?? []).find((e) => e.final_result === "Approved for last step");
+      const details = rescheduledFinalFilterDetails(
+        ((approved?.sections as Record<string, Record<string, unknown>> | null)?.["result"] ?? {}) as Record<string, unknown>,
+        {
+          date: data.date,
+          time: data.time,
+          timezone: data.timezone,
+          managerName: managers.find((m) => m.id === app.assigned_manager_id)?.name ?? "",
+          fallbackLink: (appts ?? []).find((x) => x.status !== "Canceled" && x.meeting_link)?.meeting_link ?? "",
+        },
+      );
+      const { subject, html } = buildFinalFilterRescheduledEmail({ fullName: app.full_name, details });
+      const { sendEmail } = await import("./notify.server");
+      const result = await sendEmail({ to: app.email, subject, html, candidateName: app.full_name, result: "final_filter_rescheduled" });
+      await ctx.db.from("candidate_emails").insert({
+        application_id: app.id,
+        kind: "final_filter_rescheduled",
+        to_email: app.email,
+        subject,
+        body: html,
+        status: emailRowStatus(result),
+        error_message: result.ok ? null : result.detail,
+        http_status: result.httpStatus ?? null,
+        response_message: result.detail,
+        sent_by: context.userId,
+      });
+      if (result.ok) await ctx.db.from("applications").update({ last_contact_at: new Date().toISOString() }).eq("id", app.id);
+      return { saved: true, at, email: { ok: result.ok, status: result.status, detail: result.detail } };
+    } catch (e) {
+      // The new date is already saved; report the email problem instead of failing.
+      return { saved: true, at, email: { ok: false, status: "failed" as const, detail: e instanceof Error ? e.message : "The update email could not be requested." } };
+    }
   });
 
 export const assignManager = createServerFn({ method: "POST" })

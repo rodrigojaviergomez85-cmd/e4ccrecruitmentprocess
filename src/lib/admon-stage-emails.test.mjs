@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey } from "./admon-stage-emails.ts";
+import { buildRescheduledEmail, buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey } from "./admon-stage-emails.ts";
 
 const ZOOM = "https://zoom.us/j/94385056876";
 test("second-filter time is typed and shown in Central America time", () => {
@@ -59,4 +59,16 @@ test("pending interviews are grouped by day in time order, with no-shows and und
   expect(g.days[0].items.map((c) => c.id)).toEqual(["early", "late"]);
   expect(g.noShows.map((c) => c.id)).toEqual(["absent"]);
   expect(g.unscheduled.map((c) => c.id)).toEqual(["none"]);
+});
+
+test("a rescheduled second filter emails the new time and Zoom once per new appointment", () => {
+  const next = centralAmericaIso("2026-12-09", "15:00");
+  const mail = buildRescheduledEmail({ fullName: "Ana Ruiz", position: "AGENTE DE VENTAS", interviewer: "Christian Orellana", previousIso: centralAmericaIso("2026-12-04", "11:30"), scheduledIso: next, meetingLink: ZOOM });
+  expect(mail.subject).toContain("reagendado");
+  expect(mail.html).toContain("miércoles 9 de diciembre de 2026, 3:00 p. m.");
+  expect(mail.html).toContain("viernes 4 de diciembre de 2026, 11:30 a. m.");
+  expect(mail.html).toContain(ZOOM);
+  expect(() => buildRescheduledEmail({ fullName: "Ana", position: "", interviewer: "X", scheduledIso: next, meetingLink: "" })).toThrow();
+  expect(stageEmailKey("rescheduled", "c1", next)).toBe(`rescheduled:c1:${next}`);
+  expect(stageEmailKey("rescheduled", "c1", next)).not.toBe(stageEmailKey("second_filter", "c1", next));
 });

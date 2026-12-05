@@ -551,6 +551,8 @@ export type Database = {
           recruitment_approved_at: string | null
           screening_attempts: number
           screening_technical_resets: number
+          second_filter_rescheduled_at: string | null
+          second_filter_rescheduled_set_at: string | null
           source: string
           status: string
           submit_token: string
@@ -593,6 +595,8 @@ export type Database = {
           recruitment_approved_at?: string | null
           screening_attempts?: number
           screening_technical_resets?: number
+          second_filter_rescheduled_at?: string | null
+          second_filter_rescheduled_set_at?: string | null
           source?: string
           status?: string
           submit_token?: string
@@ -634,6 +638,8 @@ export type Database = {
           recruitment_approved_at?: string | null
           screening_attempts?: number
           screening_technical_resets?: number
+          second_filter_rescheduled_at?: string | null
+          second_filter_rescheduled_set_at?: string | null
           source?: string
           status?: string
           submit_token?: string

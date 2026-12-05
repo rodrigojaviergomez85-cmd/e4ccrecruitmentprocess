@@ -7,8 +7,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { markSecondFilterNoShow } from "@/lib/manager.functions";
+import { RescheduleSecondFilter } from "@/components/RescheduleSecondFilter";
 
-type Row = { id: string; fullName: string; country: string; modality: string | null; managerId: string | null; agendaAt: string | null };
+type Row = { id: string; fullName: string; country: string; countryCode?: string | null; modality: string | null; managerId: string | null; agendaAt: string | null };
 type Me = { id: string; name: string; isManager: boolean; isAdmin: boolean };
 
 function greeting() {
@@ -81,7 +82,8 @@ function MyList({ title, rows, canDecide, timeOnly, danger }: { title: string; r
                 <span className="font-semibold">{r.fullName}</span>{" "}
                 <span className="text-xs capitalize text-muted-foreground">· {r.modality ?? r.country}</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <RescheduleSecondFilter row={r} label="Reagendar" />
                 {canDecide && (
                   <>
                     <Select value={choice[r.id] ?? ""} onValueChange={(v) => setChoice({ ...choice, [r.id]: v })}>

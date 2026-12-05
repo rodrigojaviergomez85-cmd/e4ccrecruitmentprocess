@@ -12,20 +12,23 @@ export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).midd
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), date: z.string(), time: z.string(), send: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
-    if (!access.canScreen) throw new Error("Solo quienes hacen screening pueden agendar el segundo filtro.");
     const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at`).eq("id", data.id).single();
     if (error || !c || !canSeeAdmonCandidate(access, context.userId, c as never)) throw new Error("Candidato no encontrado.");
     if (c.stage !== "operations") throw new Error("El candidato no está en el segundo filtro.");
+    // Screeners schedule; the assigned interviewer may also move their own interview.
+    if (!access.canScreen && !canEditAdmonStage(access, context.userId, "operations", c as never)) throw new Error("No tienes permiso para agendar este segundo filtro.");
     const at = centralAmericaIso(data.date, data.time);
+    if (data.send && new Date(at).getTime() < Date.now()) throw new Error("La nueva fecha ya pasó; elige una fecha y hora futuras.");
+    const previous = c.operations_scheduled_at ? new Date(c.operations_scheduled_at).toISOString() : null;
     // A new appointment time clears a previous no-show so the interview is pending again.
     const moved = !c.operations_scheduled_at || new Date(c.operations_scheduled_at).toISOString() !== at;
     const { error: saveError } = await db.from("admon_candidates").update({ operations_scheduled_at: at, ...(moved ? { operations_no_show_at: null } : {}) }).eq("id", data.id).eq("stage", "operations");
     if (saveError) throw new Error("No se pudo guardar la fecha.");
     const { writeAudit } = await import("./audit.server");
-    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.second_filter.schedule", entityType: "admon_candidate", entityId: data.id, newValue: { at } });
+    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: previous && moved ? "admon.second_filter.reschedule" : "admon.second_filter.schedule", entityType: "admon_candidate", entityId: data.id, oldValue: { at: previous }, newValue: { at } });
     if (!data.send) return { saved: true, email: null };
     const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
-    return { saved: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: "second_filter", actorId: context.userId, actorEmail: email }) };
+    return { saved: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: previous && moved ? "rescheduled" : "second_filter", previousIso: previous, actorId: context.userId, actorEmail: email }) };
   });
 
 /** Thank-you email for a candidate who did not continue. */

@@ -2,12 +2,15 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, Loader2, UserX } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarSync, Loader2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { AdmonCandidate } from "@/lib/admon.functions";
-import { markAdmonNoShow } from "@/lib/admon-stage-emails.functions";
-import { canMarkNoShow, formatSecondFilterTime, formatSecondFilterWhen, groupOperationsAgenda, stageEmailBlocked, stageEmailKey, type AdmonStageEmailRow } from "@/lib/admon-stage-emails";
+import { markAdmonNoShow, scheduleAdmonSecondFilter } from "@/lib/admon-stage-emails.functions";
+import { canMarkNoShow, centralAmericaIso, centralAmericaParts, formatSecondFilterTime, formatSecondFilterWhen, groupOperationsAgenda, stageEmailBlocked, stageEmailKey, type AdmonStageEmailRow } from "@/lib/admon-stage-emails";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -23,8 +26,33 @@ type Props = {
 export function OperationsAgenda({ title, candidates, emails, names, showInterviewer, canAct }: Props) {
   const mark = useServerFn(markAdmonNoShow);
   const qc = useQueryClient();
+  const schedule = useServerFn(scheduleAdmonSecondFilter);
   const [busy, setBusy] = useState<string | null>(null);
+  const [moving, setMoving] = useState<AdmonCandidate | null>(null);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
   const now = Date.now();
+
+  function openMove(c: AdmonCandidate) {
+    const parts = centralAmericaParts(c.operations_scheduled_at);
+    setDate(parts.date); setTime(parts.time); setMoving(c);
+  }
+  let typed: string | null = null;
+  try { typed = date && time ? centralAmericaIso(date, time) : null; } catch { typed = null; }
+  const movingFrom = moving?.operations_scheduled_at ? new Date(moving.operations_scheduled_at).toISOString() : null;
+  const canSave = Boolean(typed) && typed !== movingFrom && new Date(typed as string).getTime() > now;
+
+  async function saveMove() {
+    if (!moving || !typed || !canSave) return;
+    setBusy(moving.id);
+    try {
+      const r = await schedule({ data: { id: moving.id, date, time, send: true } });
+      await qc.invalidateQueries({ queryKey: ["admon"] });
+      toast.success(`${movingFrom ? "Reagendado" : "Agendado"}: ${formatSecondFilterWhen(typed)}`);
+      if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
+      setMoving(null);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); } finally { setBusy(null); }
+  }
   const agenda = groupOperationsAgenda(candidates, now);
 
   async function noShow(c: AdmonCandidate) {
@@ -65,6 +93,11 @@ export function OperationsAgenda({ title, candidates, emails, names, showIntervi
           <Button size="sm" asChild>
             <Link to="/admon/$id" params={{ id: c.id }}>Segunda entrevista <ArrowRight /></Link>
           </Button>
+          {canAct(c) && (
+            <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => openMove(c)}>
+              <CalendarSync /> {kind === "undated" ? "Agendar" : "Reagendar"}
+            </Button>
+          )}
           {canAct(c) && kind === "pending" && (
             <Button size="sm" variant="outline" className="border-destructive text-destructive" disabled={!started || busy === c.id}
               title={started ? "No se presentó: enviar correo de seguimiento" : "Disponible cuando llegue la hora de la entrevista"} onClick={() => void noShow(c)}>
@@ -110,6 +143,32 @@ export function OperationsAgenda({ title, candidates, emails, names, showIntervi
           <ul className="divide-y">{agenda.unscheduled.map((c) => row(c, "undated"))}</ul>
         </div>
       )}
+      <Dialog open={Boolean(moving)} onOpenChange={(open) => { if (!open) setMoving(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{movingFrom ? "Reagendar segundo filtro" : "Agendar segundo filtro"}</DialogTitle>
+            <DialogDescription>
+              {moving?.full_name}. {movingFrom ? `Fecha actual: ${formatSecondFilterWhen(movingFrom)}.` : "Aún no tiene fecha."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap items-end gap-3">
+            <div><Label htmlFor="move-date" className="text-xs">Nueva fecha</Label><Input id="move-date" type="date" className="w-44" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <div><Label htmlFor="move-time" className="text-xs">Nueva hora (Centroamérica)</Label><Input id="move-time" type="time" step={300} className="w-36" value={time} onChange={(e) => setTime(e.target.value)} /></div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {typed && typed === movingFrom ? "Elige una fecha u hora distinta a la actual."
+              : typed && !canSave ? "La nueva fecha debe ser futura."
+              : moving?.email ? `Al guardar se enviará a ${moving.email} un correo con ${movingFrom ? "la nueva fecha" : "la fecha"}${typed && canSave ? ` (${formatSecondFilterWhen(typed)})` : ""} y el enlace de Zoom.`
+              : "No tiene correo guardado: se guardará la fecha, pero no se enviará el aviso."}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMoving(null)}>Cancelar</Button>
+            <Button disabled={!canSave || busy === moving?.id} onClick={() => void saveMove()}>
+              {busy === moving?.id ? <Loader2 className="animate-spin" /> : <CalendarSync />} {movingFrom ? "Reagendar y avisar" : "Agendar y avisar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

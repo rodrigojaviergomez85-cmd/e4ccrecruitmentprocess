@@ -1,11 +1,11 @@
 /** Server-only: claims and requests the ADMON stage emails (second filter / thank-you) exactly once. */
-import { buildNoShowEmail, buildSecondFilterEmail, buildThanksEmail, stageEmailKey, type AdmonStageEmailKind } from "./admon-stage-emails";
+import { buildNoShowEmail, buildRescheduledEmail, buildSecondFilterEmail, buildThanksEmail, stageEmailKey, type AdmonStageEmailKind } from "./admon-stage-emails";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = { from: (table: string) => any };
 export type StageEmailResult = { status: "accepted" | "requesting" | "failed" | "blocked" | "skipped"; detail: string };
 
-export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: string; kind: AdmonStageEmailKind; actorId: string; actorEmail: string | null }): Promise<StageEmailResult> {
+export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: string; kind: AdmonStageEmailKind; actorId: string; actorEmail: string | null; previousIso?: string | null }): Promise<StageEmailResult> {
   const { data: c, error } = await db.from("admon_candidates")
     .select("id, full_name, email, position, stage, screening_decision, operations_interviewer, operations_scheduled_at, operations_no_show_at").eq("id", opts.candidateId).single();
   if (error || !c) throw new Error("Candidato no encontrado.");
@@ -27,8 +27,9 @@ export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: str
     if (!c.operations_scheduled_at) throw new Error("Indica la fecha y la hora del segundo filtro.");
     if (new Date(c.operations_scheduled_at).getTime() < Date.now()) throw new Error("La fecha del segundo filtro ya pasó; corrígela antes de enviar el correo.");
     const { data: who } = await db.from("staff_profiles").select("full_name, admon_zoom_link").eq("user_id", c.operations_interviewer).maybeSingle();
-    message = buildSecondFilterEmail({ fullName: c.full_name, position: c.position, interviewer: who?.full_name ?? "", scheduledIso: c.operations_scheduled_at, meetingLink: who?.admon_zoom_link ?? "" });
-    key = stageEmailKey("second_filter", c.id, new Date(c.operations_scheduled_at).toISOString());
+    const details = { fullName: c.full_name, position: c.position, interviewer: who?.full_name ?? "", scheduledIso: c.operations_scheduled_at, meetingLink: who?.admon_zoom_link ?? "" };
+    message = opts.kind === "rescheduled" ? buildRescheduledEmail({ ...details, previousIso: opts.previousIso ?? null }) : buildSecondFilterEmail(details);
+    key = stageEmailKey(opts.kind, c.id, new Date(c.operations_scheduled_at).toISOString());
   }
 
   const { sendEmail, emailConfigured } = await import("./notify.server");
@@ -42,7 +43,7 @@ export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: str
     if (retryError) throw new Error("No se pudo registrar el correo.");
     if (!retry) return { status: "blocked", detail: "Este correo ya fue solicitado; no se enviará otra vez." };
   }
-  const delivery = await sendEmail({ to: c.email, ...message, candidateName: c.full_name, result: opts.kind === "thanks" ? "admon_thanks" : opts.kind === "no_show" ? "admon_no_show" : "admon_second_filter" });
+  const delivery = await sendEmail({ to: c.email, ...message, candidateName: c.full_name, result: opts.kind === "thanks" ? "admon_thanks" : opts.kind === "no_show" ? "admon_no_show" : opts.kind === "rescheduled" ? "admon_second_filter_rescheduled" : "admon_second_filter" });
   // Provider acceptance is not proof of delivery.
   const status = delivery.ok ? "accepted" : delivery.httpStatus ? "failed" : "requesting";
   await db.from("admon_stage_emails").update({ status, http_status: delivery.httpStatus ?? null }).eq("dedupe_key", key);
