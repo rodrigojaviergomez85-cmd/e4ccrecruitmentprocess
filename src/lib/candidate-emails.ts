@@ -4,6 +4,7 @@ export const CALENDLY_SCHEDULE_URL = "https://calendly.com/teachingjobs4callcent
 
 export type FollowUpKind = "retake" | "not_approved" | "approved" | "final_filter";
 import type { FinalFilterDetails } from "./evaluations";
+import { formatRetakeSlot, normalizeRetakeTime } from "./retake-agenda";
 
 export function buildPreparationEmail(input: {
   fullName: string;
@@ -157,7 +158,9 @@ function section(title: string, inner: string) {
  * Official E4CC retake template. Fixed wording and resources; only the
  * candidate's first name, the feedback area and the scheduling link change.
  */
-function buildRetakeEmail(input: { fullName: string; areas: string; scheduleUrl: string; retakeDate?: string | null }) {
+function buildRetakeEmail(input: { fullName: string; areas: string; scheduleUrl: string; retakeDate?: string | null; retakeTime?: string | null }) {
+  // With a time chosen by Recruitment the retake is a fixed appointment: no self-scheduling button.
+  const fixed = input.retakeDate && normalizeRetakeTime(input.retakeTime) ? formatRetakeSlot(input.retakeDate, input.retakeTime!) : null;
   const name = input.fullName.trim().split(/\s+/)[0] || input.fullName.trim();
   const areas = input.areas.trim() || "General interview performance";
   const L = RETAKE_LINKS;
@@ -210,7 +213,11 @@ function buildRetakeEmail(input: { fullName: string; areas: string; scheduleUrl:
       )}
       ${section(
         "Next Interview Details",
-        `<p style="margin:0 0 8px"><strong>${escapeHtml(input.retakeDate ? `Available starting ${formatRetakeDate(input.retakeDate)}` : L.nextInterviewTiming)}</strong></p>
+        fixed
+          ? `<p style="margin:0 0 8px"><strong>Date and time: ${escapeHtml(fixed)}</strong></p>
+        <p style="margin:0 0 8px">Zoom Link: <a href="${L.zoom}" style="color:#0f766e">${L.zoom}</a></p>
+        <p style="margin:0 0 12px">Please join five minutes early. If you cannot attend at this time, reply to this email so we can find another one.</p>`
+          : `<p style="margin:0 0 8px"><strong>${escapeHtml(input.retakeDate ? `Available starting ${formatRetakeDate(input.retakeDate)}` : L.nextInterviewTiming)}</strong></p>
         <p style="margin:0 0 8px">Zoom Link: <a href="${L.zoom}" style="color:#0f766e">${L.zoom}</a></p>
         <p style="margin:0 0 16px">
           <a href="${link}" style="background:#0f766e;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none">
@@ -273,6 +280,7 @@ export function buildFollowUpEmail(input: {
   reasons?: string[];
   scheduleUrl?: string | null;
   eligibleAgainDate?: string | null;
+  retakeTime?: string | null;
   finalFilter?: FinalFilterDetails | null;
 }) {
   const name = input.fullName.trim().split(/\s+/)[0] || input.fullName.trim();
@@ -280,7 +288,7 @@ export function buildFollowUpEmail(input: {
 
   if (input.kind === "retake") {
     const link = input.scheduleUrl || CALENDLY_SCHEDULE_URL;
-    return buildRetakeEmail({ fullName: input.fullName, areas: input.areas, scheduleUrl: link, retakeDate: input.eligibleAgainDate ?? null });
+    return buildRetakeEmail({ fullName: input.fullName, areas: input.areas, scheduleUrl: link, retakeDate: input.eligibleAgainDate ?? null, retakeTime: input.retakeTime ?? null });
   }
 
   if (input.kind === "final_filter" && input.finalFilter) {

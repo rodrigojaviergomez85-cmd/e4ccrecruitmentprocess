@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RetakeTimeSelect } from "@/components/RetakeTimeSelect";
+import { normalizeRetakeTime } from "@/lib/retake-agenda";
 import { ProfileTierPicker } from "@/components/ProfileTierPicker";
 import { branchesFor, ONLINE_COUNTRIES, ONSITE_LOB } from "@/lib/branches";
 import { createFileRoute, Link, useParams, useNavigate } from "@tanstack/react-router";
@@ -164,6 +166,7 @@ function EvaluationForm() {
   const [finalResult, setFinalResult] = useState<string>("");
   const [notApprovedReasons, setNotApprovedReasons] = useState<string[]>([]);
   const [retakeDate, setRetakeDate] = useState("");
+  const [retakeTime, setRetakeTime] = useState("");
   const [hiringBonus, setHiringBonus] = useState("");
   const [lastRoleplayDate, setLastRoleplayDate] = useState("");
   const [interviewDate, setInterviewDate] = useState("");
@@ -235,6 +238,7 @@ function EvaluationForm() {
     setFinalResult(evaluation.final_result ?? "");
     setNotApprovedReasons((evaluation.not_approved_reasons as string[]) ?? []);
     setRetakeDate(evaluation.retake_date ?? "");
+    setRetakeTime(normalizeRetakeTime(evaluation.retake_time) ?? "");
     setHiringBonus(evaluation.hiring_bonus ?? "");
     setLastRoleplayDate(evaluation.last_roleplay_date ?? "");
     setInterviewDate(
@@ -328,6 +332,7 @@ function EvaluationForm() {
     redFlags,
     lastRoleplayDate,
     retakeDate,
+    retakeTime,
   };
   const compliance = complianceScore(complianceInput);
   const items = complianceItems(complianceInput);
@@ -343,6 +348,7 @@ function EvaluationForm() {
       finalResult: finalResult || null,
       notApprovedReasons,
       retakeDate: retakeDate || null,
+      retakeTime: retakeTime || null,
       hiringBonus: hiringBonus || null,
       lastRoleplayDate: lastRoleplayDate || null,
       interviewDate: interviewDate || null,
@@ -361,6 +367,7 @@ function EvaluationForm() {
       finalResult,
       notApprovedReasons,
       retakeDate,
+      retakeTime,
       hiringBonus,
       lastRoleplayDate,
       interviewDate,
@@ -1458,6 +1465,9 @@ function EvaluationForm() {
                       onChange={(e) => setRetakeDate(e.target.value)}
                     />
                   </Field>
+                  <Field label="Retake time">
+                    <RetakeTimeSelect date={retakeDate} value={retakeTime} onChange={setRetakeTime} />
+                  </Field>
                   <Field label="Evaluator comments">
                     <Textarea value={comments} onChange={(e) => setComments(e.target.value)} />
                   </Field>
@@ -1811,6 +1821,7 @@ function EvaluationForm() {
                 <Field label="Retake reason"><Textarea value={str("result", "retake_reason")} onChange={(e) => set("result", "retake_reason", e.target.value)} /></Field>
                 <Field label="Areas the candidate must improve"><Textarea value={str("result", "retake_improvements")} onChange={(e) => set("result", "retake_improvements", e.target.value)} /></Field>
                 <Field label="Retake date"><Input type="date" value={retakeDate} onChange={(e) => setRetakeDate(e.target.value)} /></Field>
+                <Field label="Retake time"><RetakeTimeSelect date={retakeDate} value={retakeTime} onChange={setRetakeTime} /></Field>
                 <Field label="Evaluator comments"><Textarea value={comments} onChange={(e) => setComments(e.target.value)} /></Field>
               </div>
             )}

@@ -191,6 +191,7 @@ type ComplianceInput = {
   redFlags?: string | null;
   lastRoleplayDate?: string | null;
   retakeDate?: string | null;
+  retakeTime?: string | null;
 };
 
 const filled = (v: unknown) =>
@@ -287,6 +288,7 @@ export function missingRequired(input: ComplianceInput): string[] {
     if (!filled(get("result", "retake_reason"))) missing.push("Retake reason");
     if (!filled(get("result", "retake_improvements"))) missing.push("Areas to improve");
     if (!filled(input.retakeDate)) missing.push("Retake date");
+    if (!filled(input.retakeTime)) missing.push("Retake time");
     if (!filled(input.comments)) missing.push("Evaluator comments");
   }
   if (input.finalResult === "Not approved") {
@@ -315,6 +317,7 @@ export function missingEarlyFinish(input: ComplianceInput): string[] {
     if (!filled(s["result"]?.["retake_reason"])) missing.push("Retake reason");
     if (!filled(s["result"]?.["retake_improvements"])) missing.push("Areas to improve");
     if (!filled(input.retakeDate)) missing.push("Retake date");
+    if (!filled(input.retakeTime)) missing.push("Retake time");
     if (!filled(input.comments)) missing.push("Evaluator comments");
   }
   if (input.finalResult === "Not approved") {

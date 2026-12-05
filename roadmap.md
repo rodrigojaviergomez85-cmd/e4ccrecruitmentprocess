@@ -75,3 +75,5 @@
 - [ ] ADMON: completar horarios de segundo filtro de Claudia Lizeth Escobar Reyes, Deborah de los Angeles Fuentes Ortiz, Jahoska Daniela Cruz Cabrera, Maydeling Taisha Vargas Morales y Nayiris Solano Porras; espera horarios de Kenia (excluye PRUEBA ADMON QA).
 - [x] ADMON: lista de entrevistas pendientes del segundo filtro por día y hora (Gerente de Operaciones ve las suyas; Reclutamiento todas), botón Segunda entrevista y No show con correo de seguimiento único. Agrupación y bloqueo antes de la hora verificados en pantalla; el clic real de No show no se probó para no enviar correos.
 - [x] Reagendar segundo filtro desde la lista: ADMON (botón Reagendar/Agendar con correo de nueva fecha y Zoom) y Coaches (Reschedule en Pending Second Filter con correo en inglés). ADMON probado con el candidato de pruebas sin correo; el envío real de los correos de reagenda no se probó.
+- [x] Retakes Coaches: hora obligatoria, máximo dos por hora, agenda en Interviews y hora en el correo
+- Retakes Coaches: poner hora a los 65 retakes pendientes que solo tienen fecha (espera a Kenia / reclutadoras desde Retake agenda)

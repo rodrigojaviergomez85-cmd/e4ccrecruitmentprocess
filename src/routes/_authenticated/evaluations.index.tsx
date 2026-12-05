@@ -28,6 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { RetakeAgenda } from "@/components/RetakeAgenda";
+import { useRetakeAgenda } from "@/components/RetakeTimeSelect";
 import { useCountries } from "@/hooks/useLocations";
 import {
   getEvaluatorAccess,
@@ -339,6 +341,8 @@ function InterviewsPage() {
   }, [data, search, country, lob, source, status, evaluator, from, to]);
 
   const active = groups.find((g) => g.key === tab) ?? groups[0]!;
+  const showRetakes = tab === "retakes";
+  const retakes = useRetakeAgenda(Boolean(access?.canView));
   const totalPages = Math.max(1, Math.ceil(active.items.length / PAGE_SIZE));
   const pageItems = active.items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const sync = data?.sync;
@@ -562,7 +566,7 @@ function InterviewsPage() {
         <div className="-mx-5 overflow-x-auto px-5">
           <div role="tablist" className="flex min-w-max gap-1 border-b border-border">
             {groups.map((g) => {
-              const on = g.key === active.key;
+              const on = !showRetakes && g.key === active.key;
               return (
                 <button
                   key={g.key}
@@ -578,9 +582,21 @@ function InterviewsPage() {
                 </button>
               );
             })}
+            <button
+              role="tab"
+              aria-selected={showRetakes}
+              onClick={() => setTab("retakes")}
+              className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${showRetakes ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            >
+              Retake agenda
+              <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${showRetakes ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                {retakes.data ? retakes.data.rows.length : "…"}
+              </span>
+            </button>
           </div>
         </div>
 
+        {showRetakes ? <RetakeAgenda /> : <>
         {active.key === "unscheduled" && canEvaluate && <ManualStart onOpen={open} />}
 
         {isLoading ? (
@@ -667,6 +683,7 @@ function InterviewsPage() {
             </div>
           </div>
         )}
+        </>}
       </div>
     </main>
   );

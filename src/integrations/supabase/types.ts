@@ -1306,6 +1306,7 @@ export type Database = {
           reopened_at: string | null
           retake_date: string | null
           retake_reason: string | null
+          retake_time: string | null
           sections: NonNullable<Json>
           start_section: string | null
           started_at: string
@@ -1352,6 +1353,7 @@ export type Database = {
           reopened_at?: string | null
           retake_date?: string | null
           retake_reason?: string | null
+          retake_time?: string | null
           sections?: NonNullable<Json>
           start_section?: string | null
           started_at?: string
@@ -1397,6 +1399,7 @@ export type Database = {
           reopened_at?: string | null
           retake_date?: string | null
           retake_reason?: string | null
+          retake_time?: string | null
           sections?: NonNullable<Json>
           start_section?: string | null
           started_at?: string

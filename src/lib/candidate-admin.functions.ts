@@ -343,6 +343,7 @@ export async function sendFollowUp(
     reasons?: string[];
     actorId?: string | null;
     eligibleAgainDate?: string | null;
+    retakeTime?: string | null;
     force?: boolean;
     managerEvaluationId?: string | null;
     skipStatusUpdate?: boolean;
@@ -381,6 +382,7 @@ export async function sendFollowUp(
     areas: input.areas,
     reasons: input.reasons ?? [],
     eligibleAgainDate: input.eligibleAgainDate ?? null,
+    retakeTime: input.retakeTime ?? null,
     finalFilter: input.finalFilter ?? null,
   });
 

@@ -18,6 +18,15 @@ import {
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
 import { candidateContactSchema, canEditInterviewContact } from "./candidate-contact";
+import {
+  RETAKE_HOUR_CAP,
+  buildRetakeTimeEmail,
+  centralAmericaToday,
+  isRetakeDate,
+  normalizeRetakeTime,
+  retakeLoad,
+  retakeSlotProblem,
+} from "./retake-agenda";
 
 /** Maps the evaluator's final result to the candidate-facing email kind. */
 const FOLLOW_UP_KIND: Record<string, "retake" | "not_approved" | "approved" | undefined> = {
@@ -566,6 +575,7 @@ const savePayload = z.object({
   finalResult: z.string().max(40).nullable().default(null),
   notApprovedReasons: z.array(z.string().max(80)).max(12).default([]),
   retakeDate: z.string().max(20).nullable().default(null),
+  retakeTime: z.string().max(8).nullable().default(null),
   hiringBonus: z.string().max(160).nullable().default(null),
   lastRoleplayDate: z.string().max(20).nullable().default(null),
   interviewDate: z.string().max(20).nullable().default(null),
@@ -575,6 +585,20 @@ const savePayload = z.object({
   submit: z.boolean().default(false),
   earlyFinish: z.boolean().default(false),
 });
+
+/** Pending retakes per day+hour on one date (all countries: the hour limit is shared). */
+async function pendingRetakeLoad(db: Db, date: string | null, excludeId: string) {
+  if (!isRetakeDate(date)) return {};
+  const { data: rows } = await db
+    .from("interview_evaluations")
+    .select("id, retake_date, retake_time")
+    .eq("status", "Retake pending")
+    .eq("retake_date", date)
+    .not("retake_time", "is", null);
+  return retakeLoad((rows ?? []).map((r) => ({ id: r.id, date: r.retake_date, time: r.retake_time })), excludeId);
+}
+
+const RETAKE_HOUR_FULL = `That hour already has ${RETAKE_HOUR_CAP} retakes. Choose another hour.`;
 
 async function loadEditable(db: Db, evaluationId: string) {
   const { data: evaluation } = await db
@@ -646,6 +670,7 @@ export const saveEvaluation = createServerFn({ method: "POST" })
       redFlags: data.redFlags,
       lastRoleplayDate: data.lastRoleplayDate,
       retakeDate: data.retakeDate,
+      retakeTime: data.retakeTime,
     };
     const missing = data.earlyFinish
       ? missingEarlyFinish(complianceInput)
@@ -666,6 +691,17 @@ export const saveEvaluation = createServerFn({ method: "POST" })
     }
     if (data.submit && missing.length) return { ok: false as const, missing };
 
+    // A retake is a fixed appointment: at most two share the same hour.
+    const retakeTime = data.finalResult === "Retake required" ? normalizeRetakeTime(data.retakeTime) : null;
+    if (data.submit && data.finalResult === "Retake required") {
+      const problem = retakeSlotProblem({
+        date: data.retakeDate,
+        time: retakeTime,
+        load: await pendingRetakeLoad(db, data.retakeDate, data.evaluationId),
+      });
+      if (problem) return { ok: false as const, missing: [problem] };
+    }
+
     const total = totalScore(data.categoryScores, weights);
     const compliance = complianceScore(complianceInput);
 
@@ -678,6 +714,7 @@ export const saveEvaluation = createServerFn({ method: "POST" })
         not_approved_reasons: data.notApprovedReasons as never,
         retake_reason: (sections["result"]?.["retake_reason"] as string) ?? null,
         retake_date: data.retakeDate || null,
+        retake_time: retakeTime,
         hiring_bonus: data.hiringBonus,
         last_roleplay_date: data.lastRoleplayDate || null,
         interview_date: data.interviewDate || current.interview_date,
@@ -712,7 +749,10 @@ export const saveEvaluation = createServerFn({ method: "POST" })
           : {}),
       })
       .eq("id", data.evaluationId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.message.includes("retake_hour_full")) return { ok: false as const, missing: [RETAKE_HOUR_FULL] };
+      throw new Error(error.message);
+    }
     if (data.submit && data.finalResult === "Approved for last step") {
       const managerId = String(sections["result"]?.["ff_manager_id"] ?? "");
       const { data: isMgr } = await db.from("user_roles").select("user_id").eq("user_id", managerId).eq("role", "manager").maybeSingle();
@@ -817,6 +857,7 @@ export const saveEvaluation = createServerFn({ method: "POST" })
                 : kind === "retake"
                   ? data.retakeDate || null
                   : null,
+            retakeTime,
           });
         } catch (e) {
           emailResult = {
@@ -951,7 +992,7 @@ export const sendResultEmail = createServerFn({ method: "POST" })
     const { data: evaluation } = await db
       .from("interview_evaluations")
       .select(
-        "id, application_id, status, final_result, sections, comments, not_approved_reasons, retake_date",
+        "id, application_id, status, final_result, sections, comments, not_approved_reasons, retake_date, retake_time",
       )
       .eq("id", data.evaluationId)
       .maybeSingle();
@@ -997,6 +1038,7 @@ export const sendResultEmail = createServerFn({ method: "POST" })
       finalFilter: null,
       actorId: context.userId,
       eligibleAgainDate: eligibleAgainDate || null,
+      retakeTime: kind === "retake" ? evaluation.retake_time : null,
       force: data.force,
     });
 
@@ -1352,4 +1394,131 @@ export const exportInterviewRows = createServerFn({ method: "POST" })
     }
     out.sort((x, y) => (x.fecha_entrevista + x.submitted_at).localeCompare(y.fecha_entrevista + y.submitted_at));
     return { rows: out, incomplete: out.filter((o) => !o.pais || !o.modalidad || (o.modalidad === "PRESENCIAL" && !o.sucursal)).length };
+  });
+
+/** Pending Coaches retakes from today on, with how many share each hour. */
+export const listRetakeAgenda = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const ctx = await evaluatorContext(context.userId);
+    if (!ctx.canView) throw new Error("You do not have access to interview evaluations.");
+    const today = centralAmericaToday(Date.now());
+    const { data: rows, error } = await ctx.db
+      .from("interview_evaluations")
+      .select("id, application_id, retake_date, retake_time, attempt_number, applications(full_name, email, phone, country_code, source)")
+      .eq("status", "Retake pending")
+      .gte("retake_date", today)
+      .order("retake_date", { ascending: true })
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    const all = (rows ?? []).map((r) => {
+      const app = one(r.applications);
+      return {
+        id: r.id,
+        applicationId: r.application_id,
+        date: r.retake_date,
+        time: normalizeRetakeTime(r.retake_time),
+        attempt: r.attempt_number,
+        fullName: app?.full_name ?? "Candidate",
+        email: app?.email ?? "",
+        phone: app?.phone ?? "",
+        countryCode: app?.country_code ?? null,
+        source: app?.source ?? null,
+      };
+    });
+    return {
+      today,
+      cap: RETAKE_HOUR_CAP,
+      canEdit: ctx.isEvaluator,
+      // The hour limit is shared by the whole team, so the load counts every country.
+      load: retakeLoad(all),
+      rows: all
+        .filter((r) => countryAllowed(ctx, r.countryCode, r.source))
+        .map(({ source: _source, ...r }) => r),
+    };
+  });
+
+/** Sets or moves the time of a pending retake and emails the candidate the date and time once. */
+export const setRetakeTime = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        evaluationId: z.string().uuid(),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      })
+      .parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const ctx = await evaluatorContext(context.userId);
+    if (!ctx.isEvaluator) throw new Error("Evaluator permission is required to schedule retakes.");
+    const { db } = ctx;
+    const { data: current } = await db
+      .from("interview_evaluations")
+      .select("id, application_id, status, retake_date, retake_time, applications(full_name, email, country_code, source)")
+      .eq("id", data.evaluationId)
+      .maybeSingle();
+    if (!current) throw new Error("Evaluation not found.");
+    const app = one(current.applications);
+    if (!countryAllowed(ctx, app?.country_code, app?.source))
+      throw new Error("This candidate is outside the countries assigned to your account.");
+    if (current.status !== "Retake pending") throw new Error("This retake is no longer pending.");
+    if (data.date < centralAmericaToday(Date.now())) throw new Error("Choose today or a future date.");
+    const previousTime = normalizeRetakeTime(current.retake_time);
+    if (current.retake_date === data.date && previousTime === data.time)
+      throw new Error("The retake is already scheduled at that date and time.");
+    const problem = retakeSlotProblem({
+      date: data.date,
+      time: data.time,
+      load: await pendingRetakeLoad(db, data.date, data.evaluationId),
+    });
+    if (problem) throw new Error(problem);
+
+    // Claim the new slot before emailing: only the request that actually changes the row sends.
+    let claim = db
+      .from("interview_evaluations")
+      .update({ retake_date: data.date, retake_time: data.time, last_edited_by: context.userId })
+      .eq("id", data.evaluationId)
+      .eq("status", "Retake pending");
+    claim = current.retake_date ? claim.eq("retake_date", current.retake_date) : claim.is("retake_date", null);
+    claim = current.retake_time ? claim.eq("retake_time", current.retake_time) : claim.is("retake_time", null);
+    const { data: claimed, error } = await claim.select("id");
+    if (error) throw new Error(error.message.includes("retake_hour_full") ? RETAKE_HOUR_FULL : error.message);
+    if (!claimed?.length) throw new Error("Someone else just changed this retake. Reload and try again.");
+
+    await audit(db, {
+      evaluationId: data.evaluationId,
+      actorId: context.userId,
+      actorEmail: ctx.email,
+      action: "retake_time_set",
+      details: {
+        from: { date: current.retake_date, time: previousTime },
+        to: { date: data.date, time: data.time },
+      },
+    });
+
+    if (!app?.email) return { ok: true as const, email: { ok: false, detail: "Saved. The candidate has no email on file." } };
+    const { subject, html } = buildRetakeTimeEmail({
+      fullName: app.full_name,
+      date: data.date,
+      time: data.time,
+      previous: current.retake_date && previousTime ? { date: current.retake_date, time: previousTime } : null,
+    });
+    const { sendEmail } = await import("./notify.server");
+    const result = await sendEmail({ to: app.email, subject, html, candidateName: app.full_name, result: "retake" });
+    await db.from("candidate_emails").insert({
+      application_id: current.application_id,
+      evaluation_id: data.evaluationId,
+      kind: "retake_time",
+      to_email: app.email,
+      subject,
+      body: html,
+      status: emailRowStatus(result),
+      error_message: result.ok ? null : result.detail,
+      http_status: result.httpStatus ?? null,
+      response_message: result.detail,
+      sent_by: context.userId,
+    });
+    return { ok: true as const, email: { ok: result.ok, detail: result.detail } };
   });
