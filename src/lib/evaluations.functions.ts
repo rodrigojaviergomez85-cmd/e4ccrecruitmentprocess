@@ -2,6 +2,7 @@ import { emailRowStatus, QUEUED_OR_SENT } from "./email-status";
 import { createServerFn } from "@tanstack/react-start";
 import { keepDecision } from "./recruiter-quota";
 import { interviewOrigin, type InterviewOrigin } from "./call-booking";
+import { lobToSync } from "./interview-lob";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -753,6 +754,13 @@ export const saveEvaluation = createServerFn({ method: "POST" })
     if (error) {
       if (error.message.includes("retake_hour_full")) return { ok: false as const, missing: [RETAKE_HOUR_FULL] };
       throw new Error(error.message);
+    }
+    // The LOB chosen in the interview becomes the candidate's position on every other screen.
+    const lobChange = lobToSync(sections["candidate"]?.["lob"], modality);
+    if (lobChange) {
+      const { error: lobError } = await db.from("recruitment_progress").upsert({ application_id: current.application_id, work_modality: lobChange }, { onConflict: "application_id" });
+      if (lobError) console.error("Interview LOB could not be copied to the candidate file.");
+      else await writeAudit(db as never, { actorId: context.userId, actorEmail: ctx.email, action: "application.modality_from_interview", entityType: "application", entityId: current.application_id, applicationId: current.application_id, oldValue: { work_modality: modality || null }, newValue: { work_modality: lobChange } });
     }
     if (data.submit && data.finalResult === "Approved for last step") {
       const managerId = String(sections["result"]?.["ff_manager_id"] ?? "");
