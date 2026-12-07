@@ -35,11 +35,11 @@ export function matchesResult(c: { screening_decision: string | null; operations
   return c.technical_decision === "Pasa";
 }
 
-/** What a signed-in person may do in ADMON. Operations Managers also screen; Sales Managers read everything. */
+/** What a signed-in person may do in ADMON. Generalistas get the whole module; Operations Managers also screen; Sales Managers read everything. */
 export type AdmonAccess = { operationsOnly: boolean; myStages: ("operations" | "technical")[]; seesAll: boolean; canScreen: boolean };
 type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null };
-export function admonAccess(tier: { isStaff: boolean; isOperationsManager: boolean; isTechnicalInterviewer: boolean }): AdmonAccess | null {
-  if (tier.isStaff) return { operationsOnly: false, myStages: [], seesAll: true, canScreen: true };
+export function admonAccess(tier: { isStaff: boolean; isGeneralista?: boolean; isOperationsManager: boolean; isTechnicalInterviewer: boolean }): AdmonAccess | null {
+  if (tier.isStaff || tier.isGeneralista) return { operationsOnly: false, myStages: [], seesAll: true, canScreen: true };
   if (!tier.isOperationsManager && !tier.isTechnicalInterviewer) return null;
   return {
     operationsOnly: true,

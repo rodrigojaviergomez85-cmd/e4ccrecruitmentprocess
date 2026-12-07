@@ -18,7 +18,7 @@ export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<D
   const tier = staffTier((roles ?? []).map((r) => r.role as string));
   // Restricted ADMON interviewers (Operations / Technical) screen or evaluate only what the shared rules allow.
   const access = admonAccess(tier);
-  if (roleError || profileError || !access || (fullOnly && !tier.isStaff) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
+  if (roleError || profileError || !access || (fullOnly && access.operationsOnly) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
   return { db, email: profile?.email ?? null, access, ...access, seesAll: access.operationsOnly && access.seesAll };
 }

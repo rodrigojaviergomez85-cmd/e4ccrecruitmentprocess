@@ -42,3 +42,11 @@ tr("Sales Managers do not screen; other roles get no ADMON access", () => {
   assertR.equal(canEditAdmonStage(tech, "me", "screening", cand({})), false);
   assertR.equal(admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
 });
+
+tr("Generalistas get the whole ADMON module without academic staff access", () => {
+  const gen = admonAccess({ isStaff: false, isGeneralista: true, isOperationsManager: false, isTechnicalInterviewer: false });
+  assertR.deepEqual(gen, admonAccess({ isStaff: true, isOperationsManager: false, isTechnicalInterviewer: false }));
+  assertR.equal(gen.operationsOnly, false);
+  assertR.equal(canEditAdmonStage(gen, "me", "technical", cand({ stage: "technical", technical_interviewer: "x" })), true);
+  assertR.equal(admonAccess({ isStaff: false, isGeneralista: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
+});

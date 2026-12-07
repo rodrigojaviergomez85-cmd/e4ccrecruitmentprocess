@@ -39,6 +39,7 @@ type StaffNavigationAccess = {
   isManager?: boolean;
   isTrainerOnly: boolean;
   isAdmonOnly?: boolean;
+  hasAdmon?: boolean;
 };
 
 type NavItem = {
@@ -95,7 +96,7 @@ const ITEMS: NavItem[] = [
     to: "/training",
     icon: UsersRound,
     active: (path) => path === "/training",
-    show: (access) => !access.isAdmonOnly,
+    show: (access) => fullStaff(access) || access.isTrainerOnly,
   },
   {
     label: "Leads",
@@ -109,7 +110,7 @@ const ITEMS: NavItem[] = [
     to: "/admon",
     icon: Briefcase,
     active: (path) => path.startsWith("/admon"),
-    show: (access) => fullStaff(access) || Boolean(access.isAdmonOnly),
+    show: (access) => fullStaff(access) || Boolean(access.isAdmonOnly || access.hasAdmon),
   },
   {
     label: "Referrals",

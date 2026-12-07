@@ -10,6 +10,12 @@ import { InternalNavigation } from "@/components/InternalNavigation";
 import { supabase } from "@/integrations/supabase/client";
 import { getStaffContext } from "@/lib/staff.functions";
 
+/** Restricted accounts stay inside their own areas: Training Tracker, ADMON, or both (Generalistas). */
+export function restrictedPathAllowed(a: { isTrainerOnly: boolean; isAdmonOnly: boolean; hasAdmon: boolean }, pathname: string) {
+  if (!a.isTrainerOnly && !a.isAdmonOnly) return true;
+  return (a.isTrainerOnly && pathname === "/training") || (a.hasAdmon && pathname.startsWith("/admon"));
+}
+
 /**
  * Route guard for every staff surface. Hiding links is not enough: this checks the
  * server for an active staff account and forces a password change when required.
@@ -42,12 +48,8 @@ export function StaffGate({ children }: { children: React.ReactNode }) {
       void navigate({ to: "/change-password", replace: true });
       return;
     }
-    if (data.isTrainerOnly && pathname !== "/training") {
-      void navigate({ to: "/training", replace: true });
-      return;
-    }
-    if (data.isAdmonOnly && !pathname.startsWith("/admon")) {
-      void navigate({ to: "/admon", replace: true });
+    if (!restrictedPathAllowed(data, pathname)) {
+      void navigate({ to: data.isTrainerOnly ? "/training" : "/admon", replace: true });
     }
   }, [data, isError, isPending, navigate, pathname]);
 
@@ -64,7 +66,7 @@ export function StaffGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (isPending || !data?.isStaff || data.mustChangePassword || (data.isTrainerOnly && pathname !== "/training") || (data.isAdmonOnly && !pathname.startsWith("/admon"))) {
+  if (isPending || !data?.isStaff || data.mustChangePassword || !restrictedPathAllowed(data, pathname)) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -82,6 +84,7 @@ export function StaffGate({ children }: { children: React.ReactNode }) {
           isManager: data.isManager,
           isTrainerOnly: data.isTrainerOnly,
           isAdmonOnly: data.isAdmonOnly,
+          hasAdmon: data.hasAdmon,
         }}
       />
       <div className="min-w-0 flex-1">

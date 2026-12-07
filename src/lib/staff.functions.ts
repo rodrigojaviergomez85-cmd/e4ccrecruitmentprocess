@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { writeAudit } from "./audit.server";
+import { admonAccess } from "./admon";
 import { primaryRole, STAFF_ROLES, staffTier, type StaffRole } from "./roles";
 
 export { STAFF_ROLES, type StaffRole };
@@ -71,6 +72,7 @@ export const getStaffContext = createServerFn({ method: "GET" })
       isStaff: tier.canSignIn && active,
       isTrainerOnly: !tier.isStaff && (tier.isTrainer || tier.isGeneralista),
       isAdmonOnly: !tier.isStaff && (tier.isOperationsManager || tier.isTechnicalInterviewer),
+      hasAdmon: admonAccess(tier) !== null,
       active,
       roles: roleList,
       role: tier.primary,

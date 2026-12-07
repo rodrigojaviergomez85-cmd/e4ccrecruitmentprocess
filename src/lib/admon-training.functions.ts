@@ -10,7 +10,7 @@ export const listAdmonTraining = createServerFn({ method: "GET" }).middleware([r
     db.from("admon_candidates").select("*").eq("stage", "hired").order("technical_at", { ascending: false }),
     db.from("admon_preparation_emails").select("candidate_id, status, requested_at"),
   ]);
-  if (error || emailError) throw new Error("No se pudo cargar Training ADMON.");
+  if (error || emailError) throw new Error("No se pudo cargar Onboarding ADMON.");
   return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(approvedForAdmonTraining), emails: emails ?? [] };
 });
 
