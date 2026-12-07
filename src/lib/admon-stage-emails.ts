@@ -39,6 +39,20 @@ export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, sc
 /** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure can be retried. */
 export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent"; }
 
+/**
+ * Which email a second-filter send requests. Decided by the last date the candidate was actually told,
+ * never by the saved date: the approval goes first, a reschedule notice only after it.
+ */
+export function secondFilterEmailPlan(o: { newIso: string; emails: Pick<AdmonStageEmailRow, "kind" | "dedupe_key" | "status" | "requested_at">[] }): { kind: "second_filter" | "rescheduled"; previousIso: string | null } {
+  const told = o.emails
+    .filter((e) => (e.kind === "second_filter" || e.kind === "rescheduled") && stageEmailBlocked(e.status))
+    .sort((x, y) => y.requested_at.localeCompare(x.requested_at))[0];
+  if (!told) return { kind: "second_filter", previousIso: null };
+  const toldIso = told.dedupe_key.split(":").slice(2).join(":");
+  if (toldIso === o.newIso) return { kind: told.kind === "rescheduled" ? "rescheduled" : "second_filter", previousIso: null };
+  return { kind: "rescheduled", previousIso: toldIso || null };
+}
+
 /** Candidate-facing text only: never include scores, red flags or internal comments. */
 export function buildSecondFilterEmail(o: { fullName: string; position: string; interviewer: string; scheduledIso: string; meetingLink: string }) {
   if (!/^https:\/\/\S+$/.test(o.meetingLink)) throw new Error(`Falta el enlace de Zoom de ${o.interviewer || "el Gerente de Operaciones"}.`);

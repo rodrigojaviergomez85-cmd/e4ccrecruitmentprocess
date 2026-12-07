@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildRescheduledEmail, buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey } from "./admon-stage-emails.ts";
+import { buildRescheduledEmail, buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, secondFilterEmailPlan } from "./admon-stage-emails.ts";
 
 const ZOOM = "https://zoom.us/j/94385056876";
 test("second-filter time is typed and shown in Central America time", () => {
@@ -71,4 +71,18 @@ test("a rescheduled second filter emails the new time and Zoom once per new appo
   expect(() => buildRescheduledEmail({ fullName: "Ana", position: "", interviewer: "X", scheduledIso: next, meetingLink: "" })).toThrow();
   expect(stageEmailKey("rescheduled", "c1", next)).toBe(`rescheduled:c1:${next}`);
   expect(stageEmailKey("rescheduled", "c1", next)).not.toBe(stageEmailKey("second_filter", "c1", next));
+});
+
+test("the approval email goes first; a reschedule notice only after the candidate was told a date", () => {
+  const first = centralAmericaIso("2026-12-04", "11:30"), next = centralAmericaIso("2026-12-09", "15:00");
+  const row = (kind, iso, status, requested_at) => ({ kind, dedupe_key: stageEmailKey(kind, "c1", iso), status, requested_at });
+  // A date saved but never emailed, then changed: still the approval, not "rescheduled".
+  expect(secondFilterEmailPlan({ newIso: next, emails: [] })).toEqual({ kind: "second_filter", previousIso: null });
+  expect(secondFilterEmailPlan({ newIso: next, emails: [row("second_filter", first, "failed", "2026-12-01T10:00:00Z")] }).kind).toBe("second_filter");
+  // Approved for one time, then moved: reschedule notice naming the time the candidate was told.
+  const approved = [row("second_filter", first, "accepted", "2026-12-01T10:00:00Z")];
+  expect(secondFilterEmailPlan({ newIso: next, emails: approved })).toEqual({ kind: "rescheduled", previousIso: first });
+  expect(secondFilterEmailPlan({ newIso: first, emails: approved }).kind).toBe("second_filter");
+  // A failed reschedule notice is retried as a reschedule even though the new time is already saved.
+  expect(secondFilterEmailPlan({ newIso: next, emails: [...approved, row("rescheduled", next, "failed", "2026-12-02T10:00:00Z")] })).toEqual({ kind: "rescheduled", previousIso: first });
 });

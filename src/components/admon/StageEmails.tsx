@@ -24,7 +24,8 @@ export function AdmonSecondFilter({ candidate: c, interviewer, emails, editable 
   const qc = useQueryClient();
   let typed: string | null = null;
   try { typed = date && time ? centralAmericaIso(date, time) : null; } catch { typed = null; }
-  const mail = typed ? emails.find((e) => e.dedupe_key === stageEmailKey("second_filter", c.id, typed)) : undefined;
+  // The candidate may have been told this time by the approval or by a reschedule notice.
+  const mail = typed ? emails.find((e) => e.dedupe_key === stageEmailKey("second_filter", c.id, typed) || e.dedupe_key === stageEmailKey("rescheduled", c.id, typed)) : undefined;
   const blocked = stageEmailBlocked(mail?.status);
 
   async function run(send: boolean) {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff } from "./admon.functions";
 import { canEditAdmonStage, canSeeAdmonCandidate } from "./admon";
-import { canMarkNoShow, centralAmericaIso } from "./admon-stage-emails";
+import { canMarkNoShow, centralAmericaIso, secondFilterEmailPlan } from "./admon-stage-emails";
 
 const OWNERS = "stage, screening_by, operations_interviewer, technical_interviewer";
 
@@ -28,7 +28,10 @@ export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).midd
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: previous && moved ? "admon.second_filter.reschedule" : "admon.second_filter.schedule", entityType: "admon_candidate", entityId: data.id, oldValue: { at: previous }, newValue: { at } });
     if (!data.send) return { saved: true, email: null };
     const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
-    return { saved: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: previous && moved ? "rescheduled" : "second_filter", previousIso: previous, actorId: context.userId, actorEmail: email }) };
+    const { data: sentRows, error: sentError } = await db.from("admon_stage_emails").select("kind, dedupe_key, status, requested_at").eq("candidate_id", data.id).in("kind", ["second_filter", "rescheduled"]);
+    if (sentError) throw new Error("La fecha se guardó, pero no se pudo revisar los correos anteriores; inténtalo de nuevo.");
+    const plan = secondFilterEmailPlan({ newIso: at, emails: (sentRows ?? []) as never });
+    return { saved: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: plan.kind, previousIso: plan.previousIso, actorId: context.userId, actorEmail: email }) };
   });
 
 /** Thank-you email for a candidate who did not continue. */
