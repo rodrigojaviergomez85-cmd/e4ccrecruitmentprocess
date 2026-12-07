@@ -245,6 +245,20 @@ export const saveRecruitmentProgress = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { db } = await assertEligible(data.applicationId, data.token);
     const { applicationId, token: _t, ...fields } = data;
+    if (fields.work_modality) {
+      // Once the recruiter set the LOB in the interview, the candidate cannot switch it from this page.
+      const { data: interviews } = await db
+        .from("interview_evaluations")
+        .select("sections, attempt_number")
+        .eq("application_id", applicationId)
+        .order("attempt_number", { ascending: false });
+      const { lobToSync } = await import("./interview-lob");
+      const interviewLob = (interviews ?? [])
+        .map((e) => (e.sections as Record<string, Record<string, unknown>> | null)?.["candidate"]?.["lob"])
+        .find((lob) => lobToSync(lob, null));
+      if (lobToSync(interviewLob, fields.work_modality))
+        throw new Error("Your position was confirmed in your interview. Please contact our Recruitment Team to change it.");
+    }
     const patch: Record<string, unknown> = { ...fields };
     if (fields.work_modality === "onsite") Object.assign(patch, { internet_test_passed: false });
     if (fields.internet_download_mbps != null && fields.internet_upload_mbps != null) {
