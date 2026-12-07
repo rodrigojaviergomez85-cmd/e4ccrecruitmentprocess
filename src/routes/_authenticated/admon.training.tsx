@@ -18,7 +18,7 @@ import type { AdmonCandidate } from "@/lib/admon.functions";
 const trainingQuery = queryOptions({ queryKey: ["admon-training"], queryFn: () => listAdmonTraining() });
 export const Route = createFileRoute("/_authenticated/admon/training")({
   loader: ({ context }) => context.queryClient.ensureQueryData(trainingQuery),
-  head: () => ({ meta: [{ title: "E4CC — Onboarding ADMON" }, { name: "description", content: "Seguimiento de Training administrativo: candidatos, referencias y documentación por país." }, { property: "og:title", content: "E4CC — Onboarding ADMON" }, { property: "og:description", content: "Estado de Training, CV y referencias de candidatos administrativos y de ventas." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "E4CC — Aprobados ADMON" }, { name: "description", content: "Candidatos ADMON que pasaron los tres filtros: seguimiento, referencias y documentación por país." }, { property: "og:title", content: "E4CC — Aprobados ADMON" }, { property: "og:description", content: "Seguimiento de candidatos administrativos y de ventas aprobados en los tres filtros." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: TrainingAdmon,
 });
 const selectCls = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
@@ -28,13 +28,13 @@ function TrainingAdmon() {
   const rows = data.candidates.filter((c) => (state === "all" || c.training_status === state) && (country === "all" || c.country === country) && `${c.full_name} ${c.phone} ${c.email} ${c.position}`.toLowerCase().includes(q.toLowerCase()));
   return <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
     <Link to="/admon" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="h-4 w-4" /> Contratación ADMON</Link>
-    <h1 className="text-2xl font-semibold text-navy">Onboarding ADMON</h1>
-    <div className="grid gap-3 sm:grid-cols-3"><Input aria-label="Buscar en Onboarding ADMON" placeholder="Nombre, teléfono, correo o puesto" value={q} onChange={(e) => setQ(e.target.value)} />
+    <h1 className="text-2xl font-semibold text-navy">Aprobados ADMON</h1>
+    <div className="grid gap-3 sm:grid-cols-3"><Input aria-label="Buscar en Aprobados ADMON" placeholder="Nombre, teléfono, correo o puesto" value={q} onChange={(e) => setQ(e.target.value)} />
       <select aria-label="Estado de Training" className={selectCls} value={state} onChange={(e) => setState(e.target.value)}><option value="all">Todos los estados</option>{Object.entries(TRAINING_STATES).map(([k, label]) => <option value={k} key={k}>{label} ({data.candidates.filter((c) => c.training_status === k).length})</option>)}</select>
       <select aria-label="País" className={selectCls} value={country} onChange={(e) => setCountry(e.target.value)}><option value="all">Todos los países</option>{[...new Set(data.candidates.map((c) => c.country))].map((v) => <option key={v}>{v}</option>)}</select>
     </div>
     <p className="text-sm text-muted-foreground">{rows.length} candidatos que pasaron los 3 filtros</p>
-    <section aria-label="Candidatos de Onboarding ADMON" className="divide-y border-y">
+    <section aria-label="Candidatos de Aprobados ADMON" className="divide-y border-y">
       <div className="hidden grid-cols-4 gap-4 bg-muted px-3 py-3 text-sm font-semibold lg:grid"><span>Candidato y contacto</span><span>Puesto y sucursal</span><span>Training</span><span>Referencias y preparación</span></div>
       {rows.map((c) => <TrainingRow key={`${c.id}-${c.training_status}-${c.training_comment}`} c={c} emailStatus={data.emails.find((e) => e.candidate_id === c.id)?.status ?? null} />)}
       {rows.length === 0 && <p className="py-12 text-center text-muted-foreground">No hay candidatos aprobados para Training con estos filtros.</p>}
