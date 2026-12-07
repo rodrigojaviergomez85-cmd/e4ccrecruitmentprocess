@@ -13,7 +13,7 @@ import { CvFilePicker, useAdmonCvUpload } from "@/components/admon/CvFiles";
 import { OperationsAgenda } from "@/components/admon/OperationsAgenda";
 import { CV_MAX_FILES } from "@/lib/admon-cv";
 import { createAdmon, listAdmon, type AdmonCandidate } from "@/lib/admon.functions";
-import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, STAGE_LABELS, canEditAdmonStage, matchesResult, type AdmonResultFilter, type AdmonStage } from "@/lib/admon";
+import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, FILTER_NUMBER, STAGE_LABELS, canEditAdmonStage, failedStage, matchesResult, stageBucket, type AdmonResultFilter, type AdmonStage, type ProcessStage, type StageBucket } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admon/")({
@@ -31,14 +31,19 @@ export const Route = createFileRoute("/_authenticated/admon/")({
 });
 
 export const admonQuery = { queryKey: ["admon"] as const };
-type ProcessStage = "screening" | "operations" | "technical";
 type ListView = "mine" | "all" | "rejected";
 const STAGES: ProcessStage[] = ["screening", "operations", "technical"];
 const VIEWS: { key: ListView; label: string }[] = [
   { key: "mine", label: "Mis pendientes" },
   { key: "all", label: "Todos" },
-  { key: "rejected", label: "No continúan" },
+  { key: "rejected", label: "No aprobados" },
 ];
+const BUCKETS: { key: StageBucket; label: string }[] = [
+  { key: "pending", label: "Por evaluar" },
+  { key: "failed", label: "No aprobados" },
+  { key: "passed", label: "Aprobados" },
+];
+const shortDate = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short", timeZone: "America/Guatemala" }) : "";
 const RESULTS: { key: AdmonResultFilter; label: string; approved: boolean }[] = [
   { key: "interviewed", label: "Entrevistados", approved: false },
   { key: "passed_screening", label: "Aprobados al segundo filtro", approved: true },
@@ -60,6 +65,7 @@ function AdmonList() {
   const { data, isPending } = useQuery({ ...admonQuery, queryFn: () => list() });
   const [view, setView] = useState<ListView>("mine");
   const [stageFilter, setStageFilter] = useState<ProcessStage | null>(null);
+  const [bucket, setBucket] = useState<StageBucket>("pending");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -70,10 +76,11 @@ function AdmonList() {
   const inView = (c: AdmonCandidate, selected: ListView) =>
     selected === "all" ? true : selected === "mine" ? mine(c) : c.stage === "rejected";
   const viewCount = (selected: ListView) => candidates.filter((c) => inView(c, selected)).length;
-  const stageCount = (selected: ProcessStage) => candidates.filter((c) => c.stage === selected).length;
+  const bucketCount = (stage: ProcessStage, selected: StageBucket) => candidates.filter((c) => stageBucket(c, stage) === selected).length;
   const resultCount = (selected: AdmonResultFilter) => candidates.filter((c) => matchesResult(c, selected)).length;
   const rows = candidates.filter((c) => {
-    if (!inView(c, view) || (stageFilter && c.stage !== stageFilter)) return false;
+    // A chosen filter lists everyone it has seen: waiting, not approved there, or approved onward.
+    if (stageFilter ? stageBucket(c, stageFilter) !== bucket : !inView(c, view)) return false;
     const term = q.trim().toLowerCase();
     return !term || `${c.full_name} ${c.email} ${c.position}`.toLowerCase().includes(term);
   });
@@ -122,14 +129,14 @@ function AdmonList() {
       })()}
 
       <section aria-label="Filtrar por etapa" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {STAGES.map((stage, index) => {
+        {STAGES.map((stage) => {
           const selected = stageFilter === stage;
           return (
             <button
               key={stage}
               type="button"
               aria-pressed={selected}
-              onClick={() => setStageFilter(selected ? null : stage)}
+              onClick={() => { setStageFilter(selected ? null : stage); setBucket("pending"); }}
               className={cn(
                 "rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:border-navy/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 selected && "border-navy bg-secondary ring-1 ring-navy",
@@ -137,10 +144,17 @@ function AdmonList() {
             >
               <span className="flex items-start justify-between gap-4">
                 <span>
-                  <span className={cn("block text-sm font-semibold", selected ? "text-navy" : "text-foreground")}>{STAGE_LABELS[stage].slice(3)}</span>
-                  <span className="mt-1 block text-sm text-muted-foreground">Etapa {index + 1} de 3</span>
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Filtro {FILTER_NUMBER[stage]}</span>
+                  <span className={cn("mt-0.5 block text-sm font-semibold", selected ? "text-navy" : "text-foreground")}>{STAGE_LABELS[stage].slice(3)}</span>
                 </span>
-                <span className={cn("text-2xl font-semibold tabular-nums", selected ? "text-navy" : "text-foreground")}>{stageCount(stage)}</span>
+                <span className="text-right">
+                  <span className={cn("block text-2xl font-semibold tabular-nums", selected ? "text-navy" : "text-foreground")}>{bucketCount(stage, "pending")}</span>
+                  <span className="block text-xs text-muted-foreground">por evaluar</span>
+                </span>
+              </span>
+              <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2 text-sm text-muted-foreground">
+                <span><span className="font-semibold tabular-nums text-foreground">{bucketCount(stage, "failed")}</span> no aprobados</span>
+                <span><span className="font-semibold tabular-nums text-success">{bucketCount(stage, "passed")}</span> aprobados</span>
               </span>
             </button>
           );
@@ -165,18 +179,21 @@ function AdmonList() {
       <section aria-label="Herramientas de candidatos" className="rounded-lg border bg-card p-3 shadow-sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 sm:flex">
-            {VIEWS.map((item) => (
+            {(stageFilter
+              ? BUCKETS.map((item) => ({ ...item, active: bucket === item.key, count: bucketCount(stageFilter, item.key), pick: () => setBucket(item.key) }))
+              : VIEWS.map((item) => ({ ...item, active: view === item.key, count: viewCount(item.key), pick: () => setView(item.key) }))
+            ).map((item) => (
               <button
                 key={item.key}
                 type="button"
-                aria-pressed={view === item.key}
-                onClick={() => setView(item.key)}
+                aria-pressed={item.active}
+                onClick={item.pick}
                 className={cn(
                   "h-9 rounded-md px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
-                  view === item.key ? "bg-navy text-navy-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
+                  item.active ? "bg-navy text-navy-foreground shadow-sm" : "text-muted-foreground hover:bg-background hover:text-foreground",
                 )}
               >
-                {item.label} <span className="tabular-nums opacity-75">{viewCount(item.key)}</span>
+                {item.label} <span className="tabular-nums opacity-75">{item.count}</span>
               </button>
             ))}
           </div>
@@ -189,8 +206,8 @@ function AdmonList() {
           <span aria-live="polite" className="font-medium text-foreground">{rows.length} {rows.length === 1 ? "resultado visible" : "resultados visibles"}</span>
           {stageFilter && (
             <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-1 text-navy">
-              Etapa: {STAGE_LABELS[stageFilter].slice(3)}
-              <button type="button" onClick={() => setStageFilter(null)} className="rounded p-0.5 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Quitar filtro de etapa">
+              Filtro {FILTER_NUMBER[stageFilter]}: {STAGE_LABELS[stageFilter].slice(3)}
+              <button type="button" onClick={() => setStageFilter(null)} className="rounded p-0.5 hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Ver todos los filtros">
                 <X className="h-3.5 w-3.5" />
               </button>
             </span>
@@ -203,7 +220,7 @@ function AdmonList() {
           <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
         ) : rows.length === 0 ? (
           <p className="p-10 text-center text-sm text-muted-foreground">
-            {q || stageFilter ? "No hay candidatos con estos filtros." : data?.operationsOnly && !data.canScreen ? "No tienes entrevistas asignadas aquí." : "No hay candidatos aquí. Usa “Nuevo candidato” para empezar un screening."}
+            {stageFilter && !q ? `Nadie ${bucket === "pending" ? "por evaluar" : bucket === "failed" ? "no aprobado" : "aprobado"} en el filtro ${FILTER_NUMBER[stageFilter]}.` : q ? "No hay candidatos con estos filtros." : data?.operationsOnly && !data.canScreen ? "No tienes entrevistas asignadas aquí." : "No hay candidatos aquí. Usa “Nuevo candidato” para empezar un screening."}
           </p>
         ) : (
           <>
@@ -230,7 +247,7 @@ function AdmonList() {
                         {c.branch && <p className="mt-0.5 break-words text-sm text-muted-foreground">{c.branch}</p>}
                       </TableCell>
                       <TableCell className="px-4 py-3">
-                        <span className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium", stageTone[c.stage])}>{STAGE_LABELS[c.stage]}</span>
+                        <StageBadge candidate={c} />
                         <ReferenceProgress candidate={c} />
                       </TableCell>
                       <TableCell className="px-4 py-3 break-words text-sm">{who(c)}</TableCell>
@@ -260,7 +277,7 @@ function AdmonList() {
                     </div>
                     <div>
                       <dt className="text-muted-foreground">Etapa actual</dt>
-                      <dd className="mt-1"><span className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium", stageTone[c.stage])}>{STAGE_LABELS[c.stage]}</span></dd>
+                      <dd className="mt-1"><StageBadge candidate={c} /></dd>
                     </div>
                     <div>
                       <dt className="text-muted-foreground">Responsable</dt>
@@ -279,6 +296,19 @@ function AdmonList() {
       </section>
       <NewCandidate open={open} onOpenChange={setOpen} />
     </main>
+  );
+}
+
+/** Where the candidate is now; for those out of the process, which filter did not approve them and when. */
+function StageBadge({ candidate: c }: { candidate: AdmonCandidate }) {
+  const failed = failedStage(c);
+  return (
+    <>
+      <span className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium", stageTone[c.stage])}>
+        {failed ? `No aprobado en filtro ${FILTER_NUMBER[failed]}` : c.stage === "hired" ? "Aprobado en los 3 filtros" : STAGE_LABELS[c.stage]}
+      </span>
+      {failed && <span className="mt-1 block text-xs text-muted-foreground">{STAGE_LABELS[failed].slice(3)} · {shortDate(c[`${failed}_at`])}</span>}
+    </>
   );
 }
 

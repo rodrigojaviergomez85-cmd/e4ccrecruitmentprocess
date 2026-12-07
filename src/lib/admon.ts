@@ -20,8 +20,33 @@ export const STAGE_LABELS: Record<AdmonStage, string> = {
   operations: "2. Gerente de Operaciones",
   technical: "3. Entrevista técnica",
   hired: "Contratado",
-  rejected: "No continúa",
+  rejected: "No aprobado",
 };
+
+/** The three filters, and where a candidate stands in each: waiting for it, stopped by it, or past it. */
+export type ProcessStage = "screening" | "operations" | "technical";
+export type StageBucket = "pending" | "failed" | "passed";
+export const FILTER_NUMBER: Record<ProcessStage, number> = { screening: 1, operations: 2, technical: 3 };
+type Decisions = { stage: AdmonStage; screening_decision: string | null; operations_decision: string | null; technical_decision: string | null };
+export function stageBucket(c: Decisions, stage: ProcessStage): StageBucket | null {
+  if (c.stage === stage) return "pending";
+  const decision = c[`${stage}_decision`];
+  return decision === "Pasa" ? "passed" : decision === "No pasa" ? "failed" : null;
+}
+/** The filter that said "No pasa" to a candidate who is out of the process. */
+export function failedStage(c: Decisions): ProcessStage | null {
+  if (c.stage !== "rejected") return null;
+  return (["technical", "operations", "screening"] as const).find((s) => c[`${s}_decision`] === "No pasa") ?? null;
+}
+
+/** A person with a process still open (or already approved) must not get a second file; a not-approved one may apply again. */
+const phoneKey = (p: string | null | undefined) => (p ?? "").replace(/\D/g, "").slice(-8);
+export function findOpenDuplicate<T extends { stage: AdmonStage; email: string | null; phone: string | null }>(existing: T[], who: { email: string; phone: string }): T | undefined {
+  const email = who.email.trim().toLowerCase();
+  const phone = phoneKey(who.phone);
+  return existing.find((c) => c.stage !== "rejected"
+    && ((email !== "" && (c.email ?? "").trim().toLowerCase() === email) || (phone.length === 8 && phoneKey(c.phone) === phone)));
+}
 
 export const REFERENCE_CALL_RESULTS = ["Pendiente", "Positiva", "Negativa", "No contestó", "Número incorrecto"] as const;
 export type ReferenceCall = { result: string; comment: string; by?: string | null; at?: string | null };

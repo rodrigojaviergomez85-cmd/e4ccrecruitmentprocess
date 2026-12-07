@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { requireAdmonStaff } from "./admon.functions";
+import { findOpenDuplicate, type AdmonStage } from "./admon";
 import { ADMON_LEADS_GID, ADMON_LEADS_SHEET, cleanLeadSearch, deduplicateAdmonLeads, mapAdmonLead } from "./admon-leads";
 import { parseCsv } from "./leads";
 import { writeAudit } from "./audit.server";
@@ -86,6 +87,11 @@ export const startAdmonLeadScreening = createServerFn({ method: "POST" })
     const { data: existing, error: matchError } = await match.order("created_at", { ascending: false }).limit(1);
     if (matchError) throw new Error(matchError.message);
     let id = existing?.[0]?.id;
+    if (!id) {
+      // Same person with a process still open under another position or a mistyped email: reuse it.
+      const { data: open } = await db.from("admon_candidates").select("id, email, phone, stage").neq("stage", "rejected").limit(2000);
+      id = findOpenDuplicate((open ?? []) as { id: string; email: string | null; phone: string | null; stage: AdmonStage }[], { email: lead.email ?? "", phone: lead.phone ?? "" })?.id;
+    }
     if (!id) {
       const { data: candidate, error: createError } = await db.from("admon_candidates").insert({
         full_name: lead.full_name, email: lead.email, phone: lead.phone, country: lead.country, branch: lead.branch,

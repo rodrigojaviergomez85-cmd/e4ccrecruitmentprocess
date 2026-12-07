@@ -50,3 +50,26 @@ tr("Generalistas get the whole ADMON module without academic staff access", () =
   assertR.equal(canEditAdmonStage(gen, "me", "technical", cand({ stage: "technical", technical_interviewer: "x" })), true);
   assertR.equal(admonAccess({ isStaff: false, isGeneralista: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
 });
+
+import { stageBucket, failedStage, findOpenDuplicate } from "./admon.ts";
+const dec = (o) => ({ stage: "screening", screening_decision: null, operations_decision: null, technical_decision: null, ...o });
+tr("each filter lists who waits for it, who it did not approve and who it approved", () => {
+  assertR.equal(stageBucket(dec({}), "screening"), "pending");
+  const stopped = dec({ stage: "rejected", screening_decision: "No pasa" });
+  assertR.equal(stageBucket(stopped, "screening"), "failed");
+  assertR.equal(stageBucket(stopped, "operations"), null);
+  assertR.equal(failedStage(stopped), "screening");
+  const later = dec({ stage: "rejected", screening_decision: "Pasa", operations_decision: "No pasa" });
+  assertR.equal(stageBucket(later, "screening"), "passed");
+  assertR.equal(stageBucket(later, "operations"), "failed");
+  assertR.equal(failedStage(later), "operations");
+  assertR.equal(stageBucket(dec({ stage: "operations", screening_decision: "Pasa" }), "operations"), "pending");
+  assertR.equal(failedStage(dec({ stage: "operations", screening_decision: "Pasa" })), null);
+});
+tr("a person with an open or approved process cannot get a second file, but a not-approved one can apply again", () => {
+  const open = [{ stage: "screening", email: "honey@x.com", phone: "+502 3607 4185" }, { stage: "hired", email: "a@x.com", phone: "+50581599118" }, { stage: "rejected", email: "lucia@x.com", phone: "+505 7699 7467" }];
+  assertR.equal(findOpenDuplicate(open, { email: " Honey@X.com ", phone: "" }), open[0]);
+  assertR.equal(findOpenDuplicate(open, { email: "a@x.col", phone: "505 8159-9118" }), open[1]);
+  assertR.equal(findOpenDuplicate(open, { email: "lucia@x.com", phone: "+505 7699 7467" }), undefined);
+  assertR.equal(findOpenDuplicate(open, { email: "", phone: "PRUEBA -" }), undefined);
+});

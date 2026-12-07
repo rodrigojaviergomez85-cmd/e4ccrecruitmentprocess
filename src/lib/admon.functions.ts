@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, nextStage, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -87,6 +87,11 @@ export const createAdmon = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { db, email, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
     if (!canScreen) throw new Error("Solo quienes hacen screening pueden crear candidatos.");
+    // One open file per person: a second one left candidates looking unevaluated in the first filter.
+    const { data: existing, error: dupError } = await db.from("admon_candidates").select("full_name, email, phone, stage").neq("stage", "rejected").limit(2000);
+    if (dupError) throw new Error(dupError.message);
+    const dup = findOpenDuplicate((existing ?? []) as { full_name: string; email: string | null; phone: string | null; stage: AdmonStage }[], data);
+    if (dup) throw new Error(`${dup.full_name} ya tiene un expediente abierto (${dup.stage === "hired" ? "Aprobados ADMON" : `Filtro ${STAGE_LABELS[dup.stage].replace(". ", ": ")}`}). Búscalo en la lista en vez de crear otro.`);
     const { data: row, error } = await db.from("admon_candidates")
       .insert({ ...data, email: data.email.toLowerCase(), created_by: context.userId }).select("id").single();
     if (error) throw new Error(error.message);
