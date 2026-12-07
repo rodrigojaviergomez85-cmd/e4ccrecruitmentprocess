@@ -1,4 +1,5 @@
-import { BOOKING_WINDOW_HOURS, withinBookingWindow } from "./booking-rules";
+import { BOOKING_WINDOW_HOURS, reminderSchedule, withinBookingWindow } from "./booking-rules";
+import { CALL_BOOKING_NOTE } from "./call-booking";
 import { reminderRowStatus } from "./email-status";
 /** Server-only scheduling core: settings, slots, tokens, booking, notifications. */
 import {
@@ -326,6 +327,8 @@ export async function bookSlot(opts: {
   startIso: string;
   candidateTimezone: string;
   countryCode: string | null;
+  /** Phone-call link: recruiter already screened by phone, so the video/checklist gate is skipped. */
+  viaCall?: boolean;
 }) {
   const client = await db();
   const settings = await getSettings();
@@ -335,7 +338,7 @@ export async function bookSlot(opts: {
     .eq("id", true)
     .single();
   if (!rollout?.native_booking_enabled) throw new Error("Online booking is not available yet.");
-  await assertBookingReady(opts.applicationId);
+  if (!opts.viaCall) await assertBookingReady(opts.applicationId);
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: opts.candidateTimezone }).format();
   } catch {
@@ -343,14 +346,14 @@ export async function bookSlot(opts: {
   }
   const start = new Date(opts.startIso);
   if (!Number.isFinite(start.getTime())) throw new Error("Please select a valid interview time.");
-  const { data: existing } = await client
+  let existingQuery = client
     .from("appointments")
     .select("id, starts_at")
     .eq("application_id", opts.applicationId)
-    .in("status", ACTIVE_APPOINTMENT_STATUSES)
-    .order("starts_at")
-    .limit(1)
-    .maybeSingle();
+    .in("status", ACTIVE_APPOINTMENT_STATUSES);
+  // An old appointment nobody closed must not stop a called candidate from booking again.
+  if (opts.viaCall) existingQuery = existingQuery.gt("starts_at", new Date().toISOString());
+  const { data: existing } = await existingQuery.order("starts_at").limit(1).maybeSingle();
   if (existing) return { appointmentId: existing.id };
   const slots = await availableSlots(opts.countryCode);
   if (!slots.some((s) => s.startIso === start.toISOString())) {
@@ -375,6 +378,7 @@ export async function bookSlot(opts: {
     _ends_at: endIso,
     _candidate_timezone: opts.candidateTimezone,
     _meeting_link: meetingLink,
+    ...(opts.viaCall ? { _upcoming_only: true, _notes: CALL_BOOKING_NOTE } : {}),
   });
   if (error) {
     if (/duplicate|unique/i.test(error.message)) {
@@ -412,24 +416,17 @@ export async function scheduleReminders(appointmentId: string) {
     .maybeSingle();
   if (!appt) return;
   const start = new Date(appt.starts_at).getTime();
-  const rows = settings.reminder_offsets_minutes.map((offset) => ({
-    appointment_id: appointmentId,
-    channel: "email",
-    kind: `t-${offset}`,
-    scheduled_for: new Date(start - offset * 60000).toISOString(),
-    status: "pending",
-  }));
-  if (whatsappConfigured()) {
-    rows.push(
-      ...settings.reminder_offsets_minutes.map((offset) => ({
-        appointment_id: appointmentId,
-        channel: "whatsapp",
-        kind: `t-${offset}`,
-        scheduled_for: new Date(start - offset * 60000).toISOString(),
-        status: "pending",
-      })),
-    );
-  }
+  const due = reminderSchedule(start, settings.reminder_offsets_minutes, Date.now());
+  const channels = whatsappConfigured() ? ["email", "whatsapp"] : ["email"];
+  const rows = channels.flatMap((channel) =>
+    due.map((r) => ({
+      appointment_id: appointmentId,
+      channel,
+      kind: r.kind,
+      scheduled_for: r.scheduledFor,
+      status: "pending",
+    })),
+  );
   if (rows.length) {
     await client
       .from("reminder_logs")
@@ -500,8 +497,8 @@ export async function notifyBooking(
     });
   }
 
-  // Notify the assigned interviewer / recruiting inbox.
-  if (details.interviewer?.email) {
+  // Notify the assigned interviewer / recruiting inbox (not on reminders: one per candidate would flood it).
+  if (kind !== "reminder" && details.interviewer?.email) {
     await sendEmail({
       to: details.interviewer.email,
       subject: `${heading} — ${details.application.full_name}`,
@@ -612,7 +609,7 @@ async function notifyNativePreparation(appointmentId: string) {
   if (alreadyRequested(last?.status)) return;
   const { data: progress } = await client
     .from("recruitment_progress")
-    .select("work_modality")
+    .select("work_modality, resume_path")
     .eq("application_id", details.application_id)
     .maybeSingle();
   const format = (options: Intl.DateTimeFormatOptions) =>
@@ -626,6 +623,7 @@ async function notifyNativePreparation(appointmentId: string) {
     interviewTime: format({ hour: "numeric", minute: "2-digit" }),
     timezone: details.candidate_timezone,
     modality: progress?.work_modality === "onsite" ? "onsite" : "online",
+    resumeUploaded: Boolean(progress?.resume_path),
   });
   const claim = await client
     .from("native_booking_notifications")

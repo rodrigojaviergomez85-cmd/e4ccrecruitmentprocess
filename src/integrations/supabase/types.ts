@@ -2974,9 +2974,27 @@ export type Database = {
           _ends_at: string
           _interviewer_id: string
           _meeting_link: string
+          _notes?: string
           _starts_at: string
+          _upcoming_only?: boolean
         }
         Returns: string
+      }
+      claim_call_booking_application: {
+        Args: {
+          _country: string
+          _country_code: string
+          _email: string
+          _full_name: string
+          _phone_country_code: string
+          _phone_e164: string
+        }
+        Returns: {
+          app_archived: boolean
+          app_id: string
+          app_status: string
+          was_created: boolean
+        }[]
       }
       has_role: {
         Args: {

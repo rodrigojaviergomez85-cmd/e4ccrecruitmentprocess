@@ -1,6 +1,7 @@
 import { emailRowStatus, QUEUED_OR_SENT } from "./email-status";
 import { createServerFn } from "@tanstack/react-start";
 import { keepDecision } from "./recruiter-quota";
+import { interviewOrigin, type InterviewOrigin } from "./call-booking";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -1079,7 +1080,7 @@ export const listInterviewAgenda = createServerFn({ method: "GET" })
       db
         .from("appointments")
         .select(
-          `id, application_id, starts_at, ends_at, status, meeting_link, calendly_event_uri, calendly_event_name, calendly_host_name, interviewers(full_name), applications(${appSelect}, ${evalSelect})`,
+          `id, application_id, starts_at, ends_at, status, meeting_link, notes, calendly_event_uri, calendly_event_name, calendly_host_name, interviewers(full_name), applications(${appSelect}, ${evalSelect})`,
         )
         .eq("stage", "recruitment")
         .neq("status", "Rescheduled")
@@ -1180,7 +1181,7 @@ export const listInterviewAgenda = createServerFn({ method: "GET" })
           appointmentId: a.id as string | null,
           startsAt: a.starts_at as string | null,
           appointmentStatus: a.status as string | null,
-          source: (a.calendly_event_uri ? "Calendly" : "Manual") as "Calendly" | "Manual",
+          source: interviewOrigin(a),
           eventName: a.calendly_event_name,
           host: a.calendly_host_name ?? interviewer?.full_name ?? null,
           meetingLink: a.meeting_link?.startsWith("http") ? a.meeting_link : null,
@@ -1206,7 +1207,7 @@ export const listInterviewAgenda = createServerFn({ method: "GET" })
           appointmentId: null as string | null,
           startsAt: null as string | null,
           appointmentStatus: null as string | null,
-          source: "Manual" as "Calendly" | "Manual",
+          source: "Manual" as InterviewOrigin,
           eventName: null as string | null,
           host: null as string | null,
           meetingLink: null as string | null,

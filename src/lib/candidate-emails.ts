@@ -12,6 +12,8 @@ export function buildPreparationEmail(input: {
   interviewTime: string;
   timezone: string;
   modality: "online" | "onsite";
+  /** False for candidates booked by phone, who never uploaded a resume. */
+  resumeUploaded?: boolean;
 }) {
   const firstName = input.fullName.trim().split(/\s+/)[0] || input.fullName.trim();
   const sampleClassUrl =
@@ -32,7 +34,7 @@ export function buildPreparationEmail(input: {
         <p><strong>2. Complete the Grammar Test</strong><br/>Please complete the mandatory 12-minute Grammar Test before your interview:<br/><a href="${RETAKE_LINKS.grammarTest}">${RETAKE_LINKS.grammarTest}</a><br/>If you receive a TestGorilla email, please also check your Spam or Junk folder.</p>
         <p><strong>3. Review Grammar Tenses</strong><br/>Review the E4CC grammar material before your interview:<br/><a href="${RETAKE_LINKS.grammarTopicsGettingStarted}">${RETAKE_LINKS.grammarTopicsGettingStarted}</a><br/>During your interview, you may be asked to explain grammar tenses and verbs as if you were teaching a class.</p>
         <p><strong>4. Prepare a Sample Class</strong><br/><a href="${sampleClassUrl}">${input.modality === "online" ? "Online" : "Onsite"} Candidate Preparation Video</a><br/>Please be ready to teach a short sample class during your interview.</p>
-        <p><strong>5. Resume and References</strong><br/>Please make sure your uploaded resume is updated and have valid work references available for your recent positions.</p>
+        <p><strong>5. Resume and References</strong><br/>${input.resumeUploaded === false ? "Please have your updated resume ready to share" : "Please make sure your uploaded resume is updated"} and have valid work references available for your recent positions.</p>
       `)}
       <p>We look forward to meeting you!</p>
       <p>Best regards,<br/>E4CC Recruitment Team</p>

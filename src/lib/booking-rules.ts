@@ -20,3 +20,11 @@ export function validWeeklyHours(hours: Record<string, Array<[string, string]>>)
       ),
   );
 }
+
+/** Reminder rows for a booking; an offset whose moment already passed is dropped, never sent late. */
+export function reminderSchedule(startMs: number, offsetsMinutes: number[], nowMs: number) {
+  return offsetsMinutes
+    .map((offset) => ({ kind: `t-${offset}`, at: startMs - offset * 60000 }))
+    .filter((r) => r.at > nowMs)
+    .map((r) => ({ kind: r.kind, scheduledFor: new Date(r.at).toISOString() }));
+}

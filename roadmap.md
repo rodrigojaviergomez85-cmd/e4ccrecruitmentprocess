@@ -77,3 +77,4 @@
 - [x] Reagendar segundo filtro desde la lista: ADMON (botón Reagendar/Agendar con correo de nueva fecha y Zoom) y Coaches (Reschedule en Pending Second Filter con correo en inglés). ADMON probado con el candidato de pruebas sin correo; el envío real de los correos de reagenda no se probó.
 - [x] Retakes Coaches: hora obligatoria, máximo dos por hora, agenda en Interviews y hora en el correo
 - Retakes Coaches: poner hora a los 65 retakes pendientes que solo tienen fecha (espera a Kenia / reclutadoras desde Retake agenda)
+- [x] Coaches: enlace público fijo /agendar/coaches para agendar por llamada sin videos (expediente con origen llamada, confirmación y 2 recordatorios; envío automático de recordatorios activado). Formulario y calendario probados en pantalla y reglas en base de datos; no se confirmó una cita real ni se enviaron correos.

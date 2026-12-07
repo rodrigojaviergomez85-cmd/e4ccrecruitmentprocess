@@ -437,7 +437,7 @@ function InterviewsPage() {
 
   const sourceCell = (r: Row) => (
     <div className="space-y-1">
-      <Tag label={r.source} tone={r.source === "Calendly" ? "border-primary/30 bg-primary/10 text-primary" : undefined} />
+      <Tag label={r.source} tone={r.source === "Calendly" ? "border-primary/30 bg-primary/10 text-primary" : r.source === "Call" ? "border-warning/40 bg-warning/10 text-foreground" : undefined} />
       {r.host ? <div className="truncate text-[11px] text-muted-foreground" title={r.host}>{r.host}</div> : null}
       {r.meetingLink ? (
         <a href={r.meetingLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-primary underline">
@@ -527,6 +527,7 @@ function InterviewsPage() {
                 <SelectContent>
                   <SelectItem value={ALL}>All</SelectItem>
                   <SelectItem value="Calendly">Calendly</SelectItem>
+                  <SelectItem value="Call">Call</SelectItem>
                   <SelectItem value="Manual">Manual</SelectItem>
                 </SelectContent>
               </Select>

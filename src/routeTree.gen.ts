@@ -31,6 +31,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated/staff'
 import { Route as AuthenticatedTrainingRouteImport } from './routes/_authenticated/training'
 import { Route as AgendarSlugRouteImport } from './routes/agendar.$slug'
+import { Route as AgendarCoachesRouteImport } from './routes/agendar.coaches'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ProcessIdRouteImport } from './routes/process.$id'
 import { Route as RespondTokenRouteImport } from './routes/respond.$token'
@@ -161,6 +162,11 @@ const AuthenticatedTrainingRoute = AuthenticatedTrainingRouteImport.update({
 const AgendarSlugRoute = AgendarSlugRouteImport.update({
   id: '/agendar/$slug',
   path: '/agendar/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgendarCoachesRoute = AgendarCoachesRouteImport.update({
+  id: '/agendar/coaches',
+  path: '/agendar/coaches',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -303,6 +309,7 @@ export interface FileRoutesByFullPath {
   '/staff': typeof AuthenticatedStaffRoute
   '/training': typeof AuthenticatedTrainingRoute
   '/agendar/$slug': typeof AgendarSlugRoute
+  '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
@@ -347,6 +354,7 @@ export interface FileRoutesByTo {
   '/staff': typeof AuthenticatedStaffRoute
   '/training': typeof AuthenticatedTrainingRoute
   '/agendar/$slug': typeof AgendarSlugRoute
+  '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
@@ -393,6 +401,7 @@ export interface FileRoutesById {
   '/_authenticated/staff': typeof AuthenticatedStaffRoute
   '/_authenticated/training': typeof AuthenticatedTrainingRoute
   '/agendar/$slug': typeof AgendarSlugRoute
+  '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
@@ -439,6 +448,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/training'
     | '/agendar/$slug'
+    | '/agendar/coaches'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
@@ -483,6 +493,7 @@ export interface FileRouteTypes {
     | '/staff'
     | '/training'
     | '/agendar/$slug'
+    | '/agendar/coaches'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
@@ -528,6 +539,7 @@ export interface FileRouteTypes {
     | '/_authenticated/staff'
     | '/_authenticated/training'
     | '/agendar/$slug'
+    | '/agendar/coaches'
     | '/auth/callback'
     | '/process/$id'
     | '/respond/$token'
@@ -563,6 +575,7 @@ export interface RootRouteChildren {
   RetakeRoute: typeof RetakeRoute
   SpeedTestRoute: typeof SpeedTestRoute
   AgendarSlugRoute: typeof AgendarSlugRoute
+  AgendarCoachesRoute: typeof AgendarCoachesRoute
   ProcessIdRoute: typeof ProcessIdRoute
   RespondTokenRoute: typeof RespondTokenRoute
   ScheduleTokenRoute: typeof ScheduleTokenRoute
@@ -728,6 +741,13 @@ declare module '@tanstack/react-router' {
       path: '/agendar/$slug'
       fullPath: '/agendar/$slug'
       preLoaderRoute: typeof AgendarSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agendar/coaches': {
+      id: '/agendar/coaches'
+      path: '/agendar/coaches'
+      fullPath: '/agendar/coaches'
+      preLoaderRoute: typeof AgendarCoachesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -957,6 +977,7 @@ const rootRouteChildren: RootRouteChildren = {
   RetakeRoute: RetakeRoute,
   SpeedTestRoute: SpeedTestRoute,
   AgendarSlugRoute: AgendarSlugRoute,
+  AgendarCoachesRoute: AgendarCoachesRoute,
   ProcessIdRoute: ProcessIdRoute,
   RespondTokenRoute: RespondTokenRoute,
   ScheduleTokenRoute: ScheduleTokenRoute,
