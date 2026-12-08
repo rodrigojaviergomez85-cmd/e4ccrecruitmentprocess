@@ -105,3 +105,28 @@ describe("Referral process order", () => {
     assert.equal(new Set(keys).size, keys.length);
   });
 });
+
+import { agendaInvitePlan, stageEmailSubject } from "./referrals.ts";
+
+describe("Agenda invite for the referred person", () => {
+  const pending = { state: "pending", text: "Pendiente" };
+  test("saving the email sends the booking link", () => {
+    assert.equal(agendaInvitePlan({ email: "ana@gmail.com", invitedEmail: null, callResult: "approved", recruitment: pending }), "send");
+    assert.equal(agendaInvitePlan({ email: "ana@gmail.com", invitedEmail: null, callResult: "", recruitment: { state: "current", text: "Por agendar entrevista" } }), "send");
+  });
+  test("the same email is never invited twice, a corrected email is", () => {
+    assert.equal(agendaInvitePlan({ email: "Ana@gmail.com ", invitedEmail: "ana@gmail.com", callResult: "approved", recruitment: pending }), "already_sent");
+    assert.equal(agendaInvitePlan({ email: "ana2@gmail.com", invitedEmail: "ana@gmail.com", callResult: "approved", recruitment: pending }), "send");
+  });
+  test("no invite when the call closed the process", () => {
+    for (const callResult of ["not_approved", "not_interested"])
+      assert.equal(agendaInvitePlan({ email: "ana@gmail.com", invitedEmail: null, callResult, recruitment: pending }), "call_closed");
+  });
+  test("no invite when the interview is already booked or the person went further", () => {
+    assert.equal(agendaInvitePlan({ email: "ana@gmail.com", invitedEmail: null, callResult: "approved", recruitment: { state: "current", text: "Entrevista agendada" } }), "not_needed");
+    assert.equal(agendaInvitePlan({ email: "ana@gmail.com", invitedEmail: null, callResult: "approved", recruitment: { state: "passed", text: "Pasó" } }), "not_needed");
+  });
+  test("each stage update has its own subject", () => {
+    assert.notEqual(stageEmailSubject("Ana", "Llamada: No contestó"), stageEmailSubject("Ana", "Llamada: Pasó"));
+  });
+});

@@ -29,15 +29,6 @@ async function requireStaff(userId: string) {
 
 type Db = Awaited<ReturnType<typeof admin>>;
 
-/** Links unlinked referrals to an existing application by exact normalized email only. */
-async function autoLink(db: Db) {
-  const { data: rows } = await db.from("referrals").select("id, referred_email").is("application_id", null).not("referred_email", "is", null).limit(500);
-  for (const r of rows ?? []) {
-    const { data: app } = await db.from("applications").select("id").ilike("email", r.referred_email!).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (app) await db.from("referrals").update({ application_id: app.id }).eq("id", r.id);
-  }
-}
-
 function confirmationHtml(name: string, referred: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111">
   <p>Hola ${name},</p>
@@ -55,14 +46,14 @@ export const listReferrals = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { db } = await requireStaff(context.userId);
-    await autoLink(db);
+    const { referralProgressFor, linkReferralsByEmail } = await import("./referrals.server");
+    await linkReferralsByEmail(db);
     const { data, error } = await db
       .from("referrals")
-      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, raw, application_id, call_result, call_at, notified_at, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
+      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, raw, application_id, call_result, call_at, notified_at, agenda_invite_email, agenda_invite_sent_at, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
       .order("created_at", { ascending: false })
       .limit(1000);
     if (error) throw new Error(error.message);
-    const { referralProgressFor } = await import("./referrals.server");
     const info = await referralProgressFor(db, data ?? []);
     // Emails typed in the public form that staff still has to confirm, per referrer.
     const pending = new Map<string, string>();
@@ -95,6 +86,8 @@ export const listReferrals = createServerFn({ method: "POST" })
         callResult: r.call_result,
         callAt: r.call_at,
         notifiedAt: r.notified_at,
+        agendaInviteEmail: r.agenda_invite_email,
+        agendaInviteAt: r.agenda_invite_sent_at,
         referrerId: ref?.id ?? null,
         referrerName: ref?.full_name ?? "",
         referrerEmail: ref?.email ?? null,
@@ -186,7 +179,8 @@ export const updateReferral = createServerFn({ method: "POST" })
     if (data.bonusStatus) patch["bonus_status"] = data.bonusStatus;
     if (data.disputed !== undefined) patch["disputed"] = data.disputed;
     if (data.unlink) patch["application_id"] = null;
-    const { notifyReferralStages } = await import("./referrals.server");
+    const { notifyReferralStages, sendReferralAgendaInvite } = await import("./referrals.server");
+    let inviteTo = "";
     if (data.callResult !== undefined) {
       // Settle the stage the coach already knows before recording the call, so this change is the one emailed.
       await notifyReferralStages(db, { referralId: data.id });
@@ -197,16 +191,19 @@ export const updateReferral = createServerFn({ method: "POST" })
     if (data.applicationEmail) {
       const e = normalizeEmail(data.applicationEmail);
       const { data: app } = await db.from("applications").select("id").ilike("email", e).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (!app) throw new Error("No hay candidatura con ese correo.");
-      patch["application_id"] = app.id;
+      if (!z.string().email().safeParse(e).success) throw new Error("Correo inválido.");
+      // An existing file is linked now; otherwise it links by this email once the person books.
+      if (app) patch["application_id"] = app.id;
       patch["referred_email"] = e;
+      inviteTo = e;
     }
     const { error } = await db.from("referrals").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     await writeAudit(db as never, { actorId: context.userId, actorEmail, action: "referral.updated", entityType: "referral", entityId: data.id, newValue: patch });
     // A call result, a link or an unlink can each move the referral to a new stage.
     const mail = await notifyReferralStages(db, { referralId: data.id });
-    return { ok: true, coachEmailed: mail.sent > 0 };
+    const invite = inviteTo ? await sendReferralAgendaInvite(db, data.id, inviteTo) : null;
+    return { ok: true, coachEmailed: mail.sent > 0, invite };
   });
 
 const referrerSchema = z.object({ id: z.string().uuid(), email: z.string().trim().max(255), validated: z.boolean() });

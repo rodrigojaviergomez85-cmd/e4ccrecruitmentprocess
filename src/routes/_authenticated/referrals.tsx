@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Link2, Loader2, Plus } from "lucide-react";
+import { Check, Link2, Loader2, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createReferral, listReferrals, updateReferral, validateReferrer } from "@/lib/referrals.functions";
 import { ReferralSteps } from "@/components/ReferralSteps";
-import { BONUS_STATUSES, CALL_RESULTS, CALL_RESULT_LABEL, REFERRAL_FORM_PATH, type CallResult } from "@/lib/referrals";
+import { AGENDA_INVITE_MESSAGE, BONUS_STATUSES, CALL_RESULTS, CALL_RESULT_LABEL, REFERRAL_FORM_PATH, type CallResult } from "@/lib/referrals";
 
 export const Route = createFileRoute("/_authenticated/referrals")({
   head: () => ({
@@ -144,13 +144,18 @@ function ReferralRow({ r, run, update, validate }: {
           <div>
             <p>{r.applicationName}</p>
             <p className="text-xs text-muted-foreground">{r.internalStatus}</p>
+            {r.agendaInviteAt && <p className="text-xs text-muted-foreground">Agenda enviada: {when(r.agendaInviteAt)}</p>}
             <button className="text-xs text-primary underline" onClick={() => run(() => update({ data: { id: r.id, unlink: true } }), "Desvinculado")}>Desvincular</button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-1">
             {r.matchedName && <p className="w-full text-xs text-muted-foreground">{r.matchedName} · mismo teléfono</p>}
-            <Input className="h-8 w-48" value={appEmail} onChange={(e) => setAppEmail(e.target.value)} placeholder="correo del candidato" />
-            <Button size="sm" variant="outline" onClick={() => run(() => update({ data: { id: r.id, applicationEmail: appEmail } }), "Candidatura enlazada")}><Link2 /></Button>
+            <Input className="h-8 w-48" type="email" value={appEmail} onChange={(e) => setAppEmail(e.target.value)} placeholder="correo del referido" aria-label={`Correo de ${r.referredName}`} />
+            <Button size="sm" variant="outline" disabled={!appEmail.trim()} onClick={() => run(async () => {
+              const res = await update({ data: { id: r.id, applicationEmail: appEmail } });
+              if (res.invite) (res.invite === "send" ? toast.success : toast.message)(AGENDA_INVITE_MESSAGE[res.invite]);
+            }, "Correo guardado")}><Send /> Enviar agenda</Button>
+            <p className="w-full text-xs text-muted-foreground">{r.agendaInviteAt ? `Agenda enviada a ${r.agendaInviteEmail}: ${when(r.agendaInviteAt)}` : "Al guardar su correo le llega el enlace para agendar su entrevista."}</p>
           </div>
         )}
       </td>

@@ -1,0 +1,1 @@
+ALTER TABLE public.referrals ADD COLUMN agenda_invite_email text, ADD COLUMN agenda_invite_sent_at timestamptz;

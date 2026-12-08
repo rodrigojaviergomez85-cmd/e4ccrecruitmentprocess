@@ -1,5 +1,6 @@
 /** Pure rules for the Coaches phone-call booking link (/agendar/coaches). */
 
+export const CALL_BOOKING_PATH = "/agendar/coaches";
 export const CALL_BOOKING_SOURCE = "call";
 /** Stored in appointments.notes so Interviews can tell these bookings apart. */
 export const CALL_BOOKING_NOTE = "call-link";

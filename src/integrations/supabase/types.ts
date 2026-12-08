@@ -2140,6 +2140,8 @@ export type Database = {
       }
       referrals: {
         Row: {
+          agenda_invite_email: string | null
+          agenda_invite_sent_at: string | null
           application_id: string | null
           bonus_status: string
           branch: string
@@ -2168,6 +2170,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          agenda_invite_email?: string | null
+          agenda_invite_sent_at?: string | null
           application_id?: string | null
           bonus_status?: string
           branch?: string
@@ -2195,6 +2199,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          agenda_invite_email?: string | null
+          agenda_invite_sent_at?: string | null
           application_id?: string | null
           bonus_status?: string
           branch?: string

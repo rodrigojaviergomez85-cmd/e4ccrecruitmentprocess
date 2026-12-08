@@ -196,3 +196,34 @@ export function referralProgress(input: {
   if (!last) return { steps, headline: "Recibido", stageKey: "received", notify: false };
   return { steps, headline: `${last.label}: ${last.text}`, stageKey: `${last.key}:${last.text}`, notify: !quiet };
 }
+
+/** Each stage gets its own subject: identical subjects are folded into one conversation and the newer update goes unnoticed. */
+export const stageEmailSubject = (referred: string, headline: string) => `Tu referido ${referred} — ${headline} · E4CC`;
+
+// ---------------- Agenda invite for the referred person ----------------
+
+export type AgendaInvitePlan = "send" | "already_sent" | "not_needed" | "call_closed";
+export const AGENDA_INVITE_MESSAGE: Record<AgendaInvitePlan | "failed", string> = {
+  send: "Se le envió al referido el correo para agendar su entrevista.",
+  already_sent: "A ese correo ya se le había enviado la agenda; no se repitió.",
+  not_needed: "Correo guardado. No se envió la agenda porque ya tiene entrevista o va más adelante en el proceso.",
+  call_closed: "Correo guardado. No se envió la agenda porque la llamada quedó como no pasó o no interesado.",
+  failed: "Correo guardado, pero no se pudo enviar la agenda. Intenta de nuevo.",
+};
+
+/**
+ * Saving the referred person's email sends them the interview booking link once per email,
+ * unless the call closed the process or they already have an interview or went further.
+ */
+export function agendaInvitePlan(input: {
+  email: string;
+  invitedEmail: string | null | undefined;
+  callResult: string | null | undefined;
+  recruitment: Pick<ReferralStep, "state" | "text"> | undefined;
+}): AgendaInvitePlan {
+  if (input.callResult === "not_approved" || input.callResult === "not_interested") return "call_closed";
+  const rec = input.recruitment;
+  if (rec && rec.state !== "pending" && rec.text !== "Por agendar entrevista") return "not_needed";
+  if (normalizeEmail(input.invitedEmail) === normalizeEmail(input.email)) return "already_sent";
+  return "send";
+}

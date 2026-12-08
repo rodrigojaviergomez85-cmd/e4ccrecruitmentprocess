@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
-import { phoneKey, referralMatch, referralProgress, type ReferralNote, type ReferralProgress } from "./referrals";
+import { agendaInvitePlan, phoneKey, referralMatch, referralProgress, stageEmailSubject, type AgendaInvitePlan, type ReferralNote, type ReferralProgress } from "./referrals";
+import { CALL_BOOKING_PATH } from "./call-booking";
 
 /**
  * Referrals that point at this candidate: linked by staff, or matching by phone or full name.
@@ -131,6 +132,7 @@ function stageEmailHtml(coach: string, referred: string, progress: ReferralProgr
 export async function notifyReferralStages(db: Db, opts: { referralId?: string } = {}) {
   let q = db.from("referrals").select("id, application_id, referred_name, referred_phone, call_result, notified_stage, referrers(full_name, email)").limit(2000);
   if (opts.referralId) q = q.eq("id", opts.referralId);
+  else await linkReferralsByEmail(db);
   const { data, error } = await q;
   if (error) { console.error("referral_stage_read_failed", { message: error.message }); return { sent: 0, failed: 0 }; }
   const info = await referralProgressFor(db, data ?? []);
@@ -147,7 +149,7 @@ export async function notifyReferralStages(db: Db, opts: { referralId?: string }
     const { sendEmail, baseUrl } = await import("./notify.server");
     const res = await sendEmail({
       to: ref.email,
-      subject: `Actualización de tu referido ${r.referred_name} — E4CC`,
+      subject: stageEmailSubject(r.referred_name, p.headline),
       html: stageEmailHtml(ref.full_name.split(/\s+/)[0] ?? "", r.referred_name, p, `${baseUrl()}/mis-referidos`),
       candidateName: ref.full_name,
       result: "referral_update",
@@ -160,4 +162,49 @@ export async function notifyReferralStages(db: Db, opts: { referralId?: string }
     }
   }
   return { sent, failed };
+}
+
+/** Links unlinked referrals to an existing candidate file by the exact email staff saved. */
+export async function linkReferralsByEmail(db: Db) {
+  const { data: rows } = await db.from("referrals").select("id, referred_email").is("application_id", null).not("referred_email", "is", null).limit(500);
+  for (const r of rows ?? []) {
+    const { data: app } = await db.from("applications").select("id").ilike("email", r.referred_email!).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (app) await db.from("referrals").update({ application_id: app.id }).eq("id", r.id);
+  }
+}
+
+function agendaInviteHtml(name: string, url: string, email: string) {
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111">
+  <p>Hi ${esc(name)},</p>
+  <p>Thank you for speaking with the E4CC Recruitment Team! The next step is your interview with Recruitment.</p>
+  <p><strong>Pick the date and time that works best for you here:</strong><br/><a href="${url}">${url}</a></p>
+  <p>Please book with this same email address (${esc(email)}). You will receive a confirmation with the meeting details and reminders before your interview.</p>
+  <p>E4CC Recruitment Team</p></div>`;
+}
+
+/**
+ * Sends the referred person the Coaches booking link after staff save their email. The email is
+ * claimed on the referral before sending and released on failure, so each address is invited once.
+ */
+export async function sendReferralAgendaInvite(db: Db, referralId: string, email: string): Promise<AgendaInvitePlan | "failed"> {
+  const { data: row } = await db.from("referrals").select("id, application_id, referred_name, referred_phone, call_result, agenda_invite_email, agenda_invite_sent_at").eq("id", referralId).maybeSingle();
+  if (!row) return "failed";
+  const progress = (await referralProgressFor(db, [row])).get(row.id)?.progress;
+  const plan = agendaInvitePlan({ email, invitedEmail: row.agenda_invite_email, callResult: row.call_result, recruitment: progress?.steps.find((s) => s.key === "recruitment") });
+  if (plan !== "send") return plan;
+  const claim = db.from("referrals").update({ agenda_invite_email: email, agenda_invite_sent_at: new Date().toISOString() }).eq("id", row.id);
+  const { data: claimed } = await (row.agenda_invite_email === null ? claim.is("agenda_invite_email", null) : claim.eq("agenda_invite_email", row.agenda_invite_email)).select("id");
+  if (!claimed?.length) return "already_sent";
+  const { sendEmail, baseUrl } = await import("./notify.server");
+  const res = await sendEmail({
+    to: email,
+    subject: "Schedule your interview with E4CC",
+    html: agendaInviteHtml(row.referred_name.trim().split(/\s+/)[0] ?? "", `${baseUrl()}${CALL_BOOKING_PATH}`, email),
+    candidateName: row.referred_name,
+    result: "referral_agenda_invite",
+  });
+  if (res.ok) return "send";
+  console.error("referral_agenda_invite_failed", { referralId, detail: res.detail });
+  await db.from("referrals").update({ agenda_invite_email: row.agenda_invite_email, agenda_invite_sent_at: row.agenda_invite_sent_at }).eq("id", row.id).eq("agenda_invite_email", email);
+  return "failed";
 }
