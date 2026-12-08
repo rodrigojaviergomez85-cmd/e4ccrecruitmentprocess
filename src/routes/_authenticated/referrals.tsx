@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createReferral, listReferrals, updateReferral, validateReferrer } from "@/lib/referrals.functions";
-import { BONUS_STATUSES, REFERRAL_FORM_PATH } from "@/lib/referrals";
+import { ReferralSteps } from "@/components/ReferralSteps";
+import { BONUS_STATUSES, CALL_RESULTS, CALL_RESULT_LABEL, REFERRAL_FORM_PATH, type CallResult } from "@/lib/referrals";
 
 export const Route = createFileRoute("/_authenticated/referrals")({
   head: () => ({
@@ -25,6 +26,8 @@ export const Route = createFileRoute("/_authenticated/referrals")({
   }),
   component: ReferralsPage,
 });
+
+const when = (d: string) => new Date(d).toLocaleString("es-SV", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
 
 type Row = Awaited<ReturnType<typeof listReferrals>>[number];
 const EMPTY = { referrerName: "", referrerEmail: "", referrerPhone: "", referredName: "", referredEmail: "", referredPhone: "", lob: "", branch: "", comments: "" };
@@ -66,6 +69,7 @@ function ReferralsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Referrals</h1>
+          <p className="text-sm text-muted-foreground">Cada referido sigue este orden: llamada, entrevista con Reclutamiento, entrevista con Gerente, Training y certificación; el bono va al final. El coach recibe un correo en cada avance.</p>
           <p className="text-sm text-muted-foreground">Guarda el correo del colaborador y podrá entrar a <span className="font-medium">/mis-referidos</span> con el código que le llega a ese correo.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -83,7 +87,7 @@ function ReferralsPage() {
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-              <tr><th className="p-3">Referidor</th><th className="p-3">Referido</th><th className="p-3">Candidatura</th><th className="p-3">Estado público</th><th className="p-3">Bono</th><th className="p-3">Disputa</th></tr>
+              <tr><th className="p-3">Referidor</th><th className="p-3">Referido</th><th className="p-3">Candidatura</th><th className="p-3">Proceso</th><th className="p-3">Bono</th><th className="p-3">Disputa</th></tr>
             </thead>
             <tbody className="divide-y">
               {rows.map((r) => <ReferralRow key={r.id} r={r} run={run} update={update} validate={validate} />)}
@@ -143,13 +147,31 @@ function ReferralRow({ r, run, update, validate }: {
             <button className="text-xs text-primary underline" onClick={() => run(() => update({ data: { id: r.id, unlink: true } }), "Desvinculado")}>Desvincular</button>
           </div>
         ) : (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            {r.matchedName && <p className="w-full text-xs text-muted-foreground">{r.matchedName} · mismo teléfono</p>}
             <Input className="h-8 w-48" value={appEmail} onChange={(e) => setAppEmail(e.target.value)} placeholder="correo del candidato" />
             <Button size="sm" variant="outline" onClick={() => run(() => update({ data: { id: r.id, applicationEmail: appEmail } }), "Candidatura enlazada")}><Link2 /></Button>
           </div>
         )}
       </td>
-      <td className="p-3"><span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{r.publicStatus}</span></td>
+      <td className="min-w-64 p-3">
+        <Select
+          value={r.callResult || "pending"}
+          onValueChange={(v) => {
+            const callResult = (v === "pending" ? "" : v) as CallResult;
+            void run(async () => {
+              const res = await update({ data: { id: r.id, callResult } });
+              if (res.coachEmailed) toast.message("Se le avisó al coach por correo.");
+            }, "Llamada guardada");
+          }}
+        >
+          <SelectTrigger className="h-8 w-60" aria-label={`Resultado de la llamada a ${r.referredName}`}><SelectValue /></SelectTrigger>
+          <SelectContent>{CALL_RESULTS.map((c) => <SelectItem key={c || "pending"} value={c || "pending"}>{CALL_RESULT_LABEL[c]}</SelectItem>)}</SelectContent>
+        </Select>
+        {r.callAt && <p className="mt-1 text-xs text-muted-foreground">Llamada: {when(r.callAt)}</p>}
+        <ReferralSteps steps={r.steps} className="mt-2" />
+        {r.notifiedAt && <p className="mt-1 text-xs text-muted-foreground">Coach avisado: {when(r.notifiedAt)}</p>}
+      </td>
       <td className="p-3">
         <Select value={r.bonusStatus} onValueChange={(v) => run(() => update({ data: { id: r.id, bonusStatus: v as (typeof BONUS_STATUSES)[number] } }), "Bono actualizado")}>
           <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>

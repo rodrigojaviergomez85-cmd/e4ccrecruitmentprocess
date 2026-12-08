@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { publicStatus, normalizeEmail, referrerEmailPlan } from "./referrals.ts";
+import { publicStatus, normalizeEmail, referrerEmailPlan, referralProgress } from "./referrals.ts";
 
 describe("Referral public status", () => {
   test("unlinked referral reads Recibido", () => {
@@ -60,5 +60,48 @@ describe("Coach email typed in the referral form", () => {
   });
   test("a different email never replaces the saved one", () => {
     assert.equal(referrerEmailPlan({ submitted: "otro@x.com", current: "ana@x.com", priorReferrals: 0 }), "pending");
+  });
+});
+
+describe("Referral process order", () => {
+  const states = (p) => p.steps.map((x) => x.state).join(",");
+  test("order is call, Recruitment, Manager, Training, Certification", () => {
+    assert.deepEqual(referralProgress({}).steps.map((x) => x.key), ["call", "recruitment", "manager", "training", "certification"]);
+  });
+  test("a new referral is waiting for the call and sends nothing", () => {
+    const p = referralProgress({});
+    assert.equal(p.steps[0].text, "Por llamar");
+    assert.equal(p.stageKey, "received");
+    assert.equal(p.notify, false);
+  });
+  test("the call records whether they answered and whether they passed", () => {
+    assert.equal(referralProgress({ callResult: "no_answer" }).headline, "Llamada: No contestó");
+    assert.equal(referralProgress({ callResult: "approved" }).steps[0].state, "passed");
+    assert.equal(referralProgress({ callResult: "not_approved" }).steps[0].state, "failed");
+    assert.equal(referralProgress({ callResult: "not_approved" }).notify, true);
+  });
+  test("Recruitment result comes before the Manager interview", () => {
+    assert.equal(referralProgress({ appStatus: "Not Approved – Eligible Again: 2026-12-12" }).headline, "Entrevista con Reclutamiento: No pasó");
+    const p = referralProgress({ callResult: "approved", appStatus: "Pending Second Filter" });
+    assert.equal(states(p), "passed,passed,current,pending,pending");
+  });
+  test("Manager result is told apart from Recruitment", () => {
+    assert.equal(referralProgress({ appStatus: "Not Approved – Manager Final Filter" }).headline, "Entrevista con Gerente: No pasó");
+    assert.equal(referralProgress({ appStatus: "No Show – Manager Final Filter" }).headline, "Entrevista con Gerente: No se presentó");
+  });
+  test("approved for Training, then certification last", () => {
+    assert.equal(states(referralProgress({ appStatus: "Approved for Training" })), "passed,passed,passed,current,pending");
+    assert.equal(referralProgress({ appStatus: "Approved for Training", trainingStatus: "IN TRAINING" }).headline, "Training: En training");
+    assert.equal(referralProgress({ appStatus: "Approved for Training", trainingStatus: "CERTIFIED" }).headline, "Certificación: Certificado");
+    assert.equal(referralProgress({ appStatus: "Approved for Training", trainingStatus: "DROP OUT DURING TRAINING" }).headline, "Training: No continuó");
+  });
+  test("being evaluated is shown but not emailed", () => {
+    const p = referralProgress({ appStatus: "Interview completed" });
+    assert.equal(p.headline, "Entrevista con Reclutamiento: En evaluación");
+    assert.equal(p.notify, false);
+  });
+  test("each change of stage has its own key so the coach is emailed once per change", () => {
+    const keys = [{}, { callResult: "no_answer" }, { callResult: "approved" }, { appStatus: "Pending Second Filter" }, { appStatus: "Approved for Training" }].map((i) => referralProgress(i).stageKey);
+    assert.equal(new Set(keys).size, keys.length);
   });
 });

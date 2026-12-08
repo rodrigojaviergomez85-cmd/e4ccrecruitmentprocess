@@ -2143,6 +2143,9 @@ export type Database = {
           application_id: string | null
           bonus_status: string
           branch: string
+          call_at: string | null
+          call_by: string | null
+          call_result: string
           comments: string
           confirmation_sent_at: string | null
           created_at: string
@@ -2150,6 +2153,8 @@ export type Database = {
           disputed: boolean
           id: string
           lob: string
+          notified_at: string | null
+          notified_stage: string | null
           raw: NonNullable<Json>
           referred_email: string | null
           referred_name: string
@@ -2166,6 +2171,9 @@ export type Database = {
           application_id?: string | null
           bonus_status?: string
           branch?: string
+          call_at?: string | null
+          call_by?: string | null
+          call_result?: string
           comments?: string
           confirmation_sent_at?: string | null
           created_at?: string
@@ -2173,6 +2181,8 @@ export type Database = {
           disputed?: boolean
           id?: string
           lob?: string
+          notified_at?: string | null
+          notified_stage?: string | null
           raw?: NonNullable<Json>
           referred_email?: string | null
           referred_name?: string
@@ -2188,6 +2198,9 @@ export type Database = {
           application_id?: string | null
           bonus_status?: string
           branch?: string
+          call_at?: string | null
+          call_by?: string | null
+          call_result?: string
           comments?: string
           confirmation_sent_at?: string | null
           created_at?: string
@@ -2195,6 +2208,8 @@ export type Database = {
           disputed?: boolean
           id?: string
           lob?: string
+          notified_at?: string | null
+          notified_stage?: string | null
           raw?: NonNullable<Json>
           referred_email?: string | null
           referred_name?: string

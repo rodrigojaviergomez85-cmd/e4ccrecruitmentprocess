@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { BONUS_STATUSES, normalizeEmail, phoneKey, publicStatus, referrerEmailPlan, sameName } from "./referrals";
+import { BONUS_STATUSES, CALL_RESULTS, normalizeEmail, phoneKey, referrerEmailPlan, sameName } from "./referrals";
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 const SESSION_COOKIE = "e4cc_referrals";
@@ -28,23 +28,6 @@ async function requireStaff(userId: string) {
 }
 
 type Db = Awaited<ReturnType<typeof admin>>;
-
-async function statusesFor(db: Db, appIds: string[]) {
-  const map = new Map<string, { status: string; appointment: boolean; training: string | null }>();
-  if (!appIds.length) return map;
-  const [{ data: apps }, { data: appts }, { data: roster }] = await Promise.all([
-    db.from("applications").select("id, status").in("id", appIds),
-    db.from("appointments").select("application_id, status").in("application_id", appIds).in("status", ["Scheduled", "Confirmed"]),
-    db.from("training_roster").select("application_id, status, certification" as "application_id, status").in("application_id", appIds),
-  ]);
-  for (const a of apps ?? []) map.set(a.id, { status: a.status, appointment: false, training: null });
-  for (const a of appts ?? []) { const m = map.get(a.application_id); if (m) m.appointment = true; }
-  for (const r of (roster ?? []) as Array<{ application_id: string; status: string; certification?: string }>) {
-    const m = map.get(r.application_id);
-    if (m) m.training = r.certification && r.certification !== "PENDIENTE" ? r.certification : r.status;
-  }
-  return map;
-}
 
 /** Links unlinked referrals to an existing application by exact normalized email only. */
 async function autoLink(db: Db) {
@@ -75,11 +58,12 @@ export const listReferrals = createServerFn({ method: "POST" })
     await autoLink(db);
     const { data, error } = await db
       .from("referrals")
-      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, raw, application_id, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
+      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, raw, application_id, call_result, call_at, notified_at, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
       .order("created_at", { ascending: false })
       .limit(1000);
     if (error) throw new Error(error.message);
-    const st = await statusesFor(db, (data ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
+    const { referralProgressFor } = await import("./referrals.server");
+    const info = await referralProgressFor(db, data ?? []);
     // Emails typed in the public form that staff still has to confirm, per referrer.
     const pending = new Map<string, string>();
     for (const r of data ?? []) {
@@ -88,7 +72,7 @@ export const listReferrals = createServerFn({ method: "POST" })
       if (r.source === "form" && ref && !ref.email && typed && !pending.has(ref.id)) pending.set(ref.id, typed);
     }
     return (data ?? []).map((r) => {
-      const s = r.application_id ? st.get(r.application_id) : undefined;
+      const found = info.get(r.id);
       const ref = r.referrers as { id: string; full_name: string; email: string | null; phone: string; employee_id: string; email_validated_at: string | null } | null;
       const app = r.applications as { full_name: string; status: string } | null;
       return {
@@ -105,7 +89,12 @@ export const listReferrals = createServerFn({ method: "POST" })
         applicationId: r.application_id,
         applicationName: app?.full_name ?? null,
         internalStatus: app?.status ?? null,
-        publicStatus: publicStatus({ linked: Boolean(r.application_id), appStatus: s?.status, hasActiveAppointment: s?.appointment, trainingStatus: s?.training }),
+        steps: found?.progress.steps ?? [],
+        headline: found?.progress.headline ?? "Recibido",
+        matchedName: found?.matchedBy === "phone" ? found.applicationName : null,
+        callResult: r.call_result,
+        callAt: r.call_at,
+        notifiedAt: r.notified_at,
         referrerId: ref?.id ?? null,
         referrerName: ref?.full_name ?? "",
         referrerEmail: ref?.email ?? null,
@@ -185,6 +174,7 @@ const updateSchema = z.object({
   disputed: z.boolean().optional(),
   applicationEmail: z.string().trim().max(255).optional(),
   unlink: z.boolean().optional(),
+  callResult: z.enum(CALL_RESULTS).optional(),
 });
 
 export const updateReferral = createServerFn({ method: "POST" })
@@ -196,6 +186,14 @@ export const updateReferral = createServerFn({ method: "POST" })
     if (data.bonusStatus) patch["bonus_status"] = data.bonusStatus;
     if (data.disputed !== undefined) patch["disputed"] = data.disputed;
     if (data.unlink) patch["application_id"] = null;
+    const { notifyReferralStages } = await import("./referrals.server");
+    if (data.callResult !== undefined) {
+      // Settle the stage the coach already knows before recording the call, so this change is the one emailed.
+      await notifyReferralStages(db, { referralId: data.id });
+      patch["call_result"] = data.callResult;
+      patch["call_at"] = data.callResult ? new Date().toISOString() : null;
+      patch["call_by"] = data.callResult ? context.userId : null;
+    }
     if (data.applicationEmail) {
       const e = normalizeEmail(data.applicationEmail);
       const { data: app } = await db.from("applications").select("id").ilike("email", e).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -206,7 +204,9 @@ export const updateReferral = createServerFn({ method: "POST" })
     const { error } = await db.from("referrals").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     await writeAudit(db as never, { actorId: context.userId, actorEmail, action: "referral.updated", entityType: "referral", entityId: data.id, newValue: patch });
-    return { ok: true };
+    // A call result, a link or an unlink can each move the referral to a new stage.
+    const mail = await notifyReferralStages(db, { referralId: data.id });
+    return { ok: true, coachEmailed: mail.sent > 0 };
   });
 
 const referrerSchema = z.object({ id: z.string().uuid(), email: z.string().trim().max(255), validated: z.boolean() });
@@ -378,17 +378,20 @@ export const getMyReferrals = createServerFn({ method: "GET" }).handler(async ()
   if (!session || session.revoked_at || new Date(session.expires_at).getTime() < Date.now()) return { signedIn: false as const };
   const { data: referrer } = await db.from("referrers").select("full_name").eq("id", session.referrer_id).maybeSingle();
   if (!referrer) return { signedIn: false as const };
-  const { data: rows } = await db.from("referrals").select("id, referred_name, application_id, bonus_status, updated_at, created_at").eq("referrer_id", session.referrer_id).order("created_at", { ascending: false });
-  const st = await statusesFor(db, (rows ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
+  const { data: rows } = await db.from("referrals").select("id, referred_name, referred_phone, application_id, call_result, call_at, bonus_status, updated_at, created_at").eq("referrer_id", session.referrer_id).order("created_at", { ascending: false });
+  const { referralProgressFor } = await import("./referrals.server");
+  const info = await referralProgressFor(db, rows ?? []);
   return {
     signedIn: true as const,
     referrerName: referrer.full_name,
     referrals: (rows ?? []).map((r) => {
-      const s = r.application_id ? st.get(r.application_id) : undefined;
+      const p = info.get(r.id)?.progress;
       return {
         id: r.id,
         name: r.referred_name,
-        status: publicStatus({ linked: Boolean(r.application_id), appStatus: s?.status, hasActiveAppointment: s?.appointment, trainingStatus: s?.training }),
+        status: p?.headline ?? "Recibido",
+        steps: p?.steps ?? [],
+        callAt: r.call_at,
         bonusStatus: r.bonus_status,
         updatedAt: r.updated_at,
       };

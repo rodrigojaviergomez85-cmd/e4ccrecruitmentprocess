@@ -112,7 +112,14 @@ export const Route = createFileRoute("/api/public/cron/reminders")({
           else failed += 1;
         }
 
-        return Response.json({ processed: (due ?? []).length, sent, accepted, skipped, failed });
+        // Coaches hear about each new stage of their referrals (interview results, Training, certification).
+        const { notifyReferralStages } = await import("@/lib/referrals.server");
+        const referrals = await notifyReferralStages(client as never).catch((err: unknown) => {
+          console.error("referral_stage_sweep_failed", { message: err instanceof Error ? err.message : String(err) });
+          return { sent: 0, failed: 0 };
+        });
+
+        return Response.json({ processed: (due ?? []).length, sent, accepted, skipped, failed, referrals });
       },
     },
   },

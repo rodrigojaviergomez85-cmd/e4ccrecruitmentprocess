@@ -79,3 +79,4 @@
 - Retakes Coaches: poner hora a los 65 retakes pendientes que solo tienen fecha (espera a Kenia / reclutadoras desde Retake agenda)
 - [x] Coaches: enlace público fijo /agendar/coaches para agendar por llamada sin videos (expediente con origen llamada, confirmación y 2 recordatorios; envío automático de recordatorios activado). Formulario y calendario probados en pantalla y reglas en base de datos; no se confirmó una cita real ni se enviaron correos.
 - [x] Formulario público /referir para que coaches activos refieran (nombre, teléfono, ID de empleado, referido) y aviso de referido en ficha y entrevista del candidato. Probado en pantalla con un referido de prueba ya borrado.
+- [x] Referrals: orden llamada → Recluta → Gerente → Training → certificación, menú de llamada, portal del coach y correo automático por etapa

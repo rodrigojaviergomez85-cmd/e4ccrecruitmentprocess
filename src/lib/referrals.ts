@@ -104,3 +104,95 @@ export type ReferralNote = {
   employeeId: string;
   submittedAt: string | null;
 };
+
+// ---------------- Referral process: call → Recruitment → Manager → Training → Certification ----------------
+
+/** Recruitment's phone screening result. Values are stored; labels are what staff and the coach read. */
+export const CALL_RESULTS = ["", "no_answer", "call_back", "wrong_number", "approved", "not_approved", "not_interested"] as const;
+export type CallResult = (typeof CALL_RESULTS)[number];
+export const CALL_RESULT_LABEL: Record<CallResult, string> = {
+  "": "Por llamar",
+  no_answer: "No contestó",
+  call_back: "Volver a llamar",
+  wrong_number: "Número incorrecto",
+  approved: "Contestó · Pasó la llamada",
+  not_approved: "Contestó · No pasó la llamada",
+  not_interested: "Contestó · No está interesado",
+};
+export const isCallResult = (v: string): v is CallResult => (CALL_RESULTS as readonly string[]).includes(v);
+
+export type StepState = "pending" | "current" | "passed" | "failed";
+export type ReferralStep = { key: "call" | "recruitment" | "manager" | "training" | "certification"; label: string; state: StepState; text: string };
+export type ReferralProgress = {
+  steps: ReferralStep[];
+  /** Latest step with news, e.g. "Entrevista con Reclutamiento: Pasó". */
+  headline: string;
+  /** Identity of the current stage; the coach is emailed once each time it changes. */
+  stageKey: string;
+  /** False for in-between states (nothing yet, being evaluated) that are not worth an email. */
+  notify: boolean;
+};
+
+const CALL_STEP: Record<CallResult, [StepState, string]> = {
+  "": ["pending", "Por llamar"],
+  no_answer: ["current", "No contestó"],
+  call_back: ["current", "Volver a llamar"],
+  wrong_number: ["current", "Número incorrecto"],
+  approved: ["passed", "Pasó"],
+  not_approved: ["failed", "No pasó"],
+  not_interested: ["failed", "No está interesado"],
+};
+
+/**
+ * The order every referral follows. Each step only says where the person is or whether they
+ * passed; reasons, scores and comments never leave the platform.
+ */
+export function referralProgress(input: {
+  callResult?: string | null | undefined;
+  appStatus?: string | null | undefined;
+  hasActiveAppointment?: boolean | undefined;
+  trainingStatus?: string | null | undefined;
+}): ReferralProgress {
+  type S = [StepState, string];
+  const s = (input.appStatus ?? "").toLowerCase();
+  const t = (input.trainingStatus ?? "").toUpperCase();
+  const wait: S = ["pending", "Pendiente"];
+  let rec: S = wait, man: S = wait, tr: S = wait, cert: S = wait;
+  let quiet = false;
+
+  if (s.startsWith("approved for training") || t) { rec = ["passed", "Pasó"]; man = ["passed", "Pasó"]; tr = ["current", "Por iniciar"]; }
+  else if (s.includes("manager final filter")) { rec = ["passed", "Pasó"]; man = ["failed", s.startsWith("no show") ? "No se presentó" : "No pasó"]; }
+  else if (s.startsWith("manager retake")) { rec = ["passed", "Pasó"]; man = ["current", "Retake pendiente"]; }
+  else if (s === "pending second filter") { rec = ["passed", "Pasó"]; man = ["current", "Entrevista pendiente"]; }
+  else if (s.startsWith("not approved") || s.startsWith("rejected") || s.startsWith("not eligible")) rec = ["failed", "No pasó"];
+  else if (s.startsWith("withdrawn")) rec = ["failed", "Se retiró del proceso"];
+  else if (s.startsWith("no-show") || s.startsWith("no show")) rec = ["failed", "No se presentó"];
+  else if (s.includes("retake")) rec = ["current", "Retake pendiente"];
+  else if (["interview completed", "reviewing", "qualified"].includes(s)) { rec = ["current", "En evaluación"]; quiet = true; }
+  else if (input.hasActiveAppointment || s === "interview") rec = ["current", "Entrevista agendada"];
+  else if (s === "scheduling opened" || s === "ready to schedule") rec = ["current", "Por agendar entrevista"];
+  else if (s === "waiting list") { rec = ["current", "Lista de espera"]; quiet = true; }
+
+  if (t === "CERTIFIED") { tr = ["passed", "Completado"]; cert = ["passed", "Certificado"]; }
+  else if (t === "NOT CERTIFIED") { tr = ["passed", "Completado"]; cert = ["failed", "No certificó"]; }
+  else if (t === "IN TRAINING") tr = ["current", "En training"];
+  else if (t === "NO SHOW") tr = ["failed", "No se presentó"];
+  else if (t.startsWith("DROP OUT") || t === "NOT APPROVED") tr = ["failed", "No continuó"];
+
+  const raw = input.callResult ?? "";
+  let call: S = CALL_STEP[isCallResult(raw) ? raw : ""];
+  // Someone already interviewing was necessarily reached, even if nobody logged the call.
+  if (call[0] === "pending" && rec[0] !== "pending") call = ["passed", "Completada"];
+
+  const make = (key: ReferralStep["key"], label: string, v: S): ReferralStep => ({ key, label, state: v[0], text: v[1] });
+  const steps = [
+    make("call", "Llamada", call),
+    make("recruitment", "Entrevista con Reclutamiento", rec),
+    make("manager", "Entrevista con Gerente", man),
+    make("training", "Training", tr),
+    make("certification", "Certificación", cert),
+  ];
+  const last = [...steps].reverse().find((x) => x.state !== "pending");
+  if (!last) return { steps, headline: "Recibido", stageKey: "received", notify: false };
+  return { steps, headline: `${last.label}: ${last.text}`, stageKey: `${last.key}:${last.text}`, notify: !quiet };
+}

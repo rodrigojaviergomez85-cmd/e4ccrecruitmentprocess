@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ReferralSteps } from "@/components/ReferralSteps";
 import { getMyReferrals, requestReferralCode, signOutReferrals, verifyReferralCode } from "@/lib/referrals.functions";
 
 export const Route = createFileRoute("/mis-referidos")({
@@ -79,15 +80,16 @@ function MyReferrals() {
             ) : (
               <ul className="mt-6 divide-y rounded-lg border">
                 {data.referrals.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
-                    <div>
-                      <p className="font-medium">{r.name}</p>
-                      <p className="text-xs text-muted-foreground">Actualizado {fmt(r.updatedAt)}</p>
+                  <li key={r.id} className="p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium">{r.name}</p>
+                        <p className="text-xs text-muted-foreground">Actualizado {fmt(r.updatedAt)}{r.callAt ? ` · Le llamamos el ${fmt(r.callAt)}` : ""}</p>
+                      </div>
+                      <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{r.status}</span>
                     </div>
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      <span className="rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary">{r.status}</span>
-                      <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">Bono: {r.bonusStatus}</span>
-                    </div>
+                    <ReferralSteps steps={r.steps} className="mt-3 text-sm" />
+                    <p className="mt-3 text-xs text-muted-foreground">Bono: {r.bonusStatus}</p>
                   </li>
                 ))}
               </ul>
