@@ -16,6 +16,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as InterviewConfirmedRouteImport } from './routes/interview-confirmed'
 import { Route as MisReferidosRouteImport } from './routes/mis-referidos'
+import { Route as ReferirRouteImport } from './routes/referir'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RetakeRouteImport } from './routes/retake'
 import { Route as SpeedTestRouteImport } from './routes/speed-test'
@@ -86,6 +87,11 @@ const InterviewConfirmedRoute = InterviewConfirmedRouteImport.update({
 const MisReferidosRoute = MisReferidosRouteImport.update({
   id: '/mis-referidos',
   path: '/mis-referidos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferirRoute = ReferirRouteImport.update({
+  id: '/referir',
+  path: '/referir',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -294,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof ChangePasswordRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
+  '/referir': typeof ReferirRoute
   '/reset-password': typeof ResetPasswordRoute
   '/retake': typeof RetakeRoute
   '/speed-test': typeof SpeedTestRoute
@@ -339,6 +346,7 @@ export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
+  '/referir': typeof ReferirRoute
   '/reset-password': typeof ResetPasswordRoute
   '/retake': typeof RetakeRoute
   '/speed-test': typeof SpeedTestRoute
@@ -386,6 +394,7 @@ export interface FileRoutesById {
   '/change-password': typeof ChangePasswordRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
+  '/referir': typeof ReferirRoute
   '/reset-password': typeof ResetPasswordRoute
   '/retake': typeof RetakeRoute
   '/speed-test': typeof SpeedTestRoute
@@ -433,6 +442,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/interview-confirmed'
     | '/mis-referidos'
+    | '/referir'
     | '/reset-password'
     | '/retake'
     | '/speed-test'
@@ -478,6 +488,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/interview-confirmed'
     | '/mis-referidos'
+    | '/referir'
     | '/reset-password'
     | '/retake'
     | '/speed-test'
@@ -524,6 +535,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/interview-confirmed'
     | '/mis-referidos'
+    | '/referir'
     | '/reset-password'
     | '/retake'
     | '/speed-test'
@@ -571,6 +583,7 @@ export interface RootRouteChildren {
   ChangePasswordRoute: typeof ChangePasswordRoute
   InterviewConfirmedRoute: typeof InterviewConfirmedRoute
   MisReferidosRoute: typeof MisReferidosRoute
+  ReferirRoute: typeof ReferirRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   RetakeRoute: typeof RetakeRoute
   SpeedTestRoute: typeof SpeedTestRoute
@@ -636,6 +649,13 @@ declare module '@tanstack/react-router' {
       path: '/mis-referidos'
       fullPath: '/mis-referidos'
       preLoaderRoute: typeof MisReferidosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/referir': {
+      id: '/referir'
+      path: '/referir'
+      fullPath: '/referir'
+      preLoaderRoute: typeof ReferirRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -973,6 +993,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangePasswordRoute: ChangePasswordRoute,
   InterviewConfirmedRoute: InterviewConfirmedRoute,
   MisReferidosRoute: MisReferidosRoute,
+  ReferirRoute: ReferirRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   RetakeRoute: RetakeRoute,
   SpeedTestRoute: SpeedTestRoute,

@@ -2229,6 +2229,7 @@ export type Database = {
           email: string | null
           email_validated_at: string | null
           email_validated_by: string | null
+          employee_id: string
           full_name: string
           id: string
           phone: string
@@ -2240,6 +2241,7 @@ export type Database = {
           email?: string | null
           email_validated_at?: string | null
           email_validated_by?: string | null
+          employee_id?: string
           full_name?: string
           id?: string
           phone?: string
@@ -2250,6 +2252,7 @@ export type Database = {
           email?: string | null
           email_validated_at?: string | null
           email_validated_by?: string | null
+          employee_id?: string
           full_name?: string
           id?: string
           phone?: string

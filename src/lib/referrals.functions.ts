@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { BONUS_STATUSES, normalizeEmail, publicStatus } from "./referrals";
+import { BONUS_STATUSES, normalizeEmail, phoneKey, publicStatus, sameName } from "./referrals";
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 const SESSION_COOKIE = "e4cc_referrals";
@@ -75,14 +75,14 @@ export const listReferrals = createServerFn({ method: "POST" })
     await autoLink(db);
     const { data, error } = await db
       .from("referrals")
-      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, application_id, updated_at, created_at, referrers(id, full_name, email, phone, email_validated_at), applications(full_name, status)")
+      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, application_id, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
       .order("created_at", { ascending: false })
       .limit(1000);
     if (error) throw new Error(error.message);
     const st = await statusesFor(db, (data ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
     return (data ?? []).map((r) => {
       const s = r.application_id ? st.get(r.application_id) : undefined;
-      const ref = r.referrers as { id: string; full_name: string; email: string | null; phone: string; email_validated_at: string | null } | null;
+      const ref = r.referrers as { id: string; full_name: string; email: string | null; phone: string; employee_id: string; email_validated_at: string | null } | null;
       const app = r.applications as { full_name: string; status: string } | null;
       return {
         id: r.id,
@@ -103,6 +103,7 @@ export const listReferrals = createServerFn({ method: "POST" })
         referrerName: ref?.full_name ?? "",
         referrerEmail: ref?.email ?? null,
         referrerPhone: ref?.phone ?? "",
+        referrerEmployeeId: ref?.employee_id ?? "",
         referrerValidated: Boolean(ref?.email_validated_at),
         updatedAt: r.updated_at,
       };
@@ -221,6 +222,60 @@ export const validateReferrer = createServerFn({ method: "POST" })
     if (!data.validated) await db.from("referral_sessions").update({ revoked_at: new Date().toISOString() }).eq("referrer_id", data.id).is("revoked_at", null);
     await writeAudit(db as never, { actorId: context.userId, actorEmail, action: data.validated ? "referrer.validated" : "referrer.unvalidated", entityType: "referrer", entityId: data.id });
     return { ok: true };
+  });
+
+// ---------------- Public referral form ----------------
+
+const phone = z.string().trim().max(40).refine((v) => phoneKey(v) !== "", "Teléfono inválido.");
+const fullName = z.string().trim().min(5).max(150).refine((v) => v.split(/\s+/).length >= 2, "Escribe el nombre completo.");
+const coachReferralSchema = z.object({
+  referrerName: fullName,
+  referrerPhone: phone,
+  employeeId: z.string().trim().max(40).optional().default(""),
+  referredName: fullName,
+  referredPhone: phone,
+  website: z.string().max(200).optional().default(""),
+});
+
+/**
+ * Public form for active coaches (no account). Nothing is read back to the caller:
+ * the answer only says whether this coach had already sent this person.
+ */
+export const submitCoachReferral = createServerFn({ method: "POST" })
+  .inputValidator((v: unknown) => coachReferralSchema.parse(v))
+  .handler(async ({ data }) => {
+    if (data.website) return { ok: true as const, repeated: false };
+    if (phoneKey(data.referrerPhone) === phoneKey(data.referredPhone)) throw new Error("El número del referido no puede ser el tuyo.");
+    const db = await admin();
+
+    const { data: known, error: readError } = await db.from("referrers").select("id, full_name, phone, employee_id").limit(5000);
+    if (readError) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
+    const key = phoneKey(data.referrerPhone);
+    const existing = (known ?? []).find((r) => phoneKey(r.phone) === key && sameName(r.full_name, data.referrerName));
+    let referrerId: string;
+    if (existing) {
+      referrerId = existing.id;
+      if (data.employeeId && !existing.employee_id) await db.from("referrers").update({ employee_id: data.employeeId }).eq("id", existing.id);
+    } else {
+      const { data: created, error } = await db.from("referrers").insert({ full_name: data.referrerName, phone: data.referrerPhone, employee_id: data.employeeId }).select("id").single();
+      if (error) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
+      referrerId = created.id;
+    }
+
+    const { data: mine } = await db.from("referrals").select("id, referred_phone").eq("referrer_id", referrerId).limit(1000);
+    const referredKey = phoneKey(data.referredPhone);
+    if ((mine ?? []).some((r) => phoneKey(r.referred_phone) === referredKey)) return { ok: true as const, repeated: true };
+
+    const { error } = await db.from("referrals").insert({
+      referrer_id: referrerId,
+      referred_name: data.referredName,
+      referred_phone: data.referredPhone,
+      source: "form",
+      raw: { referrer_name: data.referrerName, referrer_phone: data.referrerPhone, employee_id: data.employeeId },
+      submitted_at: new Date().toISOString(),
+    });
+    if (error) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
+    return { ok: true as const, repeated: false };
   });
 
 // ---------------- Public portal ----------------

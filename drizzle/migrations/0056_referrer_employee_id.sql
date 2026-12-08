@@ -1,0 +1,1 @@
+ALTER TABLE public.referrers ADD COLUMN employee_id text NOT NULL DEFAULT '';

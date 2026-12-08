@@ -46,3 +46,48 @@ export function publicStatus(input: {
   if (s === "waiting list") return "En contacto";
   return "En contacto";
 }
+
+// ---------------- "Referred through our form" reference ----------------
+
+/** Last 8 digits identify a phone regardless of country code or formatting; shorter numbers never match. */
+export function phoneKey(v: string | null | undefined): string {
+  const digits = (v ?? "").replace(/\D/g, "");
+  return digits.length >= 8 ? digits.slice(-8) : "";
+}
+
+const nameTokens = (v: string | null | undefined) =>
+  (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+
+/** Same person by name: identical words, or the shorter name (3+ words) fully contained in the longer one. */
+export function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = [...new Set(nameTokens(a))];
+  const y = [...new Set(nameTokens(b))];
+  if (x.length < 2 || y.length < 2) return false;
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+  if (small.length !== big.length && small.length < 3) return false;
+  return small.every((t) => big.includes(t));
+}
+
+export type ReferralMatch = "phone" | "name";
+
+/** How a candidate matches a referral: phone wins over name; null when neither matches. */
+export function referralMatch(
+  candidate: { name?: string | null | undefined; phones?: Array<string | null | undefined> },
+  referral: { referredName?: string | null | undefined; referredPhone?: string | null | undefined },
+): ReferralMatch | null {
+  const key = phoneKey(referral.referredPhone);
+  if (key && (candidate.phones ?? []).some((p) => phoneKey(p) === key)) return "phone";
+  return sameName(candidate.name, referral.referredName) ? "name" : null;
+}
+
+/** Shown on the public form and on staff screens. */
+export const REFERRAL_FORM_PATH = "/referir";
+export type ReferralNote = {
+  id: string;
+  match: ReferralMatch | "linked";
+  referredName: string;
+  referrerName: string;
+  referrerPhone: string;
+  employeeId: string;
+  submittedAt: string | null;
+};

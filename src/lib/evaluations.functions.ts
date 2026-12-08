@@ -434,6 +434,7 @@ export const openEvaluation = createServerFn({ method: "POST" })
         : null,
       access: { canEvaluate: ctx.isEvaluator, isAdmin: ctx.isAdmin, canView: ctx.canView, isManager: ctx.roles.includes("manager"), userId: context.userId },
       weights: await loadWeights(db),
+      referralNotes: await (await import("./referrals.server")).referralNotesFor(db, { applicationId: app.id, name: app.full_name, phones: [app.phone, app.phone_e164] }),
       candidate: {
         id: app.id,
         fullName: app.full_name,

@@ -1,5 +1,6 @@
 import { emailStatusLabel } from "@/lib/email-status";
 import { readFinalFilter } from "@/lib/evaluations";
+import { ReferralNotice } from "@/components/ReferralNotice";
 import { EditCandidateInfo } from "@/components/EditCandidateInfo";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -208,6 +209,7 @@ function CandidateDetail() {
                 </p>
               )}
               <EditCandidateInfo id={id} app={app} />
+              <ReferralNotice notes={data.referralNotes} />
             </div>
             <div className="w-full space-y-1.5 sm:w-48">
               <Label className="text-xs">Application status</Label>

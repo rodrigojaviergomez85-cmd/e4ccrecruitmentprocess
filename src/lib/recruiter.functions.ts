@@ -257,8 +257,10 @@ export const getCandidate = createServerFn({ method: "POST" })
     }
 
     const { submit_token: _token, ...safeApp } = app;
+    const { referralNotesFor } = await import("./referrals.server");
     return {
       application: safeApp,
+      referralNotes: await referralNotesFor(db, { applicationId: app.id, name: app.full_name, phones: [app.phone, app.phone_e164] }),
       videos: withUrls,
       evaluation,
       progress: progress ?? null,

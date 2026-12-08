@@ -1,3 +1,4 @@
+import { ReferralNotice } from "@/components/ReferralNotice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RetakeTimeSelect } from "@/components/RetakeTimeSelect";
 import { normalizeRetakeTime } from "@/lib/retake-agenda";
@@ -615,6 +616,7 @@ function EvaluationForm() {
               <p className="text-xs text-muted-foreground">
                 {candidate.email} · {candidate.phone} · {candidate.country} / {candidate.city}
               </p>
+              <ReferralNotice notes={data?.referralNotes} />
               <p className="text-xs text-muted-foreground">
                 Interview:{" "}
                 {candidate.appointmentAt

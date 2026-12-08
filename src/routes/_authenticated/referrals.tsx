@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createReferral, listReferrals, updateReferral, validateReferrer } from "@/lib/referrals.functions";
-import { BONUS_STATUSES } from "@/lib/referrals";
+import { BONUS_STATUSES, REFERRAL_FORM_PATH } from "@/lib/referrals";
 
 export const Route = createFileRoute("/_authenticated/referrals")({
   head: () => ({
@@ -44,7 +44,8 @@ function ReferralsPage() {
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (data ?? []).filter((r) => !t || [r.referrerName, r.referrerEmail, r.referredName, r.referredEmail].some((v) => (v ?? "").toLowerCase().includes(t)));
+    const digits = t.replace(/\D/g, "");
+    return (data ?? []).filter((r) => !t || [r.referrerName, r.referrerEmail, r.referrerEmployeeId, r.referredName, r.referredEmail].some((v) => (v ?? "").toLowerCase().includes(t)) || (digits.length >= 4 && [r.referrerPhone, r.referredPhone].some((v) => (v ?? "").replace(/\D/g, "").includes(digits))));
   }, [data, q]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -67,8 +68,9 @@ function ReferralsPage() {
           <h1 className="text-2xl font-semibold">Referrals</h1>
           <p className="text-sm text-muted-foreground">Guarda el correo del colaborador y podrá entrar a <span className="font-medium">/mis-referidos</span> con el código que le llega a ese correo.</p>
         </div>
-        <div className="flex gap-2">
-          <Input placeholder="Buscar nombre o correo" value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+        <div className="flex flex-wrap gap-2">
+          <Input placeholder="Buscar nombre, teléfono, ID o correo" value={q} onChange={(e) => setQ(e.target.value)} className="w-72" />
+          <Button variant="outline" onClick={() => { void navigator.clipboard.writeText(`${window.location.origin}${REFERRAL_FORM_PATH}`); toast.success("Enlace del formulario copiado."); }}><Link2 /> Copiar enlace del formulario</Button>
           <Button onClick={() => setOpen(true)}><Plus /> Add referral</Button>
         </div>
       </div>
@@ -123,6 +125,7 @@ function ReferralRow({ r, run, update, validate }: {
     <tr className="align-top">
       <td className="p-3">
         <p className="font-medium">{r.referrerName}</p>
+        <p className="text-xs text-muted-foreground">{[r.referrerPhone, r.referrerEmployeeId ? `ID ${r.referrerEmployeeId}` : ""].filter(Boolean).join(" · ")}</p>
         <div className="mt-1 flex items-center gap-1">
           <Input className="h-8 w-52" value={refEmail} onChange={(e) => setRefEmail(e.target.value)} placeholder="correo" />
           {r.referrerId && (refEmail.trim() && refEmail !== (r.referrerEmail ?? "") ? (
@@ -130,7 +133,7 @@ function ReferralRow({ r, run, update, validate }: {
           ) : r.referrerEmail ? <Check className="h-4 w-4 text-muted-foreground" aria-label="Correo guardado" /> : null)}
         </div>
       </td>
-      <td className="p-3"><p className="font-medium">{r.referredName}</p><p className="text-xs text-muted-foreground">{r.lob}{r.branch ? ` · ${r.branch}` : ""}</p></td>
+      <td className="p-3"><p className="font-medium">{r.referredName}</p><p className="text-xs text-muted-foreground">{[r.referredPhone, r.lob, r.branch].filter(Boolean).join(" · ")}</p>{r.source === "form" && <span className="mt-1 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">Formulario</span>}</td>
       <td className="p-3">
         {r.applicationId ? (
           <div>

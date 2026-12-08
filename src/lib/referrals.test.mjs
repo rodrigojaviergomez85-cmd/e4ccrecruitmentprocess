@@ -25,3 +25,25 @@ describe("Referral public status", () => {
     assert.equal(normalizeEmail("  Ana.Lopez@Gmail.com "), "ana.lopez@gmail.com");
   });
 });
+
+import { phoneKey, sameName, referralMatch } from "./referrals.ts";
+
+describe("Referred-through-our-form reference", () => {
+  test("a phone matches whatever the country code or formatting", () => {
+    assert.equal(phoneKey("+503 7608-9076"), phoneKey("50376089076"));
+    assert.equal(referralMatch({ name: "Otro Nombre", phones: ["+50376089076"] }, { referredName: "Juan Pérez", referredPhone: "7608 9076" }), "phone");
+  });
+  test("short or empty numbers never match", () => {
+    assert.equal(phoneKey("12345"), "");
+    assert.equal(referralMatch({ name: "A B", phones: [""] }, { referredName: "C D", referredPhone: "" }), null);
+  });
+  test("a full name matches ignoring accents, case and order", () => {
+    assert.equal(referralMatch({ name: "josé PEREZ lópez", phones: [] }, { referredName: "José Pérez López", referredPhone: "50370000000" }), "name");
+    assert.equal(sameName("Kennia Elizabeth Vasquez Castillo", "Kennia Vasquez Castillo"), true);
+  });
+  test("a first name plus one surname inside a longer name is not enough", () => {
+    assert.equal(sameName("Maria Lopez", "Maria Fernanda Lopez Garcia"), false);
+    assert.equal(sameName("Maria", "Maria"), false);
+    assert.equal(referralMatch({ name: "Ana Ruiz", phones: ["50371111111"] }, { referredName: "Luis Mora", referredPhone: "50372222222" }), null);
+  });
+});
