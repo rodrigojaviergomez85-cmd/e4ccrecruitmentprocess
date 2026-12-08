@@ -119,7 +119,7 @@ function ReferralRow({ r, run, update, validate }: {
   update: ReturnType<typeof useServerFn<typeof updateReferral>>;
   validate: ReturnType<typeof useServerFn<typeof validateReferrer>>;
 }) {
-  const [refEmail, setRefEmail] = useState(r.referrerEmail ?? "");
+  const [refEmail, setRefEmail] = useState(r.referrerEmail ?? r.referrerPendingEmail ?? "");
   const [appEmail, setAppEmail] = useState(r.referredEmail ?? "");
   return (
     <tr className="align-top">
@@ -132,6 +132,7 @@ function ReferralRow({ r, run, update, validate }: {
             <Button size="sm" onClick={() => run(() => validate({ data: { id: r.referrerId!, email: refEmail, validated: true } }), "Correo guardado")}>Guardar</Button>
           ) : r.referrerEmail ? <Check className="h-4 w-4 text-muted-foreground" aria-label="Correo guardado" /> : null)}
         </div>
+        {!r.referrerEmail && r.referrerPendingEmail && <p className="mt-1 text-xs text-warning-foreground">Correo escrito en el formulario. Guárdalo para darle acceso a «Mis referidos».</p>}
       </td>
       <td className="p-3"><p className="font-medium">{r.referredName}</p><p className="text-xs text-muted-foreground">{[r.referredPhone, r.lob, r.branch].filter(Boolean).join(" · ")}</p>{r.source === "form" && <span className="mt-1 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">Formulario</span>}</td>
       <td className="p-3">

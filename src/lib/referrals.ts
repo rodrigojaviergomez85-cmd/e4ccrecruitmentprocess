@@ -80,6 +80,19 @@ export function referralMatch(
   return sameName(candidate.name, referral.referredName) ? "name" : null;
 }
 
+export type ReferrerEmailPlan = "save" | "keep" | "pending";
+
+/**
+ * What the public form does with the email a coach typed. An email-less referrer that already has
+ * referrals keeps it pending for staff: the portal opens by email, so saving it unreviewed would let
+ * anyone who knows a coach's name and phone read that coach's referrals.
+ */
+export function referrerEmailPlan(input: { submitted: string; current: string | null | undefined; priorReferrals: number }): ReferrerEmailPlan {
+  const current = normalizeEmail(input.current);
+  if (current) return current === normalizeEmail(input.submitted) ? "keep" : "pending";
+  return input.priorReferrals === 0 ? "save" : "pending";
+}
+
 /** Shown on the public form and on staff screens. */
 export const REFERRAL_FORM_PATH = "/referir";
 export type ReferralNote = {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { BONUS_STATUSES, normalizeEmail, phoneKey, publicStatus, sameName } from "./referrals";
+import { BONUS_STATUSES, normalizeEmail, phoneKey, publicStatus, referrerEmailPlan, sameName } from "./referrals";
 
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 const SESSION_COOKIE = "e4cc_referrals";
@@ -75,11 +75,18 @@ export const listReferrals = createServerFn({ method: "POST" })
     await autoLink(db);
     const { data, error } = await db
       .from("referrals")
-      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, application_id, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
+      .select("id, referred_name, referred_email, referred_phone, lob, branch, comments, bonus_status, disputed, source, raw, application_id, updated_at, created_at, referrers(id, full_name, email, phone, employee_id, email_validated_at), applications(full_name, status)")
       .order("created_at", { ascending: false })
       .limit(1000);
     if (error) throw new Error(error.message);
     const st = await statusesFor(db, (data ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
+    // Emails typed in the public form that staff still has to confirm, per referrer.
+    const pending = new Map<string, string>();
+    for (const r of data ?? []) {
+      const ref = r.referrers as { id: string; email: string | null } | null;
+      const typed = normalizeEmail(((r.raw ?? {}) as Record<string, unknown>)["referrer_email"] as string | undefined);
+      if (r.source === "form" && ref && !ref.email && typed && !pending.has(ref.id)) pending.set(ref.id, typed);
+    }
     return (data ?? []).map((r) => {
       const s = r.application_id ? st.get(r.application_id) : undefined;
       const ref = r.referrers as { id: string; full_name: string; email: string | null; phone: string; employee_id: string; email_validated_at: string | null } | null;
@@ -102,6 +109,7 @@ export const listReferrals = createServerFn({ method: "POST" })
         referrerId: ref?.id ?? null,
         referrerName: ref?.full_name ?? "",
         referrerEmail: ref?.email ?? null,
+        referrerPendingEmail: ref ? (pending.get(ref.id) ?? null) : null,
         referrerPhone: ref?.phone ?? "",
         referrerEmployeeId: ref?.employee_id ?? "",
         referrerValidated: Boolean(ref?.email_validated_at),
@@ -231,6 +239,7 @@ const fullName = z.string().trim().min(5).max(150).refine((v) => v.split(/\s+/).
 const coachReferralSchema = z.object({
   referrerName: fullName,
   referrerPhone: phone,
+  referrerEmail: z.preprocess((v) => (typeof v === "string" ? normalizeEmail(v) : v), z.string().email("Correo inválido.").max(255)),
   employeeId: z.string().trim().max(40).optional().default(""),
   referredName: fullName,
   referredPhone: phone,
@@ -248,33 +257,59 @@ export const submitCoachReferral = createServerFn({ method: "POST" })
     if (phoneKey(data.referrerPhone) === phoneKey(data.referredPhone)) throw new Error("El número del referido no puede ser el tuyo.");
     const db = await admin();
 
-    const { data: known, error: readError } = await db.from("referrers").select("id, full_name, phone, employee_id").limit(5000);
+    const { data: known, error: readError } = await db.from("referrers").select("id, full_name, phone, email, employee_id").limit(5000);
     if (readError) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
     const key = phoneKey(data.referrerPhone);
-    const existing = (known ?? []).find((r) => phoneKey(r.phone) === key && sameName(r.full_name, data.referrerName));
+    const email = data.referrerEmail;
+    const existing =
+      (known ?? []).find((r) => normalizeEmail(r.email) === email) ??
+      (known ?? []).find((r) => phoneKey(r.phone) === key && sameName(r.full_name, data.referrerName));
+    const referredKey = phoneKey(data.referredPhone);
     let referrerId: string;
+    let emailOnFile = false;
     if (existing) {
       referrerId = existing.id;
-      if (data.employeeId && !existing.employee_id) await db.from("referrers").update({ employee_id: data.employeeId }).eq("id", existing.id);
+      const { data: mine } = await db.from("referrals").select("id, referred_phone").eq("referrer_id", referrerId).limit(1000);
+      const plan = referrerEmailPlan({ submitted: email, current: existing.email, priorReferrals: (mine ?? []).length });
+      const patch: { employee_id?: string; email?: string } = {};
+      if (data.employeeId && !existing.employee_id) patch.employee_id = data.employeeId;
+      if (plan === "save") patch.email = email;
+      if (Object.keys(patch).length) {
+        const { error } = await db.from("referrers").update(patch).eq("id", existing.id);
+        if (error) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
+      }
+      emailOnFile = plan !== "pending";
+      if ((mine ?? []).some((r) => phoneKey(r.referred_phone) === referredKey)) return { ok: true as const, repeated: true };
     } else {
-      const { data: created, error } = await db.from("referrers").insert({ full_name: data.referrerName, phone: data.referrerPhone, employee_id: data.employeeId }).select("id").single();
+      const { data: created, error } = await db.from("referrers").insert({ full_name: data.referrerName, phone: data.referrerPhone, email, employee_id: data.employeeId }).select("id").single();
       if (error) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
       referrerId = created.id;
+      emailOnFile = true;
     }
 
-    const { data: mine } = await db.from("referrals").select("id, referred_phone").eq("referrer_id", referrerId).limit(1000);
-    const referredKey = phoneKey(data.referredPhone);
-    if ((mine ?? []).some((r) => phoneKey(r.referred_phone) === referredKey)) return { ok: true as const, repeated: true };
-
-    const { error } = await db.from("referrals").insert({
+    const { data: row, error } = await db.from("referrals").insert({
       referrer_id: referrerId,
       referred_name: data.referredName,
       referred_phone: data.referredPhone,
       source: "form",
-      raw: { referrer_name: data.referrerName, referrer_phone: data.referrerPhone, employee_id: data.employeeId },
+      raw: { referrer_name: data.referrerName, referrer_phone: data.referrerPhone, referrer_email: email, employee_id: data.employeeId },
       submitted_at: new Date().toISOString(),
-    });
+    }).select("id").single();
     if (error) throw new Error("No pudimos guardar tu referido. Intenta de nuevo.");
+
+    // Confirmation only to the email on the referrer's record; a pending email waits for staff.
+    if (emailOnFile) {
+      const { sendEmail, baseUrl } = await import("./notify.server");
+      const res = await sendEmail({
+        to: email,
+        subject: "Recibimos tu referido — E4CC",
+        html: confirmationHtml(esc(data.referrerName.split(/\s+/)[0] ?? ""), esc(data.referredName)).replaceAll("__URL__", `${baseUrl()}/mis-referidos`),
+        candidateName: data.referrerName,
+        result: "referral_received",
+      });
+      if (res.ok) await db.from("referrals").update({ confirmation_sent_at: new Date().toISOString() }).eq("id", row.id);
+      else console.error("referral_confirmation_failed", { detail: res.detail });
+    }
     return { ok: true as const, repeated: false };
   });
 

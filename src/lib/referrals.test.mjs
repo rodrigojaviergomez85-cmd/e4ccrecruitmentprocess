@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { publicStatus, normalizeEmail } from "./referrals.ts";
+import { publicStatus, normalizeEmail, referrerEmailPlan } from "./referrals.ts";
 
 describe("Referral public status", () => {
   test("unlinked referral reads Recibido", () => {
@@ -45,5 +45,20 @@ describe("Referred-through-our-form reference", () => {
     assert.equal(sameName("Maria Lopez", "Maria Fernanda Lopez Garcia"), false);
     assert.equal(sameName("Maria", "Maria"), false);
     assert.equal(referralMatch({ name: "Ana Ruiz", phones: ["50371111111"] }, { referredName: "Luis Mora", referredPhone: "50372222222" }), null);
+  });
+});
+
+describe("Coach email typed in the referral form", () => {
+  test("a coach with no earlier referrals gets the email saved", () => {
+    assert.equal(referrerEmailPlan({ submitted: "ana@x.com", current: null, priorReferrals: 0 }), "save");
+  });
+  test("the same email is kept as is", () => {
+    assert.equal(referrerEmailPlan({ submitted: " Ana@X.com", current: "ana@x.com", priorReferrals: 4 }), "keep");
+  });
+  test("a coach with earlier referrals and no email waits for staff", () => {
+    assert.equal(referrerEmailPlan({ submitted: "ana@x.com", current: null, priorReferrals: 2 }), "pending");
+  });
+  test("a different email never replaces the saved one", () => {
+    assert.equal(referrerEmailPlan({ submitted: "otro@x.com", current: "ana@x.com", priorReferrals: 0 }), "pending");
   });
 });

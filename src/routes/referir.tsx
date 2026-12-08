@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { phoneKey } from "@/lib/referrals";
+import { isEmail, normalizeEmail, phoneKey } from "@/lib/referrals";
 import { submitCoachReferral } from "@/lib/referrals.functions";
 
 export const Route = createFileRoute("/referir")({
@@ -26,9 +26,9 @@ export const Route = createFileRoute("/referir")({
   component: ReferPage,
 });
 
-type Form = { referrerName: string; referrerPhone: string; employeeId: string; referredName: string; referredPhone: string; website: string };
+type Form = { referrerName: string; referrerPhone: string; referrerEmail: string; employeeId: string; referredName: string; referredPhone: string; website: string };
 type Errors = Partial<Record<keyof Form, string>>;
-const EMPTY: Form = { referrerName: "", referrerPhone: "", employeeId: "", referredName: "", referredPhone: "", website: "" };
+const EMPTY: Form = { referrerName: "", referrerPhone: "", referrerEmail: "", employeeId: "", referredName: "", referredPhone: "", website: "" };
 
 const isFullName = (v: string) => v.trim().length >= 5 && v.trim().split(/\s+/).length >= 2;
 
@@ -52,6 +52,7 @@ function ReferPage() {
     const next: Errors = {};
     if (!isFullName(form.referrerName)) next.referrerName = "Escribe tu nombre completo (nombres y apellidos).";
     if (!phoneKey(form.referrerPhone)) next.referrerPhone = "Escribe tu número con código de país.";
+    if (!isEmail(normalizeEmail(form.referrerEmail))) next.referrerEmail = "Escribe un correo válido.";
     if (!isFullName(form.referredName)) next.referredName = "Escribe el nombre completo de tu referido.";
     if (!phoneKey(form.referredPhone)) next.referredPhone = "Escribe el número de tu referido con código de país.";
     else if (phoneKey(form.referredPhone) === phoneKey(form.referrerPhone)) next.referredPhone = "El número del referido no puede ser el tuyo.";
@@ -73,7 +74,12 @@ function ReferPage() {
                   ? `Ya habías enviado a ${done.name}. No necesitas enviarlo otra vez.`
                   : `Recibimos los datos de ${done.name}. El equipo de Recruitment se pondrá en contacto.`}
               </p>
-              <Button className="mt-6" onClick={() => { setDone(null); setForm({ ...EMPTY, referrerName: form.referrerName, referrerPhone: form.referrerPhone, employeeId: form.employeeId }); }}>
+              {!done.repeated && (
+                <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                  Con tu correo podrás ver cómo va tu referido en «Consulta tus referidos». Si es la primera vez que lo usas con nosotros, Recruitment lo confirmará primero.
+                </p>
+              )}
+              <Button className="mt-6" onClick={() => { setDone(null); setForm({ ...EMPTY, referrerName: form.referrerName, referrerPhone: form.referrerPhone, referrerEmail: form.referrerEmail, employeeId: form.employeeId }); }}>
                 Referir a otra persona
               </Button>
             </div>
@@ -92,6 +98,10 @@ function ReferPage() {
                   <Field label="Tu número de teléfono" id="rf-phone" error={errors.referrerPhone} hint="Con código de país. Ej: 50376089076">
                     <Input id="rf-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={25} value={form.referrerPhone}
                       onChange={(e) => set({ referrerPhone: e.target.value })} placeholder="50370000000" />
+                  </Field>
+                  <Field label="Tu correo electrónico" id="rf-email" error={errors.referrerEmail} hint="Con este correo podrás consultar cómo van tus referidos.">
+                    <Input id="rf-email" type="email" inputMode="email" autoComplete="email" maxLength={255} value={form.referrerEmail}
+                      onChange={(e) => set({ referrerEmail: e.target.value })} placeholder="tucorreo@ejemplo.com" />
                   </Field>
                   <Field label="ID de empleado (opcional)" id="rf-id" error={errors.employeeId}>
                     <Input id="rf-id" maxLength={40} value={form.employeeId} onChange={(e) => set({ employeeId: e.target.value })} placeholder="Si lo tienes a la mano" />
