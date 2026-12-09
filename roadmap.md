@@ -87,5 +87,6 @@
 ## Rediseño Contratación ADMON
 - [x] Fase 2-3: pestañas (Overview, Agenda unificada, Pipeline, Validaciones, Training, Candidatos) con datos existentes
 - [ ] Fase 4: polígrafo (obligatorio para todos; detalle solo Generalistas), resultado final de referencias con historial de intentos, aprobación final Generalista + Reclutamiento; tercer filtro pasa a Validaciones, no a Training; históricos marcados para revisión
+- [x] Training ADMON: tabla compacta con nombre, país, sucursal, Training, polígrafo y recomendación de referencias; detalles al hacer clic; polígrafo no aprobado cierra el proceso como Dropout y conserva el motivo visible
 - [ ] Fase 5: grupos de Training, confirmación de asistencia, inicio efectivo / No show
 - [ ] Expediente con pestañas internas y línea de tiempo

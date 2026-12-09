@@ -17,7 +17,7 @@ tr("result filters: training approval requires passing the technical interview",
   assertR.equal(matchesResult({ screening_decision: "No pasa", operations_decision: null, technical_decision: null }, "passed_screening"), false);
 });
 
-import { admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate } from "./admon.ts";
+import { admonAccess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate } from "./admon.ts";
 const ops = admonAccess({ isStaff: false, isOperationsManager: true, isTechnicalInterviewer: false });
 const tech = admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: true });
 const cand = (o) => ({ stage: "screening", screening_by: null, operations_interviewer: null, technical_interviewer: null, ...o });
@@ -43,11 +43,17 @@ tr("Sales Managers do not screen; other roles get no ADMON access", () => {
   assertR.equal(admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
 });
 
+tr("only Generalistas can record the ADMON polygraph", () => {
+  assertR.equal(canEditAdmonPolygraph({ isGeneralista: true }), true);
+  assertR.equal(canEditAdmonPolygraph({ isGeneralista: false }), false);
+});
+
 tr("Generalistas get the whole ADMON module without academic staff access", () => {
   const gen = admonAccess({ isStaff: false, isGeneralista: true, isOperationsManager: false, isTechnicalInterviewer: false });
   assertR.deepEqual(gen, admonAccess({ isStaff: true, isOperationsManager: false, isTechnicalInterviewer: false }));
   assertR.equal(gen.operationsOnly, false);
   assertR.equal(canEditAdmonStage(gen, "me", "technical", cand({ stage: "technical", technical_interviewer: "x" })), true);
+  assertR.equal(canReopenAdmonStage(gen, "me", "technical", cand({ stage: "rejected", polygraph_status: "failed" })), false);
   assertR.equal(admonAccess({ isStaff: false, isGeneralista: false, isOperationsManager: false, isTechnicalInterviewer: false }), null);
 });
 

@@ -199,6 +199,9 @@ export type Database = {
           operations_no_show_at: string | null
           operations_scheduled_at: string | null
           phone: string
+          polygraph_at: string | null
+          polygraph_by: string | null
+          polygraph_status: string
           position: string
           reference_calls: NonNullable<Json>
           screening: NonNullable<Json>
@@ -234,6 +237,9 @@ export type Database = {
           operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
           phone?: string
+          polygraph_at?: string | null
+          polygraph_by?: string | null
+          polygraph_status?: string
           position?: string
           reference_calls?: NonNullable<Json>
           screening?: NonNullable<Json>
@@ -268,6 +274,9 @@ export type Database = {
           operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
           phone?: string
+          polygraph_at?: string | null
+          polygraph_by?: string | null
+          polygraph_status?: string
           position?: string
           reference_calls?: NonNullable<Json>
           screening?: NonNullable<Json>

@@ -163,7 +163,7 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
   }
 
   const closedHere = Boolean(c[`${stage}_decision`]);
-  const canReopen = closedHere && (ORDER[c.stage] === ORDER[stage] + 1);
+  const canReopen = closedHere && c.polygraph_status !== "failed" && (ORDER[c.stage] === ORDER[stage] + 1);
 
   return (
     <div className="space-y-4">

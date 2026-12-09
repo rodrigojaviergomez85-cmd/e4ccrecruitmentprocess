@@ -421,6 +421,20 @@
       "when": 1796833406499,
       "tag": "0059_admon_third_filter_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796836725182,
+      "tag": "0060_admon_polygraph_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796836865073,
+      "tag": "0061_close_failed_admon_polygraphs",
+      "breakpoints": true
     }
   ]
 }

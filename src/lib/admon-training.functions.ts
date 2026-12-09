@@ -2,16 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff, type AdmonCandidate } from "./admon.functions";
-import { approvedForAdmonTraining, buildAdmonPreparationEmail, validateTrainingStatus } from "./admon-training";
+import { approvedForAdmonTraining, buildAdmonPreparationEmail, polygraphDecisionPatch, validateTrainingStatus, visibleInAdmonTraining } from "./admon-training";
 
 export const listAdmonTraining = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { db } = await requireAdmonStaff(context.userId, context.supabase, true);
+  const { db, canEditPolygraph } = await requireAdmonStaff(context.userId, context.supabase, true);
   const [{ data, error }, { data: emails, error: emailError }] = await Promise.all([
-    db.from("admon_candidates").select("*").eq("stage", "hired").order("technical_at", { ascending: false }),
+    db.from("admon_candidates").select("*").in("stage", ["hired", "rejected"]).order("technical_at", { ascending: false }),
     db.from("admon_preparation_emails").select("candidate_id, status, requested_at"),
   ]);
   if (error || emailError) throw new Error("No se pudo cargar Onboarding ADMON.");
-  return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(approvedForAdmonTraining), emails: emails ?? [] };
+  return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(visibleInAdmonTraining), emails: emails ?? [], canEditPolygraph };
 });
 
 export const saveAdmonTraining = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -25,6 +25,26 @@ export const saveAdmonTraining = createServerFn({ method: "POST" }).middleware([
     if (saveError) throw new Error("No se pudo guardar Training.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.training.update", entityType: "admon_candidate", entityId: data.id, newValue: data });
+    return { ok: true };
+  });
+
+export const saveAdmonPolygraph = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), status: z.enum(["pending", "approved", "failed"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { db, email, canEditPolygraph } = await requireAdmonStaff(context.userId, context.supabase, true);
+    if (!canEditPolygraph) throw new Error("Solo Generalistas pueden registrar el polígrafo.");
+    const { data: c, error } = await db.from("admon_candidates").select("*").eq("id", data.id).single();
+    if (error || !c || !approvedForAdmonTraining(c)) throw new Error("El candidato debe aprobar las tres entrevistas.");
+    const patch = {
+      polygraph_status: data.status,
+      polygraph_at: data.status === "pending" ? null : new Date().toISOString(),
+      polygraph_by: data.status === "pending" ? null : context.userId,
+      ...polygraphDecisionPatch(data.status, c.training_comment),
+    };
+    const { error: saveError } = await db.from("admon_candidates").update(patch).eq("id", data.id).eq("stage", "hired");
+    if (saveError) throw new Error("No se pudo guardar el polígrafo.");
+    const { writeAudit } = await import("./audit.server");
+    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.polygraph.update", entityType: "admon_candidate", entityId: data.id, newValue: patch });
     return { ok: true };
   });
 

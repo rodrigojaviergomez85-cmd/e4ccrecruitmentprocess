@@ -62,7 +62,10 @@ export function matchesResult(c: { screening_decision: string | null; operations
 
 /** What a signed-in person may do in ADMON. Generalistas get the whole module; Operations Managers also screen; Sales Managers read everything. */
 export type AdmonAccess = { operationsOnly: boolean; myStages: ("operations" | "technical")[]; seesAll: boolean; canScreen: boolean };
-type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null };
+type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null; polygraph_status?: string | null };
+export function canEditAdmonPolygraph(tier: { isGeneralista: boolean }) {
+  return tier.isGeneralista;
+}
 export function admonAccess(tier: { isStaff: boolean; isGeneralista?: boolean; isOperationsManager: boolean; isTechnicalInterviewer: boolean }): AdmonAccess | null {
   if (tier.isStaff || tier.isGeneralista) return { operationsOnly: false, myStages: [], seesAll: true, canScreen: true };
   if (!tier.isOperationsManager && !tier.isTechnicalInterviewer) return null;
@@ -84,6 +87,7 @@ export function canEditAdmonStage(a: AdmonAccess, me: string, stage: "screening"
   return a.myStages.includes(stage) && (assignedTo(c, stage) === me || (a.seesAll && stage === "technical"));
 }
 export function canReopenAdmonStage(a: AdmonAccess, me: string, stage: "screening" | "operations" | "technical", c: AdmonOwners) {
+  if (c.polygraph_status === "failed") return false;
   if (!a.operationsOnly) return true;
   if (stage === "screening") return a.canScreen && c.screening_by === me;
   return a.myStages.includes(stage) && assignedTo(c, stage) === me;

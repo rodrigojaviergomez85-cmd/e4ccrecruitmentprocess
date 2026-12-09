@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -20,7 +20,7 @@ export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<D
   const access = admonAccess(tier);
   if (roleError || profileError || !access || (fullOnly && access.operationsOnly) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  return { db, email: profile?.email ?? null, access, ...access, seesAll: access.operationsOnly && access.seesAll };
+  return { db, email: profile?.email ?? null, access, canEditPolygraph: canEditAdmonPolygraph(tier), ...access, seesAll: access.operationsOnly && access.seesAll };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,6 +35,9 @@ export type AdmonCandidate = {
   reference_calls: { result: string; comment: string; by?: string | null; at?: string | null }[];
   training_status: "pending" | "in_training" | "dropout" | "completed";
   training_comment: string;
+  polygraph_status?: import("./admon-training").AdmonPolygraphStatus;
+  polygraph_at?: string | null;
+  polygraph_by?: string | null;
   cv_files?: import("./admon-cv").AdmonCvFile[] | null;
   operations_scheduled_at?: string | null;
   operations_no_show_at?: string | null;
@@ -178,10 +181,9 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), stage: z.enum(["screening", "operations", "technical"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
-    if (access.operationsOnly) {
-      const { data: assigned } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer").eq("id", data.id).single();
-      if (!assigned || !canReopenAdmonStage(access, context.userId, data.stage, assigned as never)) throw new Error("Solo puedes reabrir tus propias entrevistas.");
-    }
+    const { data: current } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer, polygraph_status").eq("id", data.id).single();
+    if (current?.polygraph_status === "failed") throw new Error("Un proceso cerrado por polígrafo no se puede reabrir.");
+    if (!current || !canReopenAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes reabrir tus propias entrevistas.");
     const { error } = await db.from("admon_candidates")
       .update({ stage: data.stage, [`${data.stage}_decision`]: null, [`${data.stage}_at`]: null } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
