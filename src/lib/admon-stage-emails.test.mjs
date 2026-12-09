@@ -87,17 +87,12 @@ test("the approval email goes first; a reschedule notice only after the candidat
   expect(secondFilterEmailPlan({ newIso: next, emails: [...approved, row("rescheduled", next, "failed", "2026-12-02T10:00:00Z")] })).toEqual({ kind: "rescheduled", previousIso: first });
 });
 
-import { buildThirdFilterEmail, buildThirdRescheduledEmail, thirdFilterEmailPlan, thirdFilterSlot, groupThirdFilterAgenda, SECOND_FILTER_TEST_URL } from "./admon-stage-emails.ts";
+import { buildThirdFilterEmail, buildThirdRescheduledEmail, thirdFilterEmailPlan, thirdFilterSlot, groupThirdFilterAgenda } from "./admon-stage-emails.ts";
 const YAN = "https://zoom.us/my/yancarloslopez";
 const PATY = "https://us02web.zoom.us/j/81610462158";
-test("second-filter emails ask for the test before the interview", () => {
+test("second-filter emails no longer ask for the test: it moved to the first interview booking", () => {
   const o = { fullName: "Ana", position: "AGENTE DE VENTAS", interviewer: "Christian Orellana", scheduledIso: centralAmericaIso("2026-12-11", "10:30"), meetingLink: ZOOM };
-  expect(SECOND_FILTER_TEST_URL).toBe("https://app.testgorilla.com/s/k8vrcn1n");
-  for (const html of [buildSecondFilterEmail(o).html, buildRescheduledEmail(o).html]) {
-    expect(html).toContain(SECOND_FILTER_TEST_URL);
-    expect(html).toContain("Antes de tu segundo filtro");
-  }
-  expect(buildThanksEmail({ fullName: "Ana", position: "X" }).html).not.toContain("testgorilla");
+  for (const html of [buildSecondFilterEmail(o).html, buildRescheduledEmail(o).html, buildThanksEmail({ fullName: "Ana", position: "X" }).html]) expect(html).not.toContain("testgorilla");
 });
 test("third-filter email carries the date, the Sales Manager and that manager's own Zoom, without the test", () => {
   const iso = centralAmericaIso("2026-12-11", "15:00");

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { bookAdmonInterview, getPublicAdmonAgenda } from "@/lib/admon-agenda.functions";
 import { formatAgendaHour, PHONE_PREFIXES } from "@/lib/admon-agenda";
+import { ADMON_TEST_URL } from "@/lib/admon";
 
 const agendaOptions = (slug: string) => queryOptions({
   queryKey: ["public-admon-agenda", slug],
@@ -64,7 +65,12 @@ function AgendarPage() {
     {booking.data.meetingLink
       ? <p className="mt-5"><a className="inline-flex items-center gap-2 font-medium text-primary underline" href={booking.data.meetingLink} target="_blank" rel="noreferrer"><Video className="h-4 w-4" /> Enlace de Zoom</a></p>
       : <p className="mt-5 text-sm text-muted-foreground">Te enviaremos el enlace de la reunión antes de tu entrevista.</p>}
-    <p className="mt-5 text-sm text-muted-foreground">Te enviamos un correo de confirmación. Si no lo ves, revisa tu carpeta de spam.</p>
+    <div className="mt-6 rounded-2xl border border-primary/30 bg-primary/5 p-5">
+      <h2 className="font-semibold">Un paso más: completa tu prueba</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Es un requisito para tu entrevista. Hazla antes de conectarte.</p>
+      <Button asChild className="mt-4"><a href={ADMON_TEST_URL} target="_blank" rel="noreferrer">Hacer la prueba ahora</a></Button>
+    </div>
+    <p className="mt-5 text-sm text-muted-foreground">Te enviamos un correo de confirmación con el enlace de la prueba. Si no lo ves, revisa tu carpeta de spam.</p>
   </Shell>;
 
   return <main className="min-h-screen bg-background px-4 py-10"><div className="mx-auto w-full max-w-3xl">

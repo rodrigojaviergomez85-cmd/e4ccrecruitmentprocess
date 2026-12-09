@@ -1,8 +1,5 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
 export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled";
-/** Test every candidate completes before the second filter; it goes in the emails that give that appointment. */
-export const SECOND_FILTER_TEST_URL = "https://app.testgorilla.com/s/k8vrcn1n";
-const testBlock = () => `<p><b>Antes de tu segundo filtro debes completar esta prueba:</b> <a href="${SECOND_FILTER_TEST_URL}">${SECOND_FILTER_TEST_URL}</a>. Es un requisito para tu entrevista, así que te recomendamos hacerla con tiempo.</p>`;
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -63,7 +60,7 @@ export function buildSecondFilterEmail(o: { fullName: string; position: string; 
   const link = escapeHtml(o.meetingLink);
   return {
     subject: "E4CC — Aprobado(a) para segundo filtro con el Gerente de Operaciones",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu primera entrevista para la plaza de ${escapeHtml(positionLabel(o.position))} en E4CC.</p><p>El siguiente paso es tu <b>segundo filtro con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}</b>.</p><ul><li><b>Fecha y hora:</b> ${escapeHtml(when)} (hora de Centroamérica)</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul>${testBlock()}<p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu primera entrevista para la plaza de ${escapeHtml(positionLabel(o.position))} en E4CC.</p><p>El siguiente paso es tu <b>segundo filtro con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}</b>.</p><ul><li><b>Fecha y hora:</b> ${escapeHtml(when)} (hora de Centroamérica)</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 export function buildThanksEmail(o: { fullName: string; position: string }) {
@@ -87,7 +84,7 @@ export function buildRescheduledEmail(o: { fullName: string; position: string; i
   const link = escapeHtml(o.meetingLink);
   return {
     subject: "E4CC — Tu segundo filtro fue reagendado",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul>${testBlock()}<p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 

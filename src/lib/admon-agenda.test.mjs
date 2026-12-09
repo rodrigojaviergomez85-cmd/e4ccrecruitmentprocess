@@ -39,3 +39,12 @@ test("emails carry the Zoom link only when one is set, and escape names", () => 
   expect(admonEmail("followup_2", { ...d, meetingLink: "https://zoom.us/j/1" }).html).toContain("https://zoom.us/j/1");
   expect(whatsappLink("+503 7777-8888", "Hola")).toBe("https://wa.me/50377778888?text=Hola");
 });
+
+test("the pre-interview test goes in the booking confirmation and the 4-hour reminder only", () => {
+  const d = { fullName: "Ana López", title: "Agente", when: "lunes", meetingLink: "https://zoom.us/j/1" };
+  const url = "https://app.testgorilla.com/s/k8vrcn1n";
+  expect(admonEmail("confirmation", d).html).toContain(url);
+  expect(admonEmail("confirmation", d).html).toContain("Antes de tu entrevista debes completar esta prueba");
+  expect(admonEmail("followup_1", d).html).toContain(url);
+  expect(admonEmail("followup_2", d).html).not.toContain(url);
+});

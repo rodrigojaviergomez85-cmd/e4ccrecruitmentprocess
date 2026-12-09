@@ -1,5 +1,6 @@
 /** ADMON interview agenda (Calendly-style public link): pure rules shared by UI, server and tests. */
 import { z } from "zod";
+import { ADMON_TEST_URL } from "./admon";
 import { parseHm, zonedDateKey, zonedToUtcMs, zonedWeekday, type WeeklyHours } from "./interviews";
 
 export type AdmonAgenda = {
@@ -88,14 +89,17 @@ const linkLine = (link: string) => link
   ? `<p><strong>Enlace de Zoom:</strong> <a href="${esc(link)}">${esc(link)}</a></p>`
   : "<p>Te enviaremos el enlace de la reunión antes de tu entrevista.</p>";
 
-/** Candidate emails: confirmation at booking, follow-ups four hours and ten minutes before. */
+/** Candidate emails: confirmation at booking, follow-ups four hours and ten minutes before. The first two carry the pre-interview test. */
 export function admonEmail(kind: "confirmation" | "followup_1" | "followup_2", d: MessageData) {
   const first = esc(d.fullName.split(" ")[0] ?? d.fullName);
   const detail = `<p><strong>Puesto:</strong> ${esc(d.title)}<br/><strong>Fecha y hora:</strong> ${esc(d.when)}</p>${linkLine(d.meetingLink)}`;
   const tips = "<p>Conéctate 5 minutos antes, desde un lugar tranquilo, con buena conexión a internet y cámara encendida.</p>";
   const sign = "<p>Si no puedes asistir, responde a este correo para reagendar.</p><p>Equipo de Reclutamiento E4CC</p>";
-  if (kind === "confirmation") return { subject: "Tu entrevista con E4CC está confirmada", html: `<p>Hola ${first},</p><p>Tu entrevista quedó agendada. ¡Gracias por tu interés en E4CC!</p>${detail}${tips}${sign}` };
-  if (kind === "followup_1") return { subject: "Recordatorio: tu entrevista con E4CC es hoy", html: `<p>Hola ${first},</p><p>Te recordamos que tu entrevista con E4CC es hoy, en unas horas.</p>${detail}${tips}${sign}` };
+  const testLink = `<a href="${ADMON_TEST_URL}">${ADMON_TEST_URL}</a>`;
+  const test = `<p><strong>Antes de tu entrevista debes completar esta prueba:</strong> ${testLink}. Es un requisito para tu entrevista, así que te recomendamos hacerla con tiempo.</p>`;
+  const testReminder = `<p><strong>Si aún no completaste la prueba, hazla antes de tu entrevista:</strong> ${testLink}</p>`;
+  if (kind === "confirmation") return { subject: "Tu entrevista con E4CC está confirmada", html: `<p>Hola ${first},</p><p>Tu entrevista quedó agendada. ¡Gracias por tu interés en E4CC!</p>${detail}${test}${tips}${sign}` };
+  if (kind === "followup_1") return { subject: "Recordatorio: tu entrevista con E4CC es hoy", html: `<p>Hola ${first},</p><p>Te recordamos que tu entrevista con E4CC es hoy, en unas horas.</p>${detail}${testReminder}${tips}${sign}` };
   return { subject: "Tu entrevista con E4CC empieza en 10 minutos", html: `<p>Hola ${first},</p><p>Tu entrevista con E4CC empieza en 10 minutos. ¡Te esperamos!</p>${detail}${sign}` };
 }
 

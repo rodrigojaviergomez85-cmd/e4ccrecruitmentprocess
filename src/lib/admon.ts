@@ -98,7 +98,19 @@ export function nextStage(stage: "screening" | "operations" | "technical", passe
 export type Field = { key: string; label: string; hint?: string; type: "text" | "long" | "yesno" | "score" | "done" };
 export type Section = { title: string; intro?: string; fields: Field[]; salesOnly?: boolean };
 
+/** Test every candidate completes before the first interview; the link goes out when they book, and Recruitment records the result in Filtro 1. */
+export const ADMON_TEST_URL = "https://app.testgorilla.com/s/k8vrcn1n";
+
 export const SCREENING_SECTIONS: Section[] = [
+  {
+    title: "Prueba antes de la entrevista (TestGorilla)",
+    intro: `El candidato recibe el enlace de la prueba al agendar su primera entrevista: ${ADMON_TEST_URL} — Revisa su resultado en TestGorilla y anótalo aquí.`,
+    fields: [
+      { key: "test_done", label: "Completó la prueba", type: "done" },
+      { key: "test_score", label: "Resultado de la prueba", hint: "Puntaje o porcentaje que muestra TestGorilla.", type: "text" },
+      { key: "test_pass", label: "¿Aprobó la prueba?", type: "yesno" },
+    ],
+  },
   {
     title: "HDHI — posiciones de venta", salesOnly: true,
     intro: "“Estoy buscando a una superestrella. ¿Por qué deberíamos proceder a la entrevista?” Espera respuesta… “No percibo ese perfil de superestrella.” Si insiste, seguimos adelante.",
