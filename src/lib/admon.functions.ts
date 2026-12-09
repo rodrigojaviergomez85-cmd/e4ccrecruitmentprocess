@@ -39,6 +39,7 @@ export type AdmonCandidate = {
   operations_scheduled_at?: string | null;
   operations_no_show_at?: string | null;
   technical_scheduled_at?: string | null;
+  source_lead_id?: string | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })

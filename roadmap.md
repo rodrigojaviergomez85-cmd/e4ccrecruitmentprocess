@@ -83,3 +83,9 @@
 - [x] ADMON: agenda del tercer filtro (Gerente de Ventas, fecha, hora y correo con su Zoom) y test en el correo del segundo filtro. Lista y formulario probados en pantalla; no se envió ningún correo real.
 - ADMON: crear el acceso de Patricia Ventura (patricia.ventura@e4ccglobal.com) como Entrevistador Técnico en Staff Access y pegar su Zoom la primera vez que se le agende (espera a Kenia)
 - ADMON: ver resultados de TestGorilla en la plataforma (espera a que Kenia confirme si su plan incluye API o conexión por Make)
+
+## Rediseño Contratación ADMON
+- [x] Fase 2-3: pestañas (Overview, Agenda unificada, Pipeline, Validaciones, Training, Candidatos) con datos existentes
+- [ ] Fase 4: polígrafo (obligatorio para todos; detalle solo Generalistas), resultado final de referencias con historial de intentos, aprobación final Generalista + Reclutamiento; tercer filtro pasa a Validaciones, no a Training; históricos marcados para revisión
+- [ ] Fase 5: grupos de Training, confirmación de asistencia, inicio efectivo / No show
+- [ ] Expediente con pestañas internas y línea de tiempo

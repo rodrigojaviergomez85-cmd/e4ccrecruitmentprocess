@@ -22,6 +22,7 @@ import { AdmonSecondFilter, AdmonThanksEmail } from "@/components/admon/StageEma
 import { AdmonThirdFilter } from "@/components/admon/ThirdFilter";
 import { centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
+import { BackToAdmon } from "@/components/admon/BackToAdmon";
 
 export const Route = createFileRoute("/_authenticated/admon/$id")({
   head: () => ({
@@ -59,7 +60,7 @@ function AdmonDetail() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-5 py-8">
-      <Link to="/admon" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-navy"><ArrowLeft className="h-4 w-4" /> Contratación ADMON</Link>
+      <BackToAdmon />
       <header className="rounded-lg border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
