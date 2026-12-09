@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CvFilePicker, useAdmonCvUpload } from "@/components/admon/CvFiles";
 import { OperationsAgenda } from "@/components/admon/OperationsAgenda";
+import { ThirdFilterAgenda } from "@/components/admon/ThirdFilter";
 import { CV_MAX_FILES } from "@/lib/admon-cv";
 import { createAdmon, listAdmon, type AdmonCandidate } from "@/lib/admon.functions";
 import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, FILTER_NUMBER, STAGE_LABELS, canEditAdmonStage, failedStage, matchesResult, stageBucket, type AdmonResultFilter, type AdmonStage, type ProcessStage, type StageBucket } from "@/lib/admon";
@@ -125,6 +126,15 @@ function AdmonList() {
             candidates={pending} emails={data.stageEmails} names={names} showInterviewer={!data.operationsOnly}
             canAct={(c) => canEditAdmonStage(data, data.me, "operations", c)}
           />
+        );
+      })()}
+
+      {data && (!data.operationsOnly || data.myStages.includes("technical")) && (() => {
+        const pending = candidates.filter((c) => c.stage === "technical");
+        if (!data.operationsOnly && pending.length === 0) return null;
+        return (
+          <ThirdFilterAgenda candidates={pending} emails={data.stageEmails} names={names} interviewers={data.technicalInterviewers}
+            canSetZoom={!data.operationsOnly} canAct={(c) => !data.operationsOnly || canEditAdmonStage(data, data.me, "technical", c)} />
         );
       })()}
 

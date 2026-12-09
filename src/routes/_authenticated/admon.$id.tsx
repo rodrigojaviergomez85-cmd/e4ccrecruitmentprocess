@@ -19,6 +19,7 @@ import { EditAdmonBasics } from "@/components/admon/EditBasics";
 import { AdmonCvFiles } from "@/components/admon/CvFiles";
 import { canAttachAdmonCv } from "@/lib/admon-cv";
 import { AdmonSecondFilter, AdmonThanksEmail } from "@/components/admon/StageEmails";
+import { AdmonThirdFilter } from "@/components/admon/ThirdFilter";
 import { centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 
@@ -94,6 +95,8 @@ function AdmonDetail() {
       </header>
 
       {c.stage === "operations" && <AdmonSecondFilter key={`${c.id}-${c.operations_scheduled_at ?? ""}`} candidate={c} interviewer={names.get(c.operations_interviewer ?? "") ?? ""} emails={data.stageEmails} editable={data.canScreen} />}
+      {c.stage === "technical" && <AdmonThirdFilter candidate={c} emails={data.stageEmails} names={names} interviewers={data.technicalInterviewers}
+        canSetZoom={!data.operationsOnly} editable={!data.operationsOnly || canEditAdmonStage(data, data.me, "technical", c)} />}
       {c.stage === "rejected" && <AdmonThanksEmail candidate={c} emails={data.stageEmails} />}
       {view !== "screening" && reached(view) && <PreviousNotes c={c} upTo={view} />}
       {!data.operationsOnly && c.screening_decision === "Pasa" && <details className="border-b py-3"><summary className="cursor-pointer font-medium">Llamadas de referencias</summary><div className="pt-4"><AdmonReferenceCalls key={c.id} candidate={c} /></div></details>}

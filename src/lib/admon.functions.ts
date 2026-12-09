@@ -38,6 +38,7 @@ export type AdmonCandidate = {
   cv_files?: import("./admon-cv").AdmonCvFile[] | null;
   operations_scheduled_at?: string | null;
   operations_no_show_at?: string | null;
+  technical_scheduled_at?: string | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })
@@ -46,14 +47,14 @@ export const listAdmon = createServerFn({ method: "GET" })
     const { db, access, operationsOnly, myStages, seesAll, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
     const [{ data, error }, { data: staff }, { data: roleRows }, { data: emailRows }] = await Promise.all([
       db.from("admon_candidates").select("*").order("created_at", { ascending: false }).limit(1000),
-      db.from("staff_profiles").select("user_id, full_name, active").order("full_name"),
+      db.from("staff_profiles").select("user_id, full_name, active, admon_zoom_link").order("full_name"),
       db.from("user_roles").select("user_id, role").in("role", ["operations_manager", "technical_interviewer"]),
       db.from("admon_stage_emails").select("candidate_id, kind, dedupe_key, status, requested_at").limit(5000),
     ]);
     const withRole = (role: string) => new Set((roleRows ?? []).filter((r) => r.role === role).map((r) => r.user_id as string));
     const opsIds = withRole("operations_manager");
     const techIds = withRole("technical_interviewer");
-    const activeStaff = (staff ?? []).filter((s) => s.active !== false).map((s) => ({ id: s.user_id as string, name: s.full_name as string }));
+    const activeStaff = (staff ?? []).filter((s) => s.active !== false).map((s) => ({ id: s.user_id as string, name: s.full_name as string, zoom: (s.admon_zoom_link as string | null) ?? "" }));
     if (error) throw new Error(error.message);
     const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c));
     const visible = new Set(candidates.map((c) => c.id));
@@ -153,7 +154,7 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
         patch["operations_scheduled_at"] = data.secondFilter ? centralAmericaIso(data.secondFilter.date, data.secondFilter.time) : null;
         patch["operations_no_show_at"] = null;
       }
-      if (data.finish === "pass" && data.stage === "operations") patch["technical_interviewer"] = data.nextInterviewer;
+      if (data.finish === "pass" && data.stage === "operations") { patch["technical_interviewer"] = data.nextInterviewer; patch["technical_scheduled_at"] = null; }
     }
     const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);

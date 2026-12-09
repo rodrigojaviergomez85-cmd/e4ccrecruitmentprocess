@@ -1,5 +1,8 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
-export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled";
+export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled";
+/** Test every candidate completes before the second filter; it goes in the emails that give that appointment. */
+export const SECOND_FILTER_TEST_URL = "https://app.testgorilla.com/s/k8vrcn1n";
+const testBlock = () => `<p><b>Antes de tu segundo filtro debes completar esta prueba:</b> <a href="${SECOND_FILTER_TEST_URL}">${SECOND_FILTER_TEST_URL}</a>. Es un requisito para tu entrevista, así que te recomendamos hacerla con tiempo.</p>`;
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -60,7 +63,7 @@ export function buildSecondFilterEmail(o: { fullName: string; position: string; 
   const link = escapeHtml(o.meetingLink);
   return {
     subject: "E4CC — Aprobado(a) para segundo filtro con el Gerente de Operaciones",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu primera entrevista para la plaza de ${escapeHtml(positionLabel(o.position))} en E4CC.</p><p>El siguiente paso es tu <b>segundo filtro con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}</b>.</p><ul><li><b>Fecha y hora:</b> ${escapeHtml(when)} (hora de Centroamérica)</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu primera entrevista para la plaza de ${escapeHtml(positionLabel(o.position))} en E4CC.</p><p>El siguiente paso es tu <b>segundo filtro con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}</b>.</p><ul><li><b>Fecha y hora:</b> ${escapeHtml(when)} (hora de Centroamérica)</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul>${testBlock()}<p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 export function buildThanksEmail(o: { fullName: string; position: string }) {
@@ -84,8 +87,45 @@ export function buildRescheduledEmail(o: { fullName: string; position: string; i
   const link = escapeHtml(o.meetingLink);
   return {
     subject: "E4CC — Tu segundo filtro fue reagendado",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul>${testBlock()}<p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
+}
+
+/** Third filter (Sales Manager interview): one email per candidate, time and interviewer, because each interviewer has a different Zoom. */
+export function thirdFilterSlot(scheduledIso: string, interviewerId: string) { return `${scheduledIso}|${interviewerId}`; }
+/** First the appointment email; after it, any change of time or interviewer goes out as an update. */
+export function thirdFilterEmailPlan(o: { newIso: string; interviewerId: string; emails: Pick<AdmonStageEmailRow, "kind" | "dedupe_key" | "status" | "requested_at">[] }): { kind: "third_filter" | "third_rescheduled"; previousIso: string | null } {
+  const told = o.emails
+    .filter((e) => (e.kind === "third_filter" || e.kind === "third_rescheduled") && stageEmailBlocked(e.status))
+    .sort((x, y) => y.requested_at.localeCompare(x.requested_at))[0];
+  if (!told) return { kind: "third_filter", previousIso: null };
+  const [toldIso = "", toldWho = ""] = told.dedupe_key.split(":").slice(2).join(":").split("|");
+  if (toldIso === o.newIso && toldWho === o.interviewerId) return { kind: told.kind === "third_rescheduled" ? "third_rescheduled" : "third_filter", previousIso: null };
+  return { kind: "third_rescheduled", previousIso: toldIso && toldIso !== o.newIso ? toldIso : null };
+}
+type ThirdFilterDetails = { fullName: string; position: string; interviewer: string; scheduledIso: string; meetingLink: string };
+const thirdFilterList = (o: ThirdFilterDetails, previousIso?: string | null) => {
+  if (!/^https:\/\/\S+$/.test(o.meetingLink)) throw new Error(`Falta el enlace de Zoom de ${o.interviewer || "la Gerencia de Ventas"}.`);
+  const link = escapeHtml(o.meetingLink);
+  return `<ul><li><b>Fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(previousIso))}</li>` : ""}<li><b>Entrevista con:</b> ${escapeHtml(o.interviewer)}, Gerencia de Ventas</li><li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si tienes algún inconveniente para asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`;
+};
+/** Candidate-facing text only: never include scores, red flags or internal comments. */
+export function buildThirdFilterEmail(o: ThirdFilterDetails) {
+  return {
+    subject: "E4CC — Aprobado(a) para tercer filtro con Gerencia de Ventas",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>¡Felicidades! Aprobaste tu segundo filtro${o.position ? ` para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""} en E4CC.</p><p>El siguiente paso es tu <b>tercer filtro: una entrevista con nuestra Gerencia de Ventas</b>.</p>${thirdFilterList(o)}`,
+  };
+}
+export function buildThirdRescheduledEmail(o: ThirdFilterDetails & { previousIso?: string | null }) {
+  return {
+    subject: "E4CC — Actualización de tu tercer filtro",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que <b>los datos de tu tercer filtro cambiaron</b>${o.position ? ` (plaza de ${escapeHtml(positionLabel(o.position))})` : ""}. Estos son los datos vigentes:</p>${thirdFilterList(o, o.previousIso ?? null)}`,
+  };
+}
+/** Pending third-filter interviews by day and time, then those still without a date. */
+export function groupThirdFilterAgenda<T extends { technical_scheduled_at?: string | null }>(items: T[], nowMs: number) {
+  const g = groupOperationsAgenda(items.map((c) => ({ operations_scheduled_at: c.technical_scheduled_at ?? null, c })), nowMs);
+  return { days: g.days.map((d) => ({ ...d, items: d.items.map((x) => x.c) })), unscheduled: g.unscheduled.map((x) => x.c) };
 }
 
 /** A no-show can only be recorded once the appointment time has arrived, and only once per appointment. */

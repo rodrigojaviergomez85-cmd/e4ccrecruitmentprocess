@@ -86,3 +86,51 @@ test("the approval email goes first; a reschedule notice only after the candidat
   // A failed reschedule notice is retried as a reschedule even though the new time is already saved.
   expect(secondFilterEmailPlan({ newIso: next, emails: [...approved, row("rescheduled", next, "failed", "2026-12-02T10:00:00Z")] })).toEqual({ kind: "rescheduled", previousIso: first });
 });
+
+import { buildThirdFilterEmail, buildThirdRescheduledEmail, thirdFilterEmailPlan, thirdFilterSlot, groupThirdFilterAgenda, SECOND_FILTER_TEST_URL } from "./admon-stage-emails.ts";
+const YAN = "https://zoom.us/my/yancarloslopez";
+const PATY = "https://us02web.zoom.us/j/81610462158";
+test("second-filter emails ask for the test before the interview", () => {
+  const o = { fullName: "Ana", position: "AGENTE DE VENTAS", interviewer: "Christian Orellana", scheduledIso: centralAmericaIso("2026-12-11", "10:30"), meetingLink: ZOOM };
+  expect(SECOND_FILTER_TEST_URL).toBe("https://app.testgorilla.com/s/k8vrcn1n");
+  for (const html of [buildSecondFilterEmail(o).html, buildRescheduledEmail(o).html]) {
+    expect(html).toContain(SECOND_FILTER_TEST_URL);
+    expect(html).toContain("Antes de tu segundo filtro");
+  }
+  expect(buildThanksEmail({ fullName: "Ana", position: "X" }).html).not.toContain("testgorilla");
+});
+test("third-filter email carries the date, the Sales Manager and that manager's own Zoom, without the test", () => {
+  const iso = centralAmericaIso("2026-12-11", "15:00");
+  const yan = buildThirdFilterEmail({ fullName: "Keylin Monzon", position: "AGENTE DE VENTAS", interviewer: "Yancarlos López", scheduledIso: iso, meetingLink: YAN });
+  for (const part of ["Keylin Monzon", "tercer filtro", "Yancarlos López", "viernes 11 de diciembre de 2026, 3:00 p. m.", YAN]) expect(yan.html).toContain(part);
+  expect(yan.html).not.toContain("testgorilla");
+  const paty = buildThirdFilterEmail({ fullName: "Keylin Monzon", position: "AGENTE DE VENTAS", interviewer: "Patricia Ventura", scheduledIso: iso, meetingLink: PATY });
+  expect(paty.html).toContain(PATY);
+  expect(paty.html).not.toContain(YAN);
+  expect(() => buildThirdFilterEmail({ fullName: "A", position: "X", interviewer: "Patricia Ventura", scheduledIso: iso, meetingLink: "" })).toThrow(/Zoom/);
+  expect(buildThirdRescheduledEmail({ fullName: "A", position: "X", interviewer: "Patricia Ventura", scheduledIso: iso, meetingLink: PATY, previousIso: centralAmericaIso("2026-12-10", "09:00") }).html).toContain("jueves 10 de diciembre de 2026, 9:00 a. m.");
+});
+test("third filter: first the appointment email, then an update when the time or the interviewer changes, never a repeat", () => {
+  const iso = centralAmericaIso("2026-12-11", "15:00");
+  const row = (kind, slot, status = "accepted", requested_at = "2026-12-09T10:00:00Z") => ({ kind, dedupe_key: stageEmailKey(kind, "c1", slot), status, requested_at });
+  expect(thirdFilterEmailPlan({ newIso: iso, interviewerId: "yan", emails: [] })).toEqual({ kind: "third_filter", previousIso: null });
+  const told = [row("third_filter", thirdFilterSlot(iso, "yan"))];
+  expect(thirdFilterEmailPlan({ newIso: iso, interviewerId: "yan", emails: told }).kind).toBe("third_filter");
+  expect(thirdFilterEmailPlan({ newIso: iso, interviewerId: "paty", emails: told })).toEqual({ kind: "third_rescheduled", previousIso: null });
+  const later = centralAmericaIso("2026-12-12", "09:00");
+  expect(thirdFilterEmailPlan({ newIso: later, interviewerId: "yan", emails: told })).toEqual({ kind: "third_rescheduled", previousIso: iso });
+  // A failed first email is retried as the appointment email, not as an update.
+  expect(thirdFilterEmailPlan({ newIso: later, interviewerId: "yan", emails: [row("third_filter", thirdFilterSlot(iso, "yan"), "failed")] }).kind).toBe("third_filter");
+});
+test("third-filter list is ordered by day and time, with undated candidates last", () => {
+  const now = new Date("2026-12-09T16:00:00Z").getTime();
+  const g = groupThirdFilterAgenda([
+    { id: "b", technical_scheduled_at: centralAmericaIso("2026-12-10", "14:00") },
+    { id: "x", technical_scheduled_at: null },
+    { id: "a", technical_scheduled_at: centralAmericaIso("2026-12-10", "09:00") },
+    { id: "t", technical_scheduled_at: centralAmericaIso("2026-12-09", "16:00") },
+  ], now);
+  expect(g.days.map((d) => d.items.map((c) => c.id))).toEqual([["t"], ["a", "b"]]);
+  expect(g.days[0].label).toContain("Hoy");
+  expect(g.unscheduled.map((c) => c.id)).toEqual(["x"]);
+});

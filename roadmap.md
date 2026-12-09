@@ -80,3 +80,6 @@
 - [x] Coaches: enlace público fijo /agendar/coaches para agendar por llamada sin videos (expediente con origen llamada, confirmación y 2 recordatorios; envío automático de recordatorios activado). Formulario y calendario probados en pantalla y reglas en base de datos; no se confirmó una cita real ni se enviaron correos.
 - [x] Formulario público /referir para que coaches activos refieran (nombre, teléfono, ID de empleado, referido) y aviso de referido en ficha y entrevista del candidato. Probado en pantalla con un referido de prueba ya borrado.
 - [x] Referrals: orden llamada → Recluta → Gerente → Training → certificación, menú de llamada, portal del coach y correo automático por etapa
+- [x] ADMON: agenda del tercer filtro (Gerente de Ventas, fecha, hora y correo con su Zoom) y test en el correo del segundo filtro. Lista y formulario probados en pantalla; no se envió ningún correo real.
+- ADMON: crear el acceso de Patricia Ventura (patricia.ventura@e4ccglobal.com) como Entrevistador Técnico en Staff Access y pegar su Zoom la primera vez que se le agende (espera a Kenia)
+- ADMON: ver resultados de TestGorilla en la plataforma (espera a que Kenia confirme si su plan incluye API o conexión por Make)
