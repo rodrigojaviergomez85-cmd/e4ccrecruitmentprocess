@@ -6,6 +6,7 @@ import { STATUS_OPTIONS } from "./recruitment";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
 import { canAccessCandidate } from "./candidate-access";
+import { applicantSearchPattern, applicantSearchTerm, collectApplicantMatches, matchesApplicantSearch } from "./applicant-search";
 
 async function assertStaff(userId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -79,11 +80,12 @@ export const listCandidates = createServerFn({ method: "POST" })
     let query = db
       .from("applications")
       .select(
-        "id, full_name, email, phone, assigned_manager_id, country, country_code, city, city_other, city_id, teaching_experience, callcenter_experience, callcenter_experience_level, taught_children, status, submitted_at, created_at, archived_at, source, cities(name), ai_evaluations(cefr, overall_score, state, grammar_evidence), appointments(id, starts_at, status, stage, calendly_host_name, interviewers(full_name)), recruitment_progress(work_modality, internet_test_passed, internet_override, grammar_test_verified, resume_path), candidate_emails(kind, status)",
+        "id, full_name, email, phone, assigned_manager_id, country, country_code, city, city_other, city_id, teaching_experience, callcenter_experience, callcenter_experience_level, taught_children, status, submitted_at, created_at, archived_at, source, cities(name), ai_evaluations(cefr, overall_score, state, grammar_evidence), appointments(id, starts_at, status, stage, calendly_host_name, interviewers(full_name)), recruitment_progress(work_modality, internet_test_passed, internet_override, grammar_test_verified, resume_path), candidate_emails(kind, status), interview_evaluations(id)",
       )
-      .or("submitted_at.not.is.null,source.eq.calendly,source.eq.call")
+      // A staff-recorded interview makes a portal draft an applicant too.
+      .or("submitted_at.not.is.null,source.eq.calendly,source.eq.call,interview_evaluations.not.is.null")
       .order("created_at", { ascending: false })
-      .limit(500);
+      .order("id", { ascending: false });
 
     // Archived candidates are hidden unless the Archived filter is on.
     query = data.archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
@@ -94,8 +96,9 @@ export const listCandidates = createServerFn({ method: "POST" })
       query = query.in("country_code", allowedCountries);
     }
 
-    if (data.search) {
-      const s = data.search.replace(/[%,]/g, "");
+    const searchTerm = applicantSearchTerm(data.search ?? "");
+    if (searchTerm) {
+      const s = applicantSearchPattern(searchTerm);
       query = query.or(`full_name.ilike.%${s}%,email.ilike.%${s}%,phone.ilike.%${s}%`);
     }
     if (data.country) {
@@ -109,14 +112,17 @@ export const listCandidates = createServerFn({ method: "POST" })
     if (data.from) query = query.gte("created_at", data.from);
     if (data.to) query = query.lte("created_at", data.to);
 
-    const [{ data: rows, error }, { data: staff }] = await Promise.all([
-      query,
+    const [rows, { data: staff }] = await Promise.all([
+      collectApplicantMatches(async (from, to) => {
+        const { data: page, error } = await query.range(from, to);
+        if (error) throw new Error(error.message);
+        return page ?? [];
+      }, (row) => !searchTerm || matchesApplicantSearch(row, searchTerm)),
       db.from("staff_profiles").select("user_id, full_name, email"),
     ]);
-    if (error) throw new Error(error.message);
     const staffName = new Map((staff ?? []).map((p) => [p.user_id, p.full_name || p.email]));
 
-    return (rows ?? [])
+    return rows
       .map((row) => {
         const evaluation = Array.isArray(row.ai_evaluations)
           ? row.ai_evaluations[0]

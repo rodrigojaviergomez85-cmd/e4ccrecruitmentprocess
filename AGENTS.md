@@ -33,3 +33,4 @@
 - Native booking reuses token/checklist gates, locks candidate and shared capacity, and claims delivery once; why: prevent overbooking, duplicate profiles and emails.
 - Native scheduling keeps existing Calendly appointments and sync; uses weekly blocks, OFF dates and rolling 72 hours; why: preserve bookings and honor availability.
 - Agenda: timer rows merge per evaluation+user+30-min bucket; manual entries align to :00/:30. Why: half-hour blocks.
+- Applicants includes portal drafts with a recorded Recruitment interview via the embedded interview relation; its search folds accents and verifies broad ILIKE matches without editing saved contact data. Why: staff-interviewed candidates must remain findable before submitting screening.

@@ -85,6 +85,7 @@
 - ADMON: ver resultados de TestGorilla en la plataforma (espera a que Kenia confirme si su plan incluye API o conexión por Make)
 
 ## Rediseño Contratación ADMON
+- [x] Corregir Applicants para mostrar a Andy y otros expedientes con entrevista guardada aunque no enviaron screening; búsqueda con y sin tilde y apertura de expediente verificadas con la sesión de Kenia.
 - [x] Fase 2-3: pestañas (Overview, Agenda unificada, Pipeline, Validaciones, Training, Candidatos) con datos existentes
 - [ ] Fase 4: polígrafo (obligatorio para todos; detalle solo Generalistas), resultado final de referencias con historial de intentos, aprobación final Generalista + Reclutamiento; tercer filtro pasa a Validaciones, no a Training; históricos marcados para revisión
 - [x] Training ADMON: tabla compacta con nombre, país, sucursal, Training, polígrafo y recomendación de referencias; detalles al hacer clic; polígrafo no aprobado cierra el proceso como Dropout y conserva el motivo visible
