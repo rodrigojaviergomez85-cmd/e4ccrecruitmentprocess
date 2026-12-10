@@ -208,11 +208,10 @@ export function trainingShift(schedule: string | null | undefined): TrainingShif
   return end <= 14 * 60 ? "AM" : "FULL TIME";
 }
 
-/** Schedule shown in the Training Tracker: the one written in the agreement wins over later edits. */
-export function agreementSchedule(o: { online: boolean; manager?: string | null | undefined; roster?: string | null | undefined; recruiter?: string | null | undefined }): string {
-  const clean = (v: string | null | undefined) => String(v ?? "").trim();
-  if (o.online) return clean(o.manager) || ONLINE_FIXED.training;
-  return clean(o.manager) || clean(o.roster) || clean(o.recruiter);
+/** Recruitment's shift comes only from the agreement's class schedule, never the training schedule. */
+export function agreementSchedule(o: { online: boolean; managerClassSchedule?: string | null | undefined }): string {
+  if (o.online) return ONLINE_FIXED.classes;
+  return String(o.managerClassSchedule ?? "").trim();
 }
 
 export type RequisitionOption = { key: string; waveStart: string; requestDate: string; total: number; open: number };

@@ -95,3 +95,4 @@
 - [ ] Fase 5: grupos de Training, confirmación de asistencia, inicio efectivo / No show
 - [ ] Expediente con pestañas internas y línea de tiempo
 - [x] Training Tracker: selector manual de requisición (wave, fecha pedida y cupos libres) y turno AM/PM/FULL TIME tomado del convenio; visto en pantalla sin guardar cambios en candidatos reales.
+- [x] Training Tracker: turno calculado con horario de clases del convenio, no training; 25 pruebas y columna Online/presencial verificadas con sesión de Kenia sin guardar cambios reales.

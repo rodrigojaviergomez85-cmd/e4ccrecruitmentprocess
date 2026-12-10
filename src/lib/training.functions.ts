@@ -87,7 +87,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
         hiringDate: r?.hiring_date ?? null,
         status: r?.certification === "CERTIFIED" || r?.certification === "NOT CERTIFIED" ? r.certification : (r?.status ?? "RECLUTADO"),
         group: trainingGroupOf(modality, a.country_code),
-        agreedSchedule: agreementSchedule({ online: modality === "online", manager: t[TRAINING_KEYS.schedule], roster: r?.agreed_schedule, recruiter: String(((latestEval(a)?.sections as Record<string, Record<string, unknown>> | null)?.["candidate"]?.["schedule"]) ?? "") }),
+        agreedSchedule: agreementSchedule({ online: modality === "online", managerClassSchedule: t[AGREEMENT_KEYS.classSchedule] }),
         recruitmentApprovedAt: (latestEval(a)?.decided_at ?? latestEval(a)?.submitted_at ?? null)?.slice(0, 10) ?? null,
         comments: r?.comments ?? "",
         incorporationConfirmed: r?.incorporation_confirmed ?? false,

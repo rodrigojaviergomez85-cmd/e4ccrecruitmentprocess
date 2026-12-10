@@ -118,10 +118,19 @@ describe("Training shift and requisition choice", () => {
     expect(trainingShift("AM + WKNDS")).toBe("AM");
     expect(trainingShift("")).toBe("");
   });
-  test("The agreement schedule wins over later edits; Online uses its fixed schedule", () => {
-    expect(agreementSchedule({ online: false, manager: "Lunes a viernes: 7:00 AM–11:00 AM", roster: "Lunes a viernes: 1:40 PM–8:00 PM", recruiter: "PM" })).toBe("Lunes a viernes: 7:00 AM–11:00 AM");
-    expect(agreementSchedule({ online: false, manager: "", roster: "Lunes a viernes: 1:40 PM–8:00 PM", recruiter: "AM" })).toBe("Lunes a viernes: 1:40 PM–8:00 PM");
-    expect(trainingShift(agreementSchedule({ online: true, manager: "", roster: "", recruiter: "AM" }))).toBe("PM");
+  test("The shift uses the Manager's agreement class hours", () => {
+    const schedule = agreementSchedule({ online: false, managerClassSchedule: "Lunes a viernes: 7:00 AM–11:00 AM / Sábado: 8:00 AM–12:00 PM" });
+    expect(schedule).toBe("Lunes a viernes: 7:00 AM–11:00 AM / Sábado: 8:00 AM–12:00 PM");
+    expect(trainingShift(schedule)).toBe("AM");
+  });
+  test("Missing class hours stay empty rather than substituting training hours", () => {
+    expect(agreementSchedule({ online: false, managerClassSchedule: "" })).toBe("");
+    expect(agreementSchedule({ online: false })).toBe("");
+  });
+  test("Online uses the fixed agreement class hours, not the training hours", () => {
+    const schedule = agreementSchedule({ online: true, managerClassSchedule: "Lunes a viernes: 7:00 AM–11:00 AM" });
+    expect(schedule).toBe("Lunes a viernes, 6:30–9:35 p. m. (UTC-6)");
+    expect(trainingShift(schedule)).toBe("PM");
   });
   test("Requisition choices: same LOB, own wave first, with free spots per request date", () => {
     const spot = (group, waveStart, requestDate) => ({ group, waveStart, requestDate, spotType: "NEEDED", agreedSchedule: "", branch: "" });
