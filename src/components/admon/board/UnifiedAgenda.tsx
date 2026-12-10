@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, List, MoreHorizontal, Settings2 } from "lucide-react";
@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useSecondFilterNoShow } from "@/components/admon/SecondFilterActions";
-import { setAdmonBookingStatus } from "@/lib/admon-agenda.functions";
+import { setAdmonBookingStatus, startAdmonBookingScreening } from "@/lib/admon-agenda.functions";
 import { canMarkNoShow } from "@/lib/admon-stage-emails";
 import { ACTIVITY_STATUS_LABELS, AGENDA_VIEWS, KIND_LABELS, activityMatchesFilters, activityMine, caDay, inAgendaView, type Activity, type AgendaView } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
@@ -72,8 +72,8 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
                     <td className={cn(tdCls, "whitespace-nowrap first-letter:uppercase")}>{a.at ? (caDay(new Date(a.at).getTime()) === caDay(now) ? "Hoy" : fmtDay(a.at)) : "Sin fecha"}</td>
                     <td className={cn(tdCls, "whitespace-nowrap font-semibold tabular-nums text-navy")}>{a.status === "unscheduled" ? "—" : fmtTime(a.at)}</td>
                     <td className={tdCls}>
-                      {a.candidateId ? <button type="button" className="text-left font-semibold text-navy hover:underline" onClick={() => ctx.openCandidate(a.candidateId as string)}>{a.name}</button>
-                        : <span className="font-semibold" title={[a.phone, a.email].filter(Boolean).join(" · ")}>{a.name}<span className="block truncate text-xs font-normal text-muted-foreground">{a.phone}</span></span>}
+                      {a.bookingId && ctx.viewer.canScreen ? <BookingInterview a={a} canScreen nameOnly /> : a.candidateId ? <button type="button" className="text-left font-semibold text-navy hover:underline" onClick={() => ctx.openCandidate(a.candidateId as string)}>{a.name}</button>
+                        : <BookingInterview a={a} canScreen={ctx.viewer.canScreen} nameOnly />}
                     </td>
                     <td className={tdCls}>{a.position || "—"}</td>
                     <td className={tdCls}>{[a.country, a.branch].filter(Boolean).join(" · ") || "—"}</td>
@@ -109,9 +109,9 @@ function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meeti
   const canBook = Boolean(a.bookingId) && !ctx.viewer.operationsOnly;
   return (
     <div className="flex items-center justify-end gap-1">
-      {c && stageKind && canAct && a.status === "unscheduled" ? <Button size="sm" onClick={() => ctx.schedule(c, stageKind)}>Agendar</Button>
+      {a.bookingId && ctx.viewer.canScreen ? <BookingInterview a={a} canScreen /> : c && stageKind && canAct && a.status === "unscheduled" ? <Button size="sm" onClick={() => ctx.schedule(c, stageKind)}>Agendar</Button>
         : c ? <Button size="sm" variant={a.status === "done" ? "outline" : "default"} asChild><Link to="/admon/$id" params={{ id: c.id }}>{a.status === "done" ? "Ver expediente" : "Evaluar"}</Link></Button>
-        : canBook && a.status !== "no_show" ? <Button size="sm" disabled={booking.isPending} onClick={() => booking.mutate("attended")}>Asistió</Button> : null}
+        : canBook ? <BookingInterview a={a} canScreen={ctx.viewer.canScreen} /> : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Más acciones de ${a.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -134,6 +134,22 @@ function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meeti
       </DropdownMenu>
     </div>
   );
+}
+
+function BookingInterview({ a, canScreen, nameOnly = false }: { a: Activity; canScreen: boolean; nameOnly?: boolean }) {
+  const open = useServerFn(startAdmonBookingScreening);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () => { if (!a.bookingId) throw new Error("Cita no encontrada"); return open({ data: { id: a.bookingId } }); },
+    onSuccess: async ({ id }) => { await qc.invalidateQueries({ queryKey: ["admon"] }); await navigate({ to: "/admon/$id", params: { id } }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  if (!canScreen || !a.bookingId) return nameOnly ? <span className="font-semibold">{a.name}</span> : null;
+  return <Button size="sm" variant={nameOnly ? "link" : "default"} disabled={mutation.isPending} onClick={() => mutation.mutate()}
+    className={nameOnly ? "h-auto max-w-full flex-col items-start whitespace-normal p-0 text-left text-navy" : ""}>
+    {nameOnly ? <><span>{a.name}</span><span className="text-xs font-normal text-muted-foreground">{a.phone}</span></> : mutation.isPending ? "Abriendo…" : "Iniciar entrevista"}
+  </Button>;
 }
 
 function Calendar({ mode, items, now, onOpen }: { mode: "week" | "month"; items: Activity[]; now: number; onOpen: (a: Activity) => void }) {

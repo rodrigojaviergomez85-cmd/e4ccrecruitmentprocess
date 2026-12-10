@@ -124,6 +124,20 @@ export const updateAdmonBasics = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const updateAdmonCvLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), cv_link: z.string().trim().max(500).refine((v) => !v || /^https:\/\/\S+$/.test(v), "Usa un enlace del CV que comience con https://") }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { db, email, access, operationsOnly, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
+    const { data: row, error } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer").eq("id", data.id).single();
+    if (error || !row || !canSeeAdmonCandidate(access, context.userId, row as never)) throw new Error("Candidato no encontrado.");
+    if (!canScreen || (operationsOnly && row.stage !== "screening")) throw new Error("No tienes permiso para cambiar el CV.");
+    const { error: saveError } = await db.from("admon_candidates").update({ cv_link: data.cv_link }).eq("id", data.id);
+    if (saveError) throw new Error("No se pudo guardar el enlace del CV.");
+    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.update_cv_link", entityType: "admon_candidate", entityId: data.id });
+    return { ok: true };
+  });
+
 /** Closes an active process as Dropout without changing any interview decision or emailing the candidate. */
 export const closeAdmonProcess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

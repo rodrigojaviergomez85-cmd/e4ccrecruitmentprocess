@@ -5,6 +5,7 @@ import { requireAdmonStaff } from "./admon.functions";
 import { agendaSettingsInput, bookingInput, formatAgendaTime, whatsappReminderText, type AdmonAgenda, type AdmonBookingStatus } from "./admon-agenda";
 import type { WeeklyHours } from "./interviews";
 import { writeAudit } from "./audit.server";
+import { bookingScreeningCandidate, bookingScreeningCv } from "./admon-booking-screening";
 
 const slugInput = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,60}$/) });
 
@@ -80,6 +81,60 @@ export const setAdmonBookingStatus = createServerFn({ method: "POST" })
     if (error) throw new Error("No se pudo actualizar la entrevista.");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.agenda.booking_status", entityType: "admon_booking", entityId: data.id, newValue: { status: data.status } });
     return { ok: true };
+  });
+
+/** Open the booked person's interview without sending messages or changing attendance. */
+export const startAdmonBookingScreening = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { db, email, canScreen } = await requireAdmonStaff(context.userId, context.supabase, true);
+    if (!canScreen) throw new Error("No tienes permiso para iniciar Screening.");
+    const { data: booking, error } = await db.from("admon_bookings").select("id, full_name, email, phone, lead_id, status, admon_agendas(title)").eq("id", data.id).single();
+    if (error || !booking) throw new Error("No se encontró la cita.");
+    if (booking.status === "canceled") throw new Error("Esta cita está cancelada.");
+    const leadQuery = db.from("admon_leads").select("id, candidate_id, full_name, email, phone, country, branch, position, cv_link");
+    const { data: leads, error: leadError } = booking.lead_id
+      ? await leadQuery.eq("id", booking.lead_id).limit(1)
+      : await leadQuery.eq("email", booking.email).order("submitted_at", { ascending: false }).limit(1);
+    if (leadError) throw new Error("No se pudo consultar el CV de Leads.");
+    const lead = leads?.[0];
+    let candidate: { id: string; cv_link: string } | undefined;
+    if (lead?.candidate_id) {
+      const { data: linked, error: linkedError } = await db.from("admon_candidates").select("id, cv_link").eq("id", lead.candidate_id).maybeSingle();
+      if (linkedError) throw new Error("No se pudo consultar el expediente.");
+      candidate = linked ?? undefined;
+    }
+    for (let from = 0; !candidate; from += 500) {
+      const { data: rows, error: findError } = await db.from("admon_candidates").select("id, email, phone, source_lead_id, cv_link").order("created_at", { ascending: false }).order("id").range(from, from + 499);
+      if (findError) throw new Error("No se pudo buscar el expediente existente.");
+      candidate = bookingScreeningCandidate({ ...booking, lead_id: lead?.id ?? booking.lead_id }, rows ?? []);
+      if (!rows || rows.length < 500) break;
+    }
+    if (!candidate) {
+      // The booking UUID is stable: repeated/concurrent clicks on this appointment create one file.
+      const { data: created, error: createError } = await db.from("admon_candidates").insert({
+        id: booking.id, full_name: lead?.full_name || booking.full_name, email: booking.email, phone: booking.phone,
+        country: lead?.country ?? "", branch: lead?.branch ?? "", position: lead?.position || booking.admon_agendas?.title || "Atención al Cliente",
+        cv_link: bookingScreeningCv("", lead?.cv_link), source_lead_id: lead?.id ?? null, created_by: context.userId,
+      }).select("id, cv_link").single();
+      if (createError) {
+        if (createError.code !== "23505") throw new Error("No se pudo abrir la entrevista.");
+        let winner = db.from("admon_candidates").select("id, cv_link");
+        winner = lead ? winner.eq("source_lead_id", lead.id) : winner.eq("id", booking.id);
+        const { data: existing } = await winner.maybeSingle();
+        if (!existing) throw new Error("Actualiza la agenda e intenta nuevamente.");
+        candidate = existing;
+      } else candidate = created;
+    }
+    if (!candidate) throw new Error("No se pudo abrir el expediente.");
+    const cv = bookingScreeningCv(candidate.cv_link, lead?.cv_link);
+    if (cv && !candidate.cv_link) {
+      const { error: cvError } = await db.from("admon_candidates").update({ cv_link: cv }).eq("id", candidate.id).eq("cv_link", "");
+      if (cvError) throw new Error("No se pudo guardar el enlace del CV.");
+    }
+    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.agenda.open_screening", entityType: "admon_candidate", entityId: candidate.id, details: { bookingId: booking.id } });
+    return { id: candidate.id };
   });
 
 /** Legacy action must never treat opening a WhatsApp link as proof of sending. */

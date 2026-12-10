@@ -76,6 +76,7 @@ function AdmonDetail() {
           </div>
         </div>
         <div className="mt-4"><AdmonCvFiles candidate={c} editable={canAttachAdmonCv(data, c.stage)} /></div>
+        {data.canScreen && (!data.operationsOnly || c.stage === "screening") && <div className="mt-2"><EditAdmonBasics candidate={c} cvOnly /></div>}
         <nav className="mt-5 grid grid-cols-3 gap-2" aria-label="Etapas">
           {STEPS.map((s, i) => {
             const decision = c[`${s}_decision`];
