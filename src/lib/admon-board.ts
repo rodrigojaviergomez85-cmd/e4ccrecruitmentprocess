@@ -115,12 +115,12 @@ export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs:
     const c = fileOf(b);
     // A closed process has no pending interview, even if its old booking was never marked.
     if (c?.stage === "rejected" && !c.screening_decision) continue;
-    // A missed booking of someone who was interviewed later is history, not something to reschedule.
-    if (b.status === "no_show" && c?.screening_decision) continue;
-    // After a second/third-filter no-show the candidate may pick a new time on the public agenda: it is pending, not a finished first interview.
+    // After a second/third-filter no-show the candidate may pick a new time on the public agenda: it is a new date to follow, whatever attendance is marked on it, never a finished first interview.
     const missedAt = c?.stage === "operations" ? c.operations_no_show_at : c?.stage === "technical" ? c.technical_no_show_at : null;
-    const rebooked = b.status === "scheduled" && Boolean(missedAt) && new Date(b.starts_at).getTime() > new Date(missedAt as string).getTime();
-    const status: ActivityStatus = b.status === "no_show" ? "no_show" : rebooked ? timed(b.starts_at, nowMs) : c?.screening_decision ? "done" : b.status === "attended" ? "review" : timed(b.starts_at, nowMs);
+    const rebooked = Boolean(missedAt) && new Date(b.starts_at).getTime() > new Date(missedAt as string).getTime();
+    // A missed booking of someone who was interviewed later is history, not something to reschedule.
+    if (b.status === "no_show" && c?.screening_decision && !rebooked) continue;
+    const status: ActivityStatus = b.status === "no_show" ? "no_show" : b.status === "attended" && (rebooked || !c?.screening_decision) ? "review" : c?.screening_decision && !rebooked ? "done" : timed(b.starts_at, nowMs);
     if (c) covered.add(c.id);
     out.push({
       id: `b-${b.id}`, kind: "screening", bookingId: b.id, bookingStatus: b.status, at: b.starts_at, status, ownerId: c?.screening_by ?? null, ...(rebooked ? { rebooked: true } : {}),

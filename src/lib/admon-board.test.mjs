@@ -130,4 +130,9 @@ test("a booking made after a filter no-show is a pending new date, not a finishe
   const old = buildActivities([c], [booking()], NOW).find((x) => x.bookingId);
   expect(old.status).toBe("done");
   expect(old.rebooked).toBeUndefined();
+  // Marking attendance on the new booking keeps it as a new date, not a finished or hidden first interview.
+  const again = (status) => buildActivities([c], [booking({ starts_at: "2026-12-09T15:00:00Z", status })], NOW).find((x) => x.bookingId);
+  expect(again("attended").status).toBe("review");
+  expect(again("attended").rebooked).toBe(true);
+  expect(again("no_show").status).toBe("no_show");
 });
