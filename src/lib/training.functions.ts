@@ -7,7 +7,7 @@ import { AGREEMENT_KEYS, TRAINING_KEYS, normalizeModality } from "./manager-scor
 import { creditedRecruiterId } from "./recruiter-quota";
 import { staffTier } from "./roles";
 import { trainingGroup as trainingGroupOf } from "./training";
-import { certificationFromStatus, TRAINING_STATUSES, CERTIFICATION_VALUES, DAY1_VALUES, REFERENCE_CALL_VALUES, SPOT_TYPES, trainingPermissions, trainingDocList, compactDocuments, DOC_PAYMENT, EMPTY_PAYMENT, paymentComplete, readPayment } from "./training";
+import { certificationFromStatus, TRAINING_STATUSES, CERTIFICATION_VALUES, DAY1_VALUES, REFERENCE_CALL_VALUES, SPOT_TYPES, trainingPermissions, trainingDocList, agreementSchedule, compactDocuments, DOC_PAYMENT, EMPTY_PAYMENT, paymentComplete, readPayment } from "./training";
 
 async function ctxFor(userId: string, userDb: { from: typeof import("@/integrations/supabase/client").supabase.from }) {
   const [{ data: roles }, { data: profile }, { data: countries }] = await Promise.all([
@@ -87,7 +87,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
         hiringDate: r?.hiring_date ?? null,
         status: r?.certification === "CERTIFIED" || r?.certification === "NOT CERTIFIED" ? r.certification : (r?.status ?? "RECLUTADO"),
         group: trainingGroupOf(modality, a.country_code),
-        agreedSchedule: r?.agreed_schedule || t[TRAINING_KEYS.schedule] || String(((latestEval(a)?.sections as Record<string, Record<string, unknown>> | null)?.["candidate"]?.["schedule"]) ?? ""),
+        agreedSchedule: agreementSchedule({ online: modality === "online", manager: t[TRAINING_KEYS.schedule], roster: r?.agreed_schedule, recruiter: String(((latestEval(a)?.sections as Record<string, Record<string, unknown>> | null)?.["candidate"]?.["schedule"]) ?? "") }),
         recruitmentApprovedAt: (latestEval(a)?.decided_at ?? latestEval(a)?.submitted_at ?? null)?.slice(0, 10) ?? null,
         comments: r?.comments ?? "",
         incorporationConfirmed: r?.incorporation_confirmed ?? false,

@@ -1,4 +1,5 @@
 import { staffTier } from "./roles";
+import { ONLINE_FIXED } from "./agreements/constants";
 
 export const TRAINING_GROUPS = ["ONLINE", "EL SALVADOR", "NICARAGUA", "GUATEMALA"] as const;
 export function trainingGroup(modality: string | null, countryCode: string | null) {
@@ -186,4 +187,46 @@ export function shiftOf(schedule: string | null | undefined): "AM" | "PM" | "" {
 /** Roster order: candidates approved for training most recently come first; undated rows fall to the bottom, then alphabetical. */
 export function byNewestApproval<T extends { approvedAt: string | null; fullName: string }>(a: T, b: T) {
   return (b.approvedAt ?? "").localeCompare(a.approvedAt ?? "") || a.fullName.localeCompare(b.fullName);
+}
+
+export type TrainingShift = "AM" | "PM" | "FULL TIME" | "";
+/**
+ * Shift shown to Recruitment, read from the first time range of a schedule (the Monday–Friday block):
+ * starts before noon and ends by 2:00 PM = AM; starts at noon or later = PM; otherwise FULL TIME.
+ * Texts without a time range fall back to their first AM/PM marker.
+ */
+export function trainingShift(schedule: string | null | undefined): TrainingShift {
+  const text = String(schedule ?? "").replace(/a\.?\s?m\.?(?![a-z])/gi, "AM").replace(/p\.?\s?m\.?(?![a-z])/gi, "PM");
+  const m = text.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*[–—-]\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+  if (!m) return shiftOf(text);
+  const minutes = (h: string | undefined, min: string | undefined, mark: string) => ((Number(h) % 12) + (mark.toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(min ?? 0);
+  const endMark = m[6] ?? "PM";
+  const end = minutes(m[4], m[5], endMark);
+  let start = minutes(m[1], m[2], m[3] ?? endMark);
+  if (!m[3] && start >= end) start = minutes(m[1], m[2], "AM");
+  if (start >= 12 * 60) return "PM";
+  return end <= 14 * 60 ? "AM" : "FULL TIME";
+}
+
+/** Schedule shown in the Training Tracker: the one written in the agreement wins over later edits. */
+export function agreementSchedule(o: { online: boolean; manager?: string | null | undefined; roster?: string | null | undefined; recruiter?: string | null | undefined }): string {
+  const clean = (v: string | null | undefined) => String(v ?? "").trim();
+  if (o.online) return clean(o.manager) || ONLINE_FIXED.training;
+  return clean(o.manager) || clean(o.roster) || clean(o.recruiter);
+}
+
+export type RequisitionOption = { key: string; waveStart: string; requestDate: string; total: number; open: number };
+/** Requisitions of the candidate's LOB, one option per wave + request date; the candidate's own wave comes first, then the newest waves. */
+export function requisitionOptions(spots: SpotLite[], open: SpotLite[], group: string, waveStart: string | null): RequisitionOption[] {
+  const fits = (s: SpotLite): s is SpotLite & { waveStart: string; requestDate: string } => s.group === group && Boolean(s.waveStart) && Boolean(s.requestDate);
+  const out = new Map<string, RequisitionOption>();
+  for (const s of spots) if (fits(s)) {
+    const key = `${s.waveStart}|${s.requestDate}`;
+    const o = out.get(key) ?? { key, waveStart: s.waveStart, requestDate: s.requestDate, total: 0, open: 0 };
+    o.total += 1;
+    out.set(key, o);
+  }
+  for (const s of open) if (fits(s)) { const o = out.get(`${s.waveStart}|${s.requestDate}`); if (o) o.open += 1; }
+  const own = (o: RequisitionOption) => (o.waveStart === waveStart ? 0 : 1);
+  return [...out.values()].sort((x, y) => own(x) - own(y) || y.key.localeCompare(x.key));
 }

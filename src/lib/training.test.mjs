@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 const expect = (actual) => ({ toBe: (expected) => assert.equal(actual, expected), toEqual: (expected) => assert.deepEqual(actual, expected) });
-import { trainingGroup, trainingPermissions, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval } from "./training.ts";
+import { trainingGroup, trainingPermissions, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval, trainingShift, agreementSchedule, requisitionOptions } from "./training.ts";
 import { staffTier } from "./roles.ts";
 
 describe("Training Tracker rules", () => {
@@ -98,5 +98,38 @@ describe("country document requirements", () => {
       "Carlos Fernando",
       "Ana Sin Fecha",
     ]);
+  });
+});
+
+describe("Training shift and requisition choice", () => {
+  test("Morning-only schedules read as AM, even with Saturdays", () => {
+    expect(trainingShift("Lunes a viernes: 7:00 AM–11:00 AM / Sábado: 8:00 AM–12:00 PM (Nicaragua time (GMT-6))")).toBe("AM");
+    expect(trainingShift("Lunes a viernes: 7:00 AM–2:00 PM")).toBe("AM");
+  });
+  test("Afternoon schedules read as PM", () => {
+    expect(trainingShift("Lunes a viernes: 1:40 PM–8:00 PM / Domingo: 8:00 AM–5:00 PM")).toBe("PM");
+    expect(trainingShift("Lunes a viernes, 5:00–9:00 p. m. (UTC-6)")).toBe("PM");
+  });
+  test("Morning through afternoon reads as FULL TIME", () => {
+    expect(trainingShift("Lunes a viernes: 9:00 AM–6:00 PM / Sábado: 8:00 AM–12:00 PM")).toBe("FULL TIME");
+    expect(trainingShift("Lun-Vie 8am-5pm")).toBe("FULL TIME");
+  });
+  test("Texts without hours keep their AM/PM word; empty stays empty", () => {
+    expect(trainingShift("AM + WKNDS")).toBe("AM");
+    expect(trainingShift("")).toBe("");
+  });
+  test("The agreement schedule wins over later edits; Online uses its fixed schedule", () => {
+    expect(agreementSchedule({ online: false, manager: "Lunes a viernes: 7:00 AM–11:00 AM", roster: "Lunes a viernes: 1:40 PM–8:00 PM", recruiter: "PM" })).toBe("Lunes a viernes: 7:00 AM–11:00 AM");
+    expect(agreementSchedule({ online: false, manager: "", roster: "Lunes a viernes: 1:40 PM–8:00 PM", recruiter: "AM" })).toBe("Lunes a viernes: 1:40 PM–8:00 PM");
+    expect(trainingShift(agreementSchedule({ online: true, manager: "", roster: "", recruiter: "AM" }))).toBe("PM");
+  });
+  test("Requisition choices: same LOB, own wave first, with free spots per request date", () => {
+    const spot = (group, waveStart, requestDate) => ({ group, waveStart, requestDate, spotType: "NEEDED", agreedSchedule: "", branch: "" });
+    const spots = [spot("NICARAGUA", "2026-12-07", "2026-11-20"), spot("NICARAGUA", "2026-12-07", "2026-11-20"), spot("NICARAGUA", "2026-12-20", "2026-12-01"), spot("ONLINE", "2026-12-07", "2026-11-20")];
+    expect(requisitionOptions(spots, [spots[1]], "NICARAGUA", "2026-12-07")).toEqual([
+      { key: "2026-12-07|2026-11-20", waveStart: "2026-12-07", requestDate: "2026-11-20", total: 2, open: 1 },
+      { key: "2026-12-20|2026-12-01", waveStart: "2026-12-20", requestDate: "2026-12-01", total: 1, open: 0 },
+    ]);
+    expect(requisitionOptions(spots, [], "NICARAGUA", "2026-12-09").map((o) => o.waveStart)).toEqual(["2026-12-20", "2026-12-07"]);
   });
 });

@@ -94,3 +94,4 @@
 - [x] ADMON: «No se conectó» cierra como Dropout y envía agradecimiento; «No continuará» cierra sin correo; Reagendar queda separado; motivo e historial visibles; prueba TEST PHASE 2 aceptada y datos temporales eliminados
 - [ ] Fase 5: grupos de Training, confirmación de asistencia, inicio efectivo / No show
 - [ ] Expediente con pestañas internas y línea de tiempo
+- [x] Training Tracker: selector manual de requisición (wave, fecha pedida y cupos libres) y turno AM/PM/FULL TIME tomado del convenio; visto en pantalla sin guardar cambios en candidatos reales.

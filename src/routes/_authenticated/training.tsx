@@ -18,7 +18,7 @@ import { TrainingProfileDialog } from "@/components/TrainingProfileDialog";
 import { RecruitmentGoal } from "@/components/RecruitmentGoal";
 import { publishTrainingLob } from "@/lib/training-lob";
 import { useNavCollapsed } from "@/lib/nav-collapsed";
-import { PENDING_SPOT, SPOT_TYPES, openSpots, shiftOf, TRAINING_GROUPS, TRAINING_STATUSES, approvalBlocked, byNewestApproval, documentsPercent, trainingGroup, DOC_COLUMNS, DOC_PAYMENT, docColumn, paymentComplete, type PaymentData } from "@/lib/training";
+import { PENDING_SPOT, SPOT_TYPES, openSpots, shiftOf, trainingShift, requisitionOptions, TRAINING_GROUPS, TRAINING_STATUSES, approvalBlocked, byNewestApproval, documentsPercent, trainingGroup, DOC_COLUMNS, DOC_PAYMENT, docColumn, paymentComplete, type PaymentData } from "@/lib/training";
 import { canonicalBranchName, ONSITE_BRANCHES } from "@/lib/branches";
 import { DAY_PATTERNS, TIME_OPTIONS, fmt12, type DayPattern } from "@/lib/schedule";
 import { toCsv } from "@/lib/interview-export";
@@ -75,7 +75,7 @@ export const Route = createFileRoute("/_authenticated/training")({
 type Data = Awaited<ReturnType<typeof listTrainingRoster>>;
 type Row = Data["rows"][number];
 type Permissions = Omit<Data, "rows">;
-const NARROW: Record<string, string> = { "Reclutador": "min-w-24", "Sucursal": "min-w-20", "Año / Mes": "min-w-16", "Días restantes": "min-w-14", "Aprobado por Reclutamiento": "min-w-24", "Trainer": "min-w-24", "Horario acordado": "min-w-64", "Inicio de wave": "min-w-28", "Request date": "min-w-28" };
+const NARROW: Record<string, string> = { "Reclutador": "min-w-24", "Sucursal": "min-w-20", "Año / Mes": "min-w-16", "Días restantes": "min-w-14", "Aprobado por Reclutamiento": "min-w-24", "Trainer": "min-w-24", "Turno (convenio)": "min-w-52", "Inicio de wave": "min-w-28", "Requisición": "min-w-64" };
 const daysUntil = (d: string | null) => d ? Math.ceil((new Date(`${d}T00:00:00`).getTime() - Date.now()) / 86400000) : null;
 const documentLabel = (d: string) => {
   if (d.length <= 30) return d;
@@ -162,12 +162,12 @@ function TrainingPage() {
             <div className="max-h-[78vh] overflow-auto border border-border">
               <table className="w-full border-separate border-spacing-0 text-xs">
                 <thead className="sticky top-0 z-20 bg-muted text-foreground">
-                  <tr>{["Candidato", "Reclutador", "Estado en training", "Sucursal", "Año / Mes", "Inicio de wave", "Días restantes", "Request date", "Aprobado por Reclutamiento", "Horario acordado", "Trainer", "Comments", "Llamada de referencia", "Detalles de referencias", "Documentación", ...docs.map(documentLabel), "Teléfono", "Email"].map((h, i) => <th key={`${i}-${h}`} scope="col" className={`border-b border-r border-border px-2 py-1.5 text-left font-semibold leading-tight ${i === 0 ? "sticky left-0 z-30 min-w-52 bg-muted" : i >= 15 && i < 15 + docs.length ? "min-w-24 max-w-36 text-center" : (NARROW[h] ?? "min-w-24")}`} title={i >= 15 && i < 15 + docs.length ? docs[i - 15] : undefined}>{h}</th>)}</tr>
+                  <tr>{["Candidato", "Reclutador", "Estado en training", "Sucursal", "Año / Mes", "Inicio de wave", "Días restantes", "Requisición", "Aprobado por Reclutamiento", "Turno (convenio)", "Trainer", "Comments", "Llamada de referencia", "Detalles de referencias", "Documentación", ...docs.map(documentLabel), "Teléfono", "Email"].map((h, i) => <th key={`${i}-${h}`} scope="col" className={`border-b border-r border-border px-2 py-1.5 text-left font-semibold leading-tight ${i === 0 ? "sticky left-0 z-30 min-w-52 bg-muted" : i >= 15 && i < 15 + docs.length ? "min-w-24 max-w-36 text-center" : (NARROW[h] ?? "min-w-24")}`} title={i >= 15 && i < 15 + docs.length ? docs[i - 15] : undefined}>{h}</th>)}</tr>
                 </thead>
-                <tbody>{groupRows.map((row) => <RosterRow key={row.id} row={row} docs={docs} permissions={data} />)}{pending.map((o) => <tr key={o.id} className="bg-destructive/5">
+                <tbody>{groupRows.map((row) => <RosterRow key={row.id} row={row} docs={docs} permissions={data} spots={req?.spots ?? []} open={allOpen} />)}{pending.map((o) => <tr key={o.id} className="bg-destructive/5">
                   <td className="sticky left-0 z-10 min-w-52 border-b border-r border-border bg-card px-2 py-1.5 font-semibold text-destructive">Cupo {o.spotType}</td><td className="border-b border-r border-border px-2 py-1.5">—</td>
                   <td className="border-b border-r border-border px-2 py-1.5"><span className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-1 text-xs font-semibold text-destructive">{PENDING_SPOT}</span></td>
-                  <td className="border-b border-r border-border px-2 py-1.5">{canonicalBranchName(o.branch) || "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.waveStart ? `${o.waveStart.slice(0, 4)} / ${o.waveStart.slice(5, 7)}` : "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.waveStart ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{daysUntil(o.waveStart) ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.requestDate ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">—</td><td className="border-b border-r border-border px-2 py-1.5">{o.agreedSchedule || "—"}</td><td className="border-b border-r border-border px-2 py-1.5">—</td><td className="border-b border-r border-border px-2 py-1.5" colSpan={5 + docs.length}>{o.comments || ""}</td><td className="border-b border-r border-border px-2 py-1.5">{req?.canManage && <DeleteSpot id={o.id} />}</td>
+                  <td className="border-b border-r border-border px-2 py-1.5">{canonicalBranchName(o.branch) || "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.waveStart ? `${o.waveStart.slice(0, 4)} / ${o.waveStart.slice(5, 7)}` : "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.waveStart ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{daysUntil(o.waveStart) ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">{o.requestDate ?? "—"}</td><td className="border-b border-r border-border px-2 py-1.5">—</td><td className="border-b border-r border-border px-2 py-1.5">{o.agreedSchedule ? <ScheduleSummary schedule={o.agreedSchedule} /> : "—"}</td><td className="border-b border-r border-border px-2 py-1.5">—</td><td className="border-b border-r border-border px-2 py-1.5" colSpan={5 + docs.length}>{o.comments || ""}</td><td className="border-b border-r border-border px-2 py-1.5">{req?.canManage && <DeleteSpot id={o.id} />}</td>
                 </tr>)}</tbody>
               </table>
             </div>
@@ -196,7 +196,8 @@ function DeleteSpot({ id }: { id: string }) {
   }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</Button>;
 }
 
-function RosterRow({ row, docs, permissions: p }: { row: Row; docs: string[]; permissions: Permissions }) {
+type Spot = NonNullable<Awaited<ReturnType<typeof listRequisitions>>>["spots"][number];
+function RosterRow({ row, docs, permissions: p, spots, open }: { row: Row; docs: string[]; permissions: Permissions; spots: Spot[]; open: Spot[] }) {
   const update = useServerFn(updateTrainingRow);
   const qc = useQueryClient();
   const [f, setF] = useState(row);
@@ -223,6 +224,8 @@ function RosterRow({ row, docs, permissions: p }: { row: Row; docs: string[]; pe
     } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
   }
   const cell = "border-b border-r border-border px-2 py-1.5 align-top";
+  const reqOptions = requisitionOptions(spots, open, row.group, f.waveStart);
+  const reqValue = !f.requestDate ? "none" : (reqOptions.find((o) => o.requestDate === f.requestDate && o.waveStart === f.waveStart)?.key ?? "manual");
   const dateInput = (key: "waveStart" | "requestDate" | "hiringDate", label: string) => <Input type="date" aria-label={`${label} — ${row.fullName}`} value={f[key] ?? ""} disabled={!p.canEditTraining} onChange={(e) => setF({ ...f, [key]: e.target.value || null })} className="h-7 w-[118px] px-1.5 text-xs" />;
   const textInput = (key: "agreedSchedule" | "comments" | "referenceDetails", label: string, enabled: boolean) => <Input aria-label={`${label} — ${row.fullName}`} title={f[key]} value={f[key]} disabled={!enabled} onChange={(e) => setF({ ...f, [key]: e.target.value })} className="w-64" />;
   return <tr className="bg-card">
@@ -233,9 +236,9 @@ function RosterRow({ row, docs, permissions: p }: { row: Row; docs: string[]; pe
     <td className={cell}>{f.waveStart ? `${f.waveStart.slice(0, 4)} / ${f.waveStart.slice(5, 7)}` : "—"}</td>
     <td className={cell}>{dateInput("waveStart", "Inicio de wave")}</td>
     <td className={`${cell} text-center`}>{daysUntil(f.waveStart) ?? "—"}</td>
-    <td className={cell}>{dateInput("requestDate", "Request date")}</td>
+    <td className={cell}>{reqOptions.length || !p.canEditTraining ? <Select value={reqValue} disabled={!p.canEditTraining} onValueChange={(v) => { if (v === "none") { setF({ ...f, requestDate: null }); return; } const o = reqOptions.find((x) => x.key === v); if (o) setF({ ...f, requestDate: o.requestDate, waveStart: o.waveStart }); }}><SelectTrigger aria-label={`Requisición — ${row.fullName}`} className="h-7 w-64 px-2 text-xs"><SelectValue placeholder="Elegir requisición" /></SelectTrigger><SelectContent><SelectItem value="none">Sin requisición</SelectItem>{f.requestDate && reqValue === "manual" && <SelectItem value="manual">Pedida {fmtDate(f.requestDate)} · sin cupo elegido</SelectItem>}{reqOptions.map((o) => <SelectItem key={o.key} value={o.key}>Wave {fmtDate(o.waveStart)} · pedida {fmtDate(o.requestDate)} · {o.open} de {o.total} libres</SelectItem>)}</SelectContent></Select> : dateInput("requestDate", "Fecha de requisición")}</td>
     <td className={cell}>{row.recruitmentApprovedAt ?? "—"}</td>
-    <td className={cell}><SchedulePicker value={f.agreedSchedule} disabled={!p.canEditTraining} onChange={(agreedSchedule) => setF({ ...f, agreedSchedule })} /></td>
+    <td className={cell}>{row.agreedSchedule ? <ScheduleSummary schedule={row.agreedSchedule} /> : <SchedulePicker value={f.agreedSchedule} disabled={!p.canEditTraining} onChange={(agreedSchedule) => setF({ ...f, agreedSchedule })} />}</td>
     <td className={cell}>{row.trainer || "—"}</td>
     <td className={cell}><Input aria-label={`Comments — ${row.fullName}`} title={f.comments} placeholder={f.status.startsWith("DROP OUT") ? "Motivo del drop out" : ""} value={f.comments} disabled={!p.canEditTraining} onChange={(e) => setF({ ...f, comments: e.target.value })} className={`h-7 w-44 px-2 text-xs ${f.status.startsWith("DROP OUT") && !f.comments ? "border-destructive" : ""}`} /></td>
     <td className={`${cell} ${blocked ? "bg-destructive/10 text-destructive" : "bg-card text-foreground"}`}><Select value={f.referenceCall} disabled={!p.canEditReferences} onValueChange={(referenceCall) => setF({ ...f, referenceCall })}><SelectTrigger aria-label={`Llamada de referencia — ${row.fullName}`} className="h-7 w-40 px-2 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending">Pendiente · Recruitment</SelectItem><SelectItem value="done">Realizada · recomendado</SelectItem><SelectItem value="not_recommended">Realizada · no recomendado</SelectItem></SelectContent></Select><p className="mt-0.5 text-[10px]">{blocked ? "Aprobación pendiente" : "Referencias aprobadas"} · {row.referencesVerified}/{row.referencesOnFile}</p></td>
@@ -323,10 +326,17 @@ function AddRequisition() {
   </div>;
 }
 
+const fmtDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
 function ShiftBadge({ schedule }: { schedule: string | null | undefined }) {
-  const s = shiftOf(schedule);
+  const s = trainingShift(schedule);
   if (!s) return null;
-  return <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${s === "AM" ? "bg-primary/15 text-primary" : "bg-accent text-accent-foreground"}`}>{s}</span>;
+  return <span className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${s === "AM" ? "bg-primary/15 text-primary" : s === "PM" ? "bg-accent text-accent-foreground" : "bg-foreground text-background"}`}>{s}</span>;
+}
+
+/** Shift first, then the full schedule from the agreement on wrapped lines. */
+function ScheduleSummary({ schedule }: { schedule: string }) {
+  return <div className="flex items-start gap-1.5"><ShiftBadge schedule={schedule} /><span className="min-w-0 whitespace-normal text-[11px] leading-snug text-muted-foreground">{schedule}</span></div>;
 }
 
 function BranchSummary({ groups, rows, spots, open, secondFilter }: { groups: string[]; rows: { status: string; branch: string | null; modality: string | null; countryCode: string | null; agreedSchedule: string }[]; spots: { group: string; branch: string; agreedSchedule: string }[]; open: { group: string; branch: string; agreedSchedule: string }[]; secondFilter: { group: string; branch: string; schedule: string }[] }) {
