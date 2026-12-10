@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ADMON_SEARCH_KEY } from "@/components/admon/BackToAdmon";
 import { CvFilePicker, useAdmonCvUpload } from "@/components/admon/CvFiles";
 import { SecondFilterDialog } from "@/components/admon/SecondFilterActions";
+import { canSetAdmonZoom } from "@/lib/admon-stage-emails";
 import { ThirdFilterDialog } from "@/components/admon/ThirdFilter";
 import { CandidatePanel } from "@/components/admon/board/CandidatePanel";
 import { CandidatesTable } from "@/components/admon/board/CandidatesTable";
@@ -153,7 +154,9 @@ function AdmonBoard() {
         : <CandidatesTable ctx={ctx} cohort={cohort} />}
 
       {ctx && <CandidatePanel id={panel} ctx={ctx} onClose={() => setPanel(null)} />}
-      {movingCandidate && moving?.kind === "operations" && <SecondFilterDialog key={movingCandidate.id} candidate={movingCandidate} onClose={() => setMoving(null)} />}
+      {movingCandidate && moving?.kind === "operations" && <SecondFilterDialog key={movingCandidate.id} candidate={movingCandidate} onClose={() => setMoving(null)}
+        interviewer={names.get(movingCandidate.operations_interviewer ?? "") ?? ""} zoom={data?.operationsInterviewers.find((i) => i.id === movingCandidate.operations_interviewer)?.zoom ?? ""}
+        canSetZoom={Boolean(data) && canSetAdmonZoom({ operationsOnly: data?.operationsOnly ?? true }, data?.me ?? "", movingCandidate.operations_interviewer)} />}
       {movingCandidate && moving?.kind === "technical" && data && (
         <ThirdFilterDialog key={movingCandidate.id} candidate={movingCandidate} onClose={() => setMoving(null)} emails={data.stageEmails} interviewers={data.technicalInterviewers} canSetZoom={!data.operationsOnly} />
       )}

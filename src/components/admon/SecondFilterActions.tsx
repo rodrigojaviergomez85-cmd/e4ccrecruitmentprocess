@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AdmonCandidate } from "@/lib/admon.functions";
 import { markAdmonNoShow, scheduleAdmonSecondFilter } from "@/lib/admon-stage-emails.functions";
-import { centralAmericaIso, centralAmericaParts, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { ZOOM_LINK_RE, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { ZoomLinkField } from "./ZoomLinkField";
 
 /** Sets or moves the second-filter appointment and emails the candidate once per new time. */
-export function SecondFilterDialog({ candidate: moving, onClose }: { candidate: AdmonCandidate; onClose: () => void }) {
+export function SecondFilterDialog({ candidate: moving, onClose, interviewer, zoom, canSetZoom }: { candidate: AdmonCandidate; onClose: () => void; interviewer: string; zoom: string; canSetZoom: boolean }) {
   const qc = useQueryClient();
   const schedule = useServerFn(scheduleAdmonSecondFilter);
   const saved = centralAmericaParts(moving.operations_scheduled_at);
@@ -22,13 +23,17 @@ export function SecondFilterDialog({ candidate: moving, onClose }: { candidate: 
   let typed: string | null = null;
   try { typed = date && time ? centralAmericaIso(date, time) : null; } catch { typed = null; }
   const movingFrom = moving.operations_scheduled_at ? new Date(moving.operations_scheduled_at).toISOString() : null;
-  const canSave = Boolean(typed) && typed !== movingFrom && new Date(typed as string).getTime() > Date.now();
+  const [typedZoom, setTypedZoom] = useState("");
+  const newZoom = !zoom && canSetZoom && ZOOM_LINK_RE.test(typedZoom.trim()) ? typedZoom.trim() : "";
+  // The email needs the interviewer's Zoom: when it is missing and can be typed here, ask for it first.
+  const needsZoom = Boolean(moving.operations_interviewer) && Boolean(moving.email) && !zoom && canSetZoom && !newZoom;
+  const canSave = Boolean(typed) && typed !== movingFrom && new Date(typed as string).getTime() > Date.now() && !needsZoom;
 
   async function saveMove() {
     if (!typed || !canSave) return;
     setBusy(true);
     try {
-      const r = await schedule({ data: { id: moving.id, date, time, send: true } });
+      const r = await schedule({ data: { id: moving.id, date, time, send: true, ...(newZoom ? { zoomLink: newZoom } : {}) } });
       await qc.invalidateQueries({ queryKey: ["admon"] });
       toast.success(`${movingFrom ? "Reagendado" : "Agendado"}: ${formatSecondFilterWhen(typed)}`);
       if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
@@ -46,9 +51,11 @@ export function SecondFilterDialog({ candidate: moving, onClose }: { candidate: 
           <div><Label htmlFor="move-date" className="text-xs">Nueva fecha</Label><Input id="move-date" type="date" className="w-44" value={date} onChange={(e) => setDate(e.target.value)} /></div>
           <div><Label htmlFor="move-time" className="text-xs">Nueva hora (Centroamérica)</Label><Input id="move-time" type="time" step={300} className="w-36" value={time} onChange={(e) => setTime(e.target.value)} /></div>
         </div>
+        {moving.operations_interviewer && <ZoomLinkField id="move-zoom" name={interviewer} zoom={zoom} canSet={canSetZoom} value={typedZoom} onChange={setTypedZoom} />}
         <p className="text-sm text-muted-foreground">
-          {typed && typed === movingFrom ? "Elige una fecha u hora distinta a la actual."
-            : typed && !canSave ? "La nueva fecha debe ser futura."
+          {needsZoom ? `Pega el enlace de Zoom de ${interviewer || "el Gerente de Operaciones"} (debe empezar con https://) para poder enviar el correo.`
+            : typed && typed === movingFrom ? "Elige una fecha u hora distinta a la actual."
+            : typed && new Date(typed).getTime() <= Date.now() ? "La nueva fecha debe ser futura."
             : moving.email ? `Al guardar se enviará a ${moving.email} un correo con ${movingFrom ? "la nueva fecha" : "la fecha"}${typed && canSave ? ` (${formatSecondFilterWhen(typed)})` : ""} y el enlace de Zoom.`
             : "No tiene correo guardado: se guardará la fecha, pero no se enviará el aviso."}
         </p>

@@ -129,3 +129,20 @@ test("third-filter list is ordered by day and time, with undated candidates last
   expect(g.days[0].label).toContain("Hoy");
   expect(g.unscheduled.map((c) => c.id)).toEqual(["x"]);
 });
+
+import { zoomLinkToSave, canSetAdmonZoom } from "./admon-stage-emails.ts";
+test("a missing Zoom link can be typed once; a saved link is never replaced", () => {
+  const STEVEN = "https://us05web.zoom.us/j/81363217439?pwd=abc.1";
+  expect(zoomLinkToSave({ typed: ` ${STEVEN} `, saved: null, allowed: true })).toBe(STEVEN);
+  expect(zoomLinkToSave({ typed: STEVEN, saved: "", allowed: true })).toBe(STEVEN);
+  expect(zoomLinkToSave({ typed: STEVEN, saved: ZOOM, allowed: true })).toBe(null);
+  expect(zoomLinkToSave({ typed: STEVEN, saved: null, allowed: false })).toBe(null);
+  expect(zoomLinkToSave({ typed: "zoom.us/j/1", saved: null, allowed: true })).toBe(null);
+  expect(zoomLinkToSave({ typed: "", saved: null, allowed: true })).toBe(null);
+});
+test("Recruitment fills in any interviewer's Zoom; an Operations Manager only their own", () => {
+  expect(canSetAdmonZoom({ operationsOnly: false }, "me", "steven")).toBe(true);
+  expect(canSetAdmonZoom({ operationsOnly: true }, "steven", "steven")).toBe(true);
+  expect(canSetAdmonZoom({ operationsOnly: true }, "me", "steven")).toBe(false);
+  expect(canSetAdmonZoom({ operationsOnly: true }, "me", null)).toBe(false);
+});

@@ -3,13 +3,15 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff } from "./admon.functions";
 import { canEditAdmonStage, canSeeAdmonCandidate } from "./admon";
-import { canMarkNoShow, centralAmericaIso, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
+import { canMarkNoShow, canSetAdmonZoom, centralAmericaIso, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
+
+const zoomLink = z.string().trim().max(300).regex(/^https:\/\/\S+$/, "El enlace de Zoom debe empezar con https://").optional();
 
 const OWNERS = "stage, screening_by, operations_interviewer, technical_interviewer";
 
 /** Saves the second-filter date and time and, when asked, requests the approval email. */
 export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), date: z.string(), time: z.string(), send: z.boolean() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), date: z.string(), time: z.string(), send: z.boolean(), zoomLink }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
     const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at`).eq("id", data.id).single();
@@ -26,8 +28,10 @@ export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).midd
     if (saveError) throw new Error("No se pudo guardar la fecha.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: previous && moved ? "admon.second_filter.reschedule" : "admon.second_filter.schedule", entityType: "admon_candidate", entityId: data.id, oldValue: { at: previous }, newValue: { at } });
+    const { requestAdmonStageEmail, fillMissingAdmonZoom } = await import("./admon-stage-emails.server");
+    // A missing Zoom link typed here is kept for the interviewer's next appointments; a saved one is never replaced.
+    await fillMissingAdmonZoom(db, { interviewerId: c.operations_interviewer, typed: data.zoomLink, allowed: canSetAdmonZoom(access, context.userId, c.operations_interviewer), actorId: context.userId, actorEmail: email });
     if (!data.send) return { saved: true, email: null };
-    const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
     const { data: sentRows, error: sentError } = await db.from("admon_stage_emails").select("kind, dedupe_key, status, requested_at").eq("candidate_id", data.id).in("kind", ["second_filter", "rescheduled"]);
     if (sentError) throw new Error("La fecha se guardó, pero no se pudo revisar los correos anteriores; inténtalo de nuevo.");
     const plan = secondFilterEmailPlan({ newIso: at, emails: (sentRows ?? []) as never });

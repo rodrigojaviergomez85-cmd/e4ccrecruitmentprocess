@@ -85,6 +85,7 @@
 - ADMON: ver resultados de TestGorilla en la plataforma (espera a que Kenia confirme si su plan incluye API o conexión por Make)
 
 ## Rediseño Contratación ADMON
+- [x] ADMON segundo filtro: Zoom de Steven Cruz guardado; si al Gerente de Operaciones le falta el Zoom, se pide en pantalla y se guarda para sus próximas citas.
 - [x] Abrir entrevista desde el nombre o botón de Agenda ADMON, reutilizar expediente y CV de Leads, permitir agregar solo enlace del CV; ambos clics y guardado con recarga verificados con datos temporales ya eliminados, sin correos.
 - [x] Corregir Applicants para mostrar a Andy y otros expedientes con entrevista guardada aunque no enviaron screening; búsqueda con y sin tilde y apertura de expediente verificadas con la sesión de Kenia.
 - [x] Fase 2-3: pestañas (Overview, Agenda unificada, Pipeline, Validaciones, Training, Candidatos) con datos existentes

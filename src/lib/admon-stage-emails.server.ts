@@ -1,5 +1,5 @@
 /** Server-only: claims and requests the ADMON stage emails (second filter / thank-you) exactly once. */
-import { buildNoShowEmail, buildRescheduledEmail, buildSecondFilterEmail, buildThanksEmail, buildThirdFilterEmail, buildThirdRescheduledEmail, stageEmailKey, thirdFilterSlot, type AdmonStageEmailKind } from "./admon-stage-emails";
+import { buildNoShowEmail, buildRescheduledEmail, buildSecondFilterEmail, buildThanksEmail, buildThirdFilterEmail, buildThirdRescheduledEmail, stageEmailKey, thirdFilterSlot, zoomLinkToSave, type AdmonStageEmailKind } from "./admon-stage-emails";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = { from: (table: string) => any };
@@ -59,4 +59,18 @@ export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: str
   const { writeAudit } = await import("./audit.server");
   await writeAudit(db, { actorId: opts.actorId, actorEmail: opts.actorEmail, action: `admon.email.${opts.kind}`, entityType: "admon_candidate", entityId: c.id, newValue: { status, to: c.email } });
   return { status, detail: status === "accepted" ? "Correo solicitado; envío pendiente de confirmación." : status === "requesting" ? "Correo pendiente de revisión; no lo envíes otra vez." : "No se pudo solicitar el correo." };
+}
+
+/** Saves a typed Zoom link for an interviewer who has none yet; returns true when it was saved. */
+export async function fillMissingAdmonZoom(db: AnyDb, opts: { interviewerId: string | null | undefined; typed?: string | null | undefined; allowed: boolean; actorId: string; actorEmail: string | null }): Promise<boolean> {
+  if (!opts.interviewerId || !opts.typed) return false;
+  const { data: who, error } = await db.from("staff_profiles").select("admon_zoom_link").eq("user_id", opts.interviewerId).maybeSingle();
+  if (error || !who) throw new Error("No se pudo revisar el enlace de Zoom del entrevistador.");
+  const link = zoomLinkToSave({ typed: opts.typed, saved: who.admon_zoom_link, allowed: opts.allowed });
+  if (!link) return false;
+  const { error: saveError } = await db.from("staff_profiles").update({ admon_zoom_link: link }).eq("user_id", opts.interviewerId);
+  if (saveError) throw new Error("No se pudo guardar el enlace de Zoom.");
+  const { writeAudit } = await import("./audit.server");
+  await writeAudit(db, { actorId: opts.actorId, actorEmail: opts.actorEmail, action: "admon.zoom_link.set", entityType: "staff_profile", entityId: opts.interviewerId, newValue: { admon_zoom_link: link } });
+  return true;
 }

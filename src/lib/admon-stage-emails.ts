@@ -39,6 +39,18 @@ export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, sc
 /** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure can be retried. */
 export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent"; }
 
+export const ZOOM_LINK_RE = /^https:\/\/\S+$/;
+/** A typed Zoom link is saved only for an interviewer who has none; a saved link is never replaced from a scheduling screen. */
+export function zoomLinkToSave(o: { typed?: string | null | undefined; saved?: string | null | undefined; allowed: boolean }): string | null {
+  const typed = (o.typed ?? "").trim();
+  if (!o.allowed || !ZOOM_LINK_RE.test(typed) || (o.saved ?? "").trim()) return null;
+  return typed;
+}
+/** Recruitment may fill in any interviewer's missing Zoom; an Operations Manager only their own. */
+export function canSetAdmonZoom(a: { operationsOnly: boolean }, me: string, interviewerId: string | null | undefined) {
+  return !a.operationsOnly || (Boolean(interviewerId) && interviewerId === me);
+}
+
 /**
  * Which email a second-filter send requests. Decided by the last date the candidate was actually told,
  * never by the saved date: the approval goes first, a reschedule notice only after it.

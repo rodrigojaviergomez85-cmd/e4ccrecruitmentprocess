@@ -20,7 +20,7 @@ import { AdmonCvFiles } from "@/components/admon/CvFiles";
 import { canAttachAdmonCv } from "@/lib/admon-cv";
 import { AdmonSecondFilter, AdmonThanksEmail } from "@/components/admon/StageEmails";
 import { AdmonThirdFilter } from "@/components/admon/ThirdFilter";
-import { centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { ZOOM_LINK_RE, canSetAdmonZoom, centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 import { BackToAdmon } from "@/components/admon/BackToAdmon";
 
@@ -97,7 +97,8 @@ function AdmonDetail() {
         </nav>
       </header>
 
-      {c.stage === "operations" && <AdmonSecondFilter key={`${c.id}-${c.operations_scheduled_at ?? ""}`} candidate={c} interviewer={names.get(c.operations_interviewer ?? "") ?? ""} emails={data.stageEmails} editable={data.canScreen} />}
+      {c.stage === "operations" && <AdmonSecondFilter key={`${c.id}-${c.operations_scheduled_at ?? ""}`} candidate={c} interviewer={names.get(c.operations_interviewer ?? "") ?? ""} zoom={data.operationsInterviewers.find((i) => i.id === c.operations_interviewer)?.zoom ?? ""}
+        canSetZoom={canSetAdmonZoom(data, data.me, c.operations_interviewer)} emails={data.stageEmails} editable={data.canScreen} />}
       {c.stage === "technical" && <AdmonThirdFilter candidate={c} emails={data.stageEmails} names={names} interviewers={data.technicalInterviewers}
         canSetZoom={!data.operationsOnly} editable={!data.operationsOnly || canEditAdmonStage(data, data.me, "technical", c)} />}
       {c.dropout_at && (
@@ -110,7 +111,7 @@ function AdmonDetail() {
       {c.stage === "rejected" && (!c.dropout_at || c.dropout_reason === "no_show") && <AdmonThanksEmail candidate={c} emails={data.stageEmails} />}
       {view !== "screening" && reached(view) && <PreviousNotes c={c} upTo={view} />}
       {!data.operationsOnly && c.screening_decision === "Pasa" && <details className="border-b py-3"><summary className="cursor-pointer font-medium">Llamadas de referencias</summary><div className="pt-4"><AdmonReferenceCalls key={c.id} candidate={c} /></div></details>}
-      <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && canEditAdmonStage(data, data.me, view, c)} evaluator={data.operationsOnly ? names.get(data.me) ?? "" : ""} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} />
+      <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && canEditAdmonStage(data, data.me, view, c)} evaluator={data.operationsOnly ? names.get(data.me) ?? "" : ""} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} me={data.me} operationsOnly={data.operationsOnly} />
     </main>
   );
 }
@@ -132,7 +133,7 @@ function PreviousNotes({ c, upTo }: { c: AdmonCandidate; upTo: Stage }) {
   );
 }
 
-function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate; stage: Stage; editable: boolean; staff: { id: string; name: string }[]; evaluator: string }) {
+function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }: { c: AdmonCandidate; stage: Stage; editable: boolean; staff: { id: string; name: string; zoom: string }[]; evaluator: string; me: string; operationsOnly: boolean }) {
   const save = useServerFn(saveAdmonStage);
   const reopen = useServerFn(reopenAdmonStage);
   const qc = useQueryClient();
@@ -140,6 +141,11 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
   const [next, setNext] = useState("");
   const [sfDate, setSfDate] = useState("");
   const [sfTime, setSfTime] = useState("");
+  const [sfZoom, setSfZoom] = useState("");
+  // The chosen Operations Manager has no Zoom saved yet: ask for it here, once.
+  const picked = stage === "screening" ? staff.find((s) => s.id === next) : undefined;
+  const askZoom = Boolean(picked) && !picked?.zoom && canSetAdmonZoom({ operationsOnly }, me, next);
+  const newZoom = askZoom && ZOOM_LINK_RE.test(sfZoom.trim()) ? sfZoom.trim() : "";
   const [busy, setBusy] = useState<string | null>(null);
   const set = (k: string, v: unknown) => setA((p) => ({ ...p, [k]: v }));
   const sales = isSalesPosition(c.position);
@@ -151,6 +157,7 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
     let question = kind === "pass" ? (stage === "technical" ? "¿Aprobar para contratación?" : "¿Pasa a la siguiente entrevista?") : `¿Confirmas que NO continúa?${c.email ? ` Se enviará el correo de agradecimiento a ${c.email}.` : ""}`;
     if (kind === "pass" && stage === "screening") {
       if (sfDate || sfTime) {
+        if (askZoom && !newZoom) { toast.error(`Falta el enlace de Zoom de ${picked?.name ?? "el Gerente de Operaciones"}: pégalo (debe empezar con https://) para enviar el correo, o deja la fecha y la hora vacías.`); return; }
         try { question = `¿Pasa al segundo filtro? Se enviará a ${c.email || "el candidato"} el correo de aprobado con la cita del ${formatSecondFilterWhen(centralAmericaIso(sfDate, sfTime))}.`; }
         catch (e) { toast.error((e as Error).message); return; }
         secondFilter = { date: sfDate, time: sfTime };
@@ -159,7 +166,7 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
     if (kind !== "draft" && !confirm(question)) return;
     setBusy(kind);
     try {
-      const r = await save({ data: { id: c.id, stage, answers: a, ...(kind !== "draft" ? { finish: kind } : {}), ...(kind === "pass" && next ? { nextInterviewer: next } : {}), ...(secondFilter ? { secondFilter } : {}) } });
+      const r = await save({ data: { id: c.id, stage, answers: a, ...(kind !== "draft" ? { finish: kind } : {}), ...(kind === "pass" && next ? { nextInterviewer: next } : {}), ...(secondFilter ? { secondFilter } : {}), ...(kind === "pass" && newZoom ? { zoomLink: newZoom } : {}) } });
       await qc.invalidateQueries({ queryKey: admonQuery.queryKey });
       toast.success(kind === "draft" ? "Guardado" : kind === "pass" ? "Listo, avanzó de etapa" : "Proceso cerrado");
       if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
@@ -210,6 +217,7 @@ function StageForm({ c, stage, editable, staff, evaluator }: { c: AdmonCandidate
             {stage === "screening" && <>
               <Input type="date" className="w-40" value={sfDate} onChange={(e) => setSfDate(e.target.value)} aria-label="Fecha del segundo filtro" title="Fecha del segundo filtro" />
               <Input type="time" step={300} className="w-32" value={sfTime} onChange={(e) => setSfTime(e.target.value)} aria-label="Hora del segundo filtro (Centroamérica)" title="Hora del segundo filtro (hora de Centroamérica)" />
+              {askZoom && <Input type="url" inputMode="url" className="w-72" value={sfZoom} onChange={(e) => setSfZoom(e.target.value)} placeholder={`Enlace de Zoom de ${picked?.name ?? ""} (falta)`} aria-label={`Enlace de Zoom de ${picked?.name ?? "el Gerente de Operaciones"}`} title="Este Gerente aún no tiene Zoom guardado; se guardará para sus próximas citas" />}
             </>}
             <Button variant="outline" className="border-destructive text-destructive" onClick={() => void run("fail")} disabled={!!busy}><X /> No pasa</Button>
             <Button onClick={() => void run("pass")} disabled={!!busy}><Check /> {stage === "technical" ? "Aprobar contratación" : "Pasa"}</Button>

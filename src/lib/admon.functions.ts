@@ -8,7 +8,7 @@ import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
 import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
-import { centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
+import { canSetAdmonZoom, centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
 export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<Database>, fullOnly = false) {
   const [{ data: roles, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
@@ -209,6 +209,8 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     nextInterviewer: z.string().uuid().optional(),
     // Second-filter appointment typed in Central America time; with it, the approval email goes out on "Pasa".
     secondFilter: z.object({ date: z.string(), time: z.string() }).optional(),
+    // Zoom of the chosen Operations Manager, kept only when that manager has none saved.
+    zoomLink: z.string().trim().max(300).regex(/^https:\/\/\S+$/, "El enlace de Zoom debe empezar con https://").optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
@@ -239,6 +241,12 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     }
     const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (data.finish === "pass" && data.stage === "screening" && data.zoomLink) {
+      try {
+        const { fillMissingAdmonZoom } = await import("./admon-stage-emails.server");
+        await fillMissingAdmonZoom(db, { interviewerId: data.nextInterviewer, typed: data.zoomLink, allowed: canSetAdmonZoom(access, context.userId, data.nextInterviewer), actorId: context.userId, actorEmail: email });
+      } catch { /* The decision is saved; the approval email below reports a missing link. */ }
+    }
     if (data.finish) await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.${data.finish}`, entityType: "admon_candidate", entityId: data.id, newValue: { stage: patch["stage"] } });
     // Candidate emails: thank-you on any "No pasa"; second-filter approval when screening passes with a date and time.
     const kind = data.finish === "fail" ? "thanks" as const : data.finish === "pass" && data.stage === "screening" && data.secondFilter ? "second_filter" as const : null;
