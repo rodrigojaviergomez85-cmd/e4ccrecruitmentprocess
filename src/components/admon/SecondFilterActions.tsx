@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarSync, Loader2 } from "lucide-react";
+import { CalendarSync, Loader2, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AdmonCandidate } from "@/lib/admon.functions";
 import { markAdmonNoShow, scheduleAdmonSecondFilter } from "@/lib/admon-stage-emails.functions";
-import { ZOOM_LINK_RE, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { ZOOM_LINK_RE, canMarkStageNoShow, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageNoShow, type NoShowStage } from "@/lib/admon-stage-emails";
 import { ZoomLinkField } from "./ZoomLinkField";
 
 /** Sets or moves the second-filter appointment and emails the candidate once per new time. */
@@ -70,21 +70,38 @@ export function SecondFilterDialog({ candidate: moving, onClose, interviewer, zo
   );
 }
 
-/** Records that the candidate missed the second filter; the server sends the follow-up email once per appointment. */
-export function useSecondFilterNoShow() {
+/** Records that the candidate missed the second or third filter; the server sends the follow-up email once per appointment. */
+export function useAdmonNoShow() {
   const mark = useServerFn(markAdmonNoShow);
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
-  async function noShow(c: AdmonCandidate) {
+  async function noShow(c: AdmonCandidate, stage: NoShowStage) {
     if (busy) return;
-    if (!confirm(`¿Marcar que ${c.full_name} NO se presentó?${c.email ? ` Se le enviará un correo de seguimiento a ${c.email} para reagendar.` : " No tiene correo guardado, así que no se enviará el seguimiento."}`)) return;
+    const already = Boolean(stageNoShow(c, stage).noShowAt);
+    const filter = stage === "technical" ? "tercer filtro" : "segundo filtro";
+    if (!confirm(already
+      ? `¿Enviar a ${c.email} el correo de seguimiento del No show en el ${filter}?`
+      : `¿Marcar que ${c.full_name} NO se presentó al ${filter}?${c.email ? ` Se le enviará un correo a ${c.email} para que responda o agende una nueva entrevista.` : " No tiene correo guardado, así que no se enviará el seguimiento."} Su proceso sigue abierto.`)) return;
     setBusy(c.id);
     try {
-      const r = await mark({ data: { id: c.id } });
+      const r = await mark({ data: { id: c.id, stage } });
       await qc.invalidateQueries({ queryKey: ["admon"] });
-      toast.success("Marcado como No show");
-      if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
+      if (!already) toast.success("Marcado como No show");
+      if (r.email) (r.email.status === "accepted" ? toast.success : r.email.status === "blocked" || r.email.status === "skipped" ? toast.warning : toast.error)(r.email.detail);
     } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); } finally { setBusy(null); }
   }
   return { busy, noShow };
+}
+
+/** Visible "No show" button for the candidate file: available once the appointment time has arrived. */
+export function NoShowButton({ candidate: c, stage }: { candidate: AdmonCandidate; stage: NoShowStage }) {
+  const { busy, noShow } = useAdmonNoShow();
+  const s = stageNoShow(c, stage);
+  if (s.noShowAt) return c.email ? <Button variant="outline" disabled={busy === c.id} onClick={() => void noShow(c, stage)}>{busy === c.id ? <Loader2 className="animate-spin" /> : <UserX />} Reenviar correo de No show</Button> : null;
+  const ready = canMarkStageNoShow(c, stage, Date.now());
+  return (
+    <Button variant="outline" disabled={!ready || busy === c.id} title={ready ? "Registra que no se presentó y le envía el correo para reagendar" : s.scheduledAt ? "Disponible cuando llegue la hora de la entrevista" : "Primero agenda la entrevista"} onClick={() => void noShow(c, stage)}>
+      {busy === c.id ? <Loader2 className="animate-spin" /> : <UserX />} No show
+    </Button>
+  );
 }

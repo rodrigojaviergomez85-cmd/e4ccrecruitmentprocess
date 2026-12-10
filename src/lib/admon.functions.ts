@@ -42,6 +42,7 @@ export type AdmonCandidate = {
   operations_scheduled_at?: string | null;
   operations_no_show_at?: string | null;
   technical_scheduled_at?: string | null;
+  technical_no_show_at?: string | null;
   source_lead_id?: string | null;
   dropout_reason?: "no_response" | "withdrew" | "no_show" | null;
   dropout_at?: string | null;
@@ -237,7 +238,7 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
         patch["operations_scheduled_at"] = data.secondFilter ? centralAmericaIso(data.secondFilter.date, data.secondFilter.time) : null;
         patch["operations_no_show_at"] = null;
       }
-      if (data.finish === "pass" && data.stage === "operations") { patch["technical_interviewer"] = data.nextInterviewer; patch["technical_scheduled_at"] = null; }
+      if (data.finish === "pass" && data.stage === "operations") { patch["technical_interviewer"] = data.nextInterviewer; patch["technical_scheduled_at"] = null; patch["technical_no_show_at"] = null; }
     }
     const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);

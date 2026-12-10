@@ -85,6 +85,8 @@ export type Activity = {
   id: string; kind: ActivityKind; candidateId: string | null; bookingId: string | null; bookingStatus: string | null;
   name: string; position: string; country: string; branch: string; phone: string; email: string;
   at: string | null; ownerId: string | null; status: ActivityStatus;
+  /** Booked on the public agenda after a second/third-filter no-show: a new date to confirm, not a finished first interview. */
+  rebooked?: boolean;
 };
 export type BookingLite = { id: string; full_name: string; email: string; phone: string; starts_at: string; status: string; lead_id: string | null };
 
@@ -115,10 +117,13 @@ export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs:
     if (c?.stage === "rejected" && !c.screening_decision) continue;
     // A missed booking of someone who was interviewed later is history, not something to reschedule.
     if (b.status === "no_show" && c?.screening_decision) continue;
-    const status: ActivityStatus = b.status === "no_show" ? "no_show" : c?.screening_decision ? "done" : b.status === "attended" ? "review" : timed(b.starts_at, nowMs);
+    // After a second/third-filter no-show the candidate may pick a new time on the public agenda: it is pending, not a finished first interview.
+    const missedAt = c?.stage === "operations" ? c.operations_no_show_at : c?.stage === "technical" ? c.technical_no_show_at : null;
+    const rebooked = b.status === "scheduled" && Boolean(missedAt) && new Date(b.starts_at).getTime() > new Date(missedAt as string).getTime();
+    const status: ActivityStatus = b.status === "no_show" ? "no_show" : rebooked ? timed(b.starts_at, nowMs) : c?.screening_decision ? "done" : b.status === "attended" ? "review" : timed(b.starts_at, nowMs);
     if (c) covered.add(c.id);
     out.push({
-      id: `b-${b.id}`, kind: "screening", bookingId: b.id, bookingStatus: b.status, at: b.starts_at, status, ownerId: c?.screening_by ?? null,
+      id: `b-${b.id}`, kind: "screening", bookingId: b.id, bookingStatus: b.status, at: b.starts_at, status, ownerId: c?.screening_by ?? null, ...(rebooked ? { rebooked: true } : {}),
       ...(c ? base(c) : { candidateId: null, name: b.full_name, position: bookingPosition, country: "", branch: "", phone: b.phone, email: b.email }),
     });
   }
@@ -135,7 +140,7 @@ export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs:
     if (c.technical_decision) out.push({ id: `t-${c.id}`, kind: "technical", bookingId: null, bookingStatus: null, at: c.technical_scheduled_at ?? c.technical_at, status: "done", ownerId: c.technical_interviewer, ...base(c) });
     else if (c.stage === "technical") out.push({
       id: `t-${c.id}`, kind: "technical", bookingId: null, bookingStatus: null, at: c.technical_scheduled_at ?? null, ownerId: c.technical_interviewer,
-      status: timed(c.technical_scheduled_at, nowMs), ...base(c),
+      status: c.technical_no_show_at ? "no_show" : timed(c.technical_scheduled_at, nowMs), ...base(c),
     });
   }
   return out.sort((a, b) => (a.at ? new Date(a.at).getTime() : Infinity) - (b.at ? new Date(b.at).getTime() : Infinity));
@@ -220,7 +225,7 @@ export function matchesCandidateFilter(c: C, key: string, v: Viewer, nowMs: numb
     case "all": return true;
     case "mine": return isMine(c, v);
     case "rejected": return c.stage === "rejected" && !c.dropout_at;
-    case "no_show": return c.stage === "operations" && Boolean(c.operations_no_show_at);
+    case "no_show": return (c.stage === "operations" && Boolean(c.operations_no_show_at)) || (c.stage === "technical" && Boolean(c.technical_no_show_at));
     case "refs": return trainingReady(c) && referenceState(c).state !== "review";
     case "ready": return trainingReady(c);
     case "started": return trainingStarted(c);

@@ -110,3 +110,24 @@ test("this month starts and ends at Central America midnight", () => {
   expect(new Date(to).toISOString()).toBe("2027-01-01T06:00:00.000Z");
   expect(periodRange("all", NOW)).toBe(null);
 });
+
+test("third-filter no-show waits to be rescheduled, is not late, and shows in the No show filter", () => {
+  const c = cand({ stage: "technical", screening_decision: "Pasa", operations_decision: "Pasa", technical_scheduled_at: "2026-12-08T15:00:00Z", technical_no_show_at: "2026-12-08T16:00:00Z" });
+  const [a] = buildActivities([c], [], NOW).filter((x) => x.kind === "technical");
+  expect(a.status).toBe("no_show");
+  expect(inAgendaView(a, "atrasadas", NOW)).toBe(false);
+  expect(matchesCandidateFilter(c, "no_show", viewer, NOW)).toBe(true);
+  expect(matchesCandidateFilter({ ...c, technical_no_show_at: null }, "no_show", viewer, NOW)).toBe(false);
+});
+
+test("a booking made after a filter no-show is a pending new date, not a finished first interview", () => {
+  const c = cand({ stage: "operations", screening_decision: "Pasa", operations_scheduled_at: "2026-12-08T15:00:00Z", operations_no_show_at: "2026-12-08T16:00:00Z" });
+  const list = buildActivities([c], [booking({ starts_at: "2026-12-10T15:00:00Z" })], NOW);
+  const b = list.find((x) => x.bookingId);
+  expect(b.status).toBe("scheduled");
+  expect(b.rebooked).toBe(true);
+  // The booking from before the no-show stays the completed first interview.
+  const old = buildActivities([c], [booking()], NOW).find((x) => x.bookingId);
+  expect(old.status).toBe("done");
+  expect(old.rebooked).toBeUndefined();
+});

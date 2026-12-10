@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AdmonCandidate } from "@/lib/admon.functions";
 import { scheduleAdmonThirdFilter } from "@/lib/admon-stage-emails.functions";
+import { NoShowButton } from "./SecondFilterActions";
 import { centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, thirdFilterSlot, type AdmonStageEmailRow } from "@/lib/admon-stage-emails";
 
 type Interviewer = { id: string; name: string; zoom: string };
@@ -109,9 +110,10 @@ export function AdmonThirdFilter({ candidate: c, editable, ...shared }: { candid
         <h2 className="flex items-center gap-2 font-semibold"><CalendarClock className="h-4 w-4" /> Tercer filtro{who ? ` con ${who}` : ""}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {c.technical_scheduled_at ? `Agendado: ${formatSecondFilterWhen(c.technical_scheduled_at)} (hora de Centroamérica). ${mailNote(c, shared.emails)}` : "Falta la fecha y la hora del tercer filtro."}
+          {c.technical_no_show_at ? " No show registrado: se le pidió responder o agendar de nuevo; usa Reagendar cuando tengas la nueva fecha." : ""}
         </p>
       </div>
-      {editable && <Button onClick={() => setOpen(true)}><CalendarSync /> {c.technical_scheduled_at ? "Reagendar" : "Agendar y enviar correo"}</Button>}
+      {editable && <div className="flex flex-wrap gap-2">{c.technical_scheduled_at && <NoShowButton candidate={c} stage="technical" />}<Button onClick={() => setOpen(true)}><CalendarSync /> {c.technical_scheduled_at ? "Reagendar" : "Agendar y enviar correo"}</Button></div>}
       {open && <ThirdFilterDialog candidate={c} onClose={() => setOpen(false)} emails={shared.emails} interviewers={shared.interviewers} canSetZoom={shared.canSetZoom} />}
     </section>
   );

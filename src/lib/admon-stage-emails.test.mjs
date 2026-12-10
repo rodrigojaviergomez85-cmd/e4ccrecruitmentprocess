@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildRescheduledEmail, buildNoShowEmail, canMarkNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, secondFilterEmailPlan } from "./admon-stage-emails.ts";
+import { buildRescheduledEmail, buildNoShowEmail, canMarkStageNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, secondFilterEmailPlan } from "./admon-stage-emails.ts";
 
 const ZOOM = "https://zoom.us/j/94385056876";
 test("second-filter time is typed and shown in Central America time", () => {
@@ -36,10 +36,10 @@ test("one email per candidate and appointment: same time is blocked, a new time 
 
 const NOW = new Date("2026-12-04T17:00:00.000Z").getTime(); // viernes 4 dic, 11:00 a. m. Centroamérica
 test("no-show only once the interview time has arrived, and only once per appointment", () => {
-  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z" }, NOW)).toBe(true);
-  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T17:30:00.000Z" }, NOW)).toBe(false);
-  expect(canMarkNoShow({ operations_scheduled_at: null }, NOW)).toBe(false);
-  expect(canMarkNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z", operations_no_show_at: "2026-12-04T16:50:00.000Z" }, NOW)).toBe(false);
+  expect(canMarkStageNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z" }, "operations", NOW)).toBe(true);
+  expect(canMarkStageNoShow({ operations_scheduled_at: "2026-12-04T17:30:00.000Z" }, "operations", NOW)).toBe(false);
+  expect(canMarkStageNoShow({ operations_scheduled_at: null }, "operations", NOW)).toBe(false);
+  expect(canMarkStageNoShow({ operations_scheduled_at: "2026-12-04T16:30:00.000Z", operations_no_show_at: "2026-12-04T16:50:00.000Z" }, "operations", NOW)).toBe(false);
 });
 test("no-show follow-up invites the candidate to reschedule and is keyed to that appointment", () => {
   const m = buildNoShowEmail({ fullName: "César Baltodano", position: "AGENTE DE VENTAS", interviewer: "Christian Orellana", scheduledIso: "2026-12-04T17:30:00.000Z" });
@@ -145,4 +145,23 @@ test("Recruitment fills in any interviewer's Zoom; an Operations Manager only th
   expect(canSetAdmonZoom({ operationsOnly: true }, "steven", "steven")).toBe(true);
   expect(canSetAdmonZoom({ operationsOnly: true }, "me", "steven")).toBe(false);
   expect(canSetAdmonZoom({ operationsOnly: true }, "me", null)).toBe(false);
+});
+
+test("third-filter no-show follows the same rule and uses its own appointment, not the second filter's", () => {
+  const c = { operations_scheduled_at: "2026-12-01T16:30:00.000Z", technical_scheduled_at: "2026-12-04T17:30:00.000Z" };
+  expect(canMarkStageNoShow(c, "technical", NOW)).toBe(false);
+  expect(canMarkStageNoShow({ ...c, technical_scheduled_at: "2026-12-04T16:30:00.000Z" }, "technical", NOW)).toBe(true);
+  expect(canMarkStageNoShow({ technical_scheduled_at: "2026-12-04T16:30:00.000Z", technical_no_show_at: "2026-12-04T16:50:00.000Z" }, "technical", NOW)).toBe(false);
+  expect(stageEmailKey("third_no_show", "c1", "2026-12-04T16:30:00.000Z")).not.toBe(stageEmailKey("no_show", "c1", "2026-12-04T16:30:00.000Z"));
+});
+test("no-show email asks the candidate to reply or book a new interview on the agenda link", () => {
+  const link = "https://e4ccrecruitmentprocess.lovable.app/agendar/atencion-al-cliente";
+  const second = buildNoShowEmail({ fullName: "Ana", position: "AGENTE DE VENTAS", interviewer: "Steven Cruz", scheduledIso: "2026-12-04T17:30:00.000Z", bookingLink: link });
+  const third = buildNoShowEmail({ fullName: "Ana", position: "AGENTE DE VENTAS", interviewer: "Patricia Ventura", scheduledIso: "2026-12-04T17:30:00.000Z", filter: "third", bookingLink: link });
+  for (const m of [second, third]) { expect(m.html).toContain("responde a este correo"); expect(m.html).toContain(`href="${link}"`); }
+  expect(second.subject).toContain("segundo filtro");
+  expect(third.subject).toContain("tercer filtro");
+  expect(third.html).toContain("Patricia Ventura, de nuestra Gerencia de Ventas");
+  // Without an agenda link the email still asks for a reply and carries no broken link.
+  expect(buildNoShowEmail({ fullName: "Ana", position: "", interviewer: "", scheduledIso: "2026-12-04T17:30:00.000Z", filter: "third" }).html).not.toContain("href=");
 });

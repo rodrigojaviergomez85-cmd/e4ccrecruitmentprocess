@@ -97,3 +97,4 @@
 - [x] Training Tracker: selector manual de requisición (wave, fecha pedida y cupos libres) y turno AM/PM/FULL TIME tomado del convenio; visto en pantalla sin guardar cambios en candidatos reales.
 - [x] Training Tracker: turno calculado con horario de clases del convenio, no training; 25 pruebas y columna Online/presencial verificadas con sesión de Kenia sin guardar cambios reales.
 - [x] Training Tracker: horario completo al hacer clic en el turno y requisiciones limitadas a la sucursal seleccionada; San Marcos, apertura/cierre y celular verificados sin guardar datos reales; 28 pruebas aprobadas.
+- [x] ADMON: botón No show en segundo y tercer filtro (expediente, Pipeline, Agenda) con correo para responder o agendar en el link de Agenda ADMON; probado con dos candidatos TEST PHASE 2 (correos aceptados) y eliminados.

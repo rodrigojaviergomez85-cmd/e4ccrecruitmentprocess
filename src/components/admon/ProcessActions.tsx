@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MoreHorizontal, PhoneOff, UserX } from "lucide-react";
+import { CalendarX, Loader2, MoreHorizontal, PhoneOff, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,10 +11,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { closeAdmonProcess, type AdmonCandidate } from "@/lib/admon.functions";
 import { ADMON_DROPOUT_REASON_LABELS, type AdmonDropoutReason } from "@/lib/admon";
 import type { Activity } from "@/lib/admon-board";
+import { canMarkStageNoShow, stageNoShow } from "@/lib/admon-stage-emails";
+import { useAdmonNoShow } from "./SecondFilterActions";
 
 type CloseInput = { reason: AdmonDropoutReason; note: string };
 
-/** No-show closes and sends thanks; other Dropouts close silently. Rescheduling stays a separate action. */
+/** "No show" keeps the process open and asks the candidate to rebook; "No se conectó" closes it with thanks; other Dropouts close silently. */
 export function AdmonProcessActions({ candidate: c, activity, canAct }: {
   candidate: AdmonCandidate; activity: Activity | undefined; canAct: boolean;
 }) {
@@ -29,6 +31,10 @@ export function AdmonProcessActions({ candidate: c, activity, canAct }: {
   const secondNoShow = c.stage === "operations" && canAct && activity?.kind === "operations" && appointmentArrived;
   const thirdNoShow = c.stage === "technical" && canAct && activity?.kind === "technical" && appointmentArrived;
   const canNoShow = firstNoShow || secondNoShow || thirdNoShow;
+  const followUp = useAdmonNoShow();
+  const filterStage = c.stage === "operations" || c.stage === "technical" ? c.stage : null;
+  // Second and third filter: record the no-show (or resend its follow-up) without closing the process.
+  const canFollowUp = Boolean(filterStage) && canAct && (canMarkStageNoShow(c, filterStage as "operations", Date.now()) || (Boolean(stageNoShow(c, filterStage as "operations").noShowAt) && Boolean(c.email)));
   const dropout = useMutation({
     mutationFn: (input: CloseInput) => close({ data: { id: c.id, ...input } }),
     onSuccess: async (r) => {
@@ -54,8 +60,9 @@ export function AdmonProcessActions({ candidate: c, activity, canAct }: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Acciones de proceso de ${c.full_name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {canNoShow && <DropdownMenuItem disabled={dropout.isPending} onSelect={markNoShow}><PhoneOff /> No se conectó</DropdownMenuItem>}
-          {canNoShow && <DropdownMenuSeparator />}
+          {canFollowUp && filterStage && <DropdownMenuItem disabled={followUp.busy === c.id} onSelect={() => void followUp.noShow(c, filterStage)}><CalendarX /> {stageNoShow(c, filterStage).noShowAt ? "Reenviar correo de No show" : "No show · correo para reagendar"}</DropdownMenuItem>}
+          {canNoShow && <DropdownMenuItem disabled={dropout.isPending} onSelect={markNoShow}><PhoneOff /> No se conectó · cerrar proceso</DropdownMenuItem>}
+          {(canNoShow || canFollowUp) && <DropdownMenuSeparator />}
           <DropdownMenuItem className="text-destructive" onSelect={() => setCloseOpen(true)}><UserX /> No continuará</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -6,9 +6,9 @@ import { CalendarDays, ChevronLeft, ChevronRight, List, MoreHorizontal, Settings
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useSecondFilterNoShow } from "@/components/admon/SecondFilterActions";
+import { useAdmonNoShow } from "@/components/admon/SecondFilterActions";
 import { setAdmonBookingStatus, startAdmonBookingScreening } from "@/lib/admon-agenda.functions";
-import { canMarkNoShow } from "@/lib/admon-stage-emails";
+import { canMarkStageNoShow } from "@/lib/admon-stage-emails";
 import { ACTIVITY_STATUS_LABELS, AGENDA_VIEWS, KIND_LABELS, activityMatchesFilters, activityMine, caDay, inAgendaView, type Activity, type AgendaView } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
 import { ACTIVITY_TONE, Chip, Empty, fmtDay, fmtTime, selectSm, actionCls, tdCls, thCls, type BoardCtx } from "./shared";
@@ -59,7 +59,7 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
           {!viewer.operationsOnly && <Button variant="outline" size="sm" asChild><Link to="/admon/agenda"><Settings2 /> Disponibilidad y link</Link></Button>}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Hora de Centroamérica · una cita vencida sin resultado aparece como atrasada, no como No show.{bookingsLoading ? " Cargando primeras entrevistas…" : ""}</p>
+      <p className="text-xs text-muted-foreground">Hora de Centroamérica · una cita vencida sin resultado aparece como atrasada; el No show de Filtro 2 y 3 se registra desde «⋯» y envía el correo para reagendar.{bookingsLoading ? " Cargando primeras entrevistas…" : ""}</p>
 
       {mode !== "list" ? <Calendar mode={mode} items={scoped.filter((a) => a.at && a.status !== "unscheduled")} now={now} onOpen={(a) => a.candidateId && ctx.openCandidate(a.candidateId)} />
         : rows.length === 0 ? <Empty>{EMPTY[view]}</Empty> : (
@@ -77,7 +77,7 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
                     </td>
                     <td className={tdCls}>{a.position || "—"}</td>
                     <td className={tdCls}>{[a.country, a.branch].filter(Boolean).join(" · ") || "—"}</td>
-                    <td className={cn(tdCls, "whitespace-nowrap")}>{KIND_LABELS[a.kind]}</td>
+                    <td className={cn(tdCls, "whitespace-nowrap")}>{a.rebooked ? "Nueva cita tras No show · agenda de Reclutamiento" : KIND_LABELS[a.kind]}</td>
                     <td className={tdCls}>{ctx.names.get(a.ownerId ?? "") ?? (a.kind === "screening" ? "Reclutamiento" : "Sin asignar")}</td>
                     <td className={tdCls}><Chip tone={ACTIVITY_TONE[a.status]}>{ACTIVITY_STATUS_LABELS[a.status]}</Chip></td>
                     <td className={cn(tdCls, actionCls)}><RowActions a={a} ctx={ctx} meetingLink={meetingLink} /></td>
@@ -95,7 +95,7 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
 function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meetingLink: string }) {
   const qc = useQueryClient();
   const setStatus = useServerFn(setAdmonBookingStatus);
-  const { busy, noShow } = useSecondFilterNoShow();
+  const { busy, noShow } = useAdmonNoShow();
   const booking = useMutation({
     mutationFn: (status: "scheduled" | "canceled" | "attended" | "no_show") => setStatus({ data: { id: a.bookingId as string, status } }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["admon-agenda"] }); toast.success("Entrevista actualizada"); },
@@ -118,8 +118,8 @@ function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meeti
           {c && <DropdownMenuItem asChild><Link to="/admon/$id" params={{ id: c.id }}>Ver expediente</Link></DropdownMenuItem>}
           {c && <DropdownMenuItem onSelect={() => ctx.openCandidate(c.id)}>Ver detalles y contacto</DropdownMenuItem>}
           {c && stageKind && canAct && <DropdownMenuItem onSelect={() => ctx.schedule(c, stageKind)}>{a.at ? "Reagendar" : "Agendar"}</DropdownMenuItem>}
-          {c && a.kind === "operations" && canAct && (canMarkNoShow(c, ctx.now) || (a.status === "no_show" && c.email)) && (
-            <DropdownMenuItem disabled={busy === c.id} onSelect={() => void noShow(c)}>{a.status === "no_show" ? "Enviar seguimiento de No show" : "Registrar No show"}</DropdownMenuItem>
+          {c && stageKind && !a.bookingId && canAct && (canMarkStageNoShow(c, stageKind, ctx.now) || (a.status === "no_show" && c.email)) && (
+            <DropdownMenuItem disabled={busy === c.id} onSelect={() => void noShow(c, stageKind)}>{a.status === "no_show" ? "Enviar seguimiento de No show" : "Registrar No show"}</DropdownMenuItem>
           )}
           {canBook && <>
             <DropdownMenuSeparator />

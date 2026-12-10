@@ -1,5 +1,5 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
-export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled";
+export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled" | "third_no_show";
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
@@ -82,11 +82,18 @@ export function buildThanksEmail(o: { fullName: string; position: string }) {
   };
 }
 
-/** Follow-up for a candidate who missed the second filter: invites a reply to reschedule, nothing internal. */
-export function buildNoShowEmail(o: { fullName: string; position: string; interviewer: string; scheduledIso: string }) {
+/** Follow-up for a candidate who missed the second or third filter: invites a reply or a new booking, nothing internal. */
+export function buildNoShowEmail(o: { fullName: string; position: string; interviewer: string; scheduledIso: string; filter?: "second" | "third"; bookingLink?: string | null }) {
+  const third = o.filter === "third";
+  const name = third ? "tercer filtro" : "segundo filtro";
+  const withWho = o.interviewer ? (third ? ` con ${escapeHtml(o.interviewer)}, de nuestra Gerencia de Ventas` : ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}`) : "";
+  const link = o.bookingLink && ZOOM_LINK_RE.test(o.bookingLink) ? escapeHtml(o.bookingLink) : "";
+  const next = link
+    ? `<b>responde a este correo</b> o <b>agenda una nueva entrevista en este enlace</b>: <a href="${link}">${link}</a>. Con eso retomamos tu proceso.`
+    : `<b>responde a este correo</b> y con gusto coordinamos una nueva fecha y hora.`;
   return {
-    subject: "E4CC — Te esperamos en tu segundo filtro: ¿reagendamos?",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te esperábamos en tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, programado para el <b>${escapeHtml(formatSecondFilterWhen(o.scheduledIso))}</b> (hora de Centroamérica), y no pudimos contar con tu participación.</p><p>Sabemos que pueden surgir imprevistos. Si todavía te interesa continuar con tu proceso en E4CC, <b>responde a este correo</b> y con gusto coordinamos una nueva fecha y hora.</p><p>Quedamos atentos a tu respuesta.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    subject: `E4CC — Te esperamos en tu ${name}: ¿reagendamos?`,
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te esperábamos en tu ${name}${withWho}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, programado para el <b>${escapeHtml(formatSecondFilterWhen(o.scheduledIso))}</b> (hora de Centroamérica), y no pudimos contar con tu participación.</p><p>Sabemos que pueden surgir imprevistos. Si todavía te interesa continuar con tu proceso en E4CC, ${next}</p><p>Quedamos atentos a tu respuesta.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 
@@ -137,9 +144,16 @@ export function groupThirdFilterAgenda<T extends { technical_scheduled_at?: stri
   return { days: g.days.map((d) => ({ ...d, items: d.items.map((x) => x.c) })), unscheduled: g.unscheduled.map((x) => x.c) };
 }
 
-/** A no-show can only be recorded once the appointment time has arrived, and only once per appointment. */
-export function canMarkNoShow(c: { operations_scheduled_at?: string | null; operations_no_show_at?: string | null }, nowMs: number) {
-  return Boolean(c.operations_scheduled_at) && !c.operations_no_show_at && new Date(c.operations_scheduled_at as string).getTime() <= nowMs;
+export type NoShowStage = "operations" | "technical";
+type NoShowDates = { operations_scheduled_at?: string | null; operations_no_show_at?: string | null; technical_scheduled_at?: string | null; technical_no_show_at?: string | null };
+/** The appointment and no-show mark of the second (operations) or third (technical) filter. */
+export function stageNoShow(c: NoShowDates, stage: NoShowStage) {
+  return stage === "operations" ? { scheduledAt: c.operations_scheduled_at ?? null, noShowAt: c.operations_no_show_at ?? null } : { scheduledAt: c.technical_scheduled_at ?? null, noShowAt: c.technical_no_show_at ?? null };
+}
+/** Same rule for both filters: only once the appointment time has arrived, and only once per appointment. */
+export function canMarkStageNoShow(c: NoShowDates, stage: NoShowStage, nowMs: number) {
+  const s = stageNoShow(c, stage);
+  return Boolean(s.scheduledAt) && !s.noShowAt && new Date(s.scheduledAt as string).getTime() <= nowMs;
 }
 
 /** "10:30 a. m." in Central America time. */

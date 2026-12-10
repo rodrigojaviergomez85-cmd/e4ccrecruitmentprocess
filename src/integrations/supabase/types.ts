@@ -218,6 +218,7 @@ export type Database = {
           technical_at: string | null
           technical_decision: string | null
           technical_interviewer: string | null
+          technical_no_show_at: string | null
           technical_scheduled_at: string | null
           training_comment: string
           training_status: string
@@ -260,6 +261,7 @@ export type Database = {
           technical_at?: string | null
           technical_decision?: string | null
           technical_interviewer?: string | null
+          technical_no_show_at?: string | null
           technical_scheduled_at?: string | null
           training_comment?: string
           training_status?: string
@@ -301,6 +303,7 @@ export type Database = {
           technical_at?: string | null
           technical_decision?: string | null
           technical_interviewer?: string | null
+          technical_no_show_at?: string | null
           technical_scheduled_at?: string | null
           training_comment?: string
           training_status?: string

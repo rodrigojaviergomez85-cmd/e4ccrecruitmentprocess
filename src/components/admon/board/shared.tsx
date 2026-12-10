@@ -42,6 +42,7 @@ export function candidateState(c: AdmonCandidate): { label: string; tone: Tone }
     return { label: "Aprobó 3 filtros · por iniciar Training", tone: "orange" };
   }
   if (c.stage === "operations") return c.operations_no_show_at ? { label: "Filtro 2 · No show, por reagendar", tone: "gray" } : { label: "Filtro 2 · Operaciones", tone: "blue" };
+  if (c.stage === "technical" && c.technical_no_show_at) return { label: "Filtro 3 · No show, por reagendar", tone: "gray" };
   return c.stage === "technical" ? { label: "Filtro 3 · Técnica", tone: "blue" } : { label: "Filtro 1 · Screening", tone: "blue" };
 }
 

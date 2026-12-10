@@ -21,6 +21,7 @@ export function CandidatePanel({ id, ctx, onClose }: { id: string | null; ctx: B
     { at: c.operations_no_show_at, text: "Filtro 2: No show" },
     { at: c.operations_at, text: `Filtro 2: ${c.operations_decision ?? "sin resultado"}${who(c.operations_interviewer) ? ` · ${who(c.operations_interviewer)}` : ""}` },
     { at: c.technical_scheduled_at, text: `Filtro 3 agendado${who(c.technical_interviewer) ? ` con ${who(c.technical_interviewer)}` : ""}` },
+    { at: c.technical_no_show_at, text: "Filtro 3: No show" },
     { at: c.technical_at, text: `Filtro 3: ${c.technical_decision ?? "sin resultado"}${who(c.technical_interviewer) ? ` · ${who(c.technical_interviewer)}` : ""}` },
     { at: c.dropout_at, text: `Dropout: ${dropoutLabel(c) ?? "No continuará"}${c.dropout_note ? ` · ${c.dropout_note}` : ""}${who(c.dropout_by ?? null) ? ` · ${who(c.dropout_by ?? null)}` : ""}` },
   ].filter((s) => s.at).sort((a, b) => new Date(a.at as string).getTime() - new Date(b.at as string).getTime());

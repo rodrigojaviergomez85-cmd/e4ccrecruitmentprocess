@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff } from "./admon.functions";
 import { canEditAdmonStage, canSeeAdmonCandidate } from "./admon";
-import { canMarkNoShow, canSetAdmonZoom, centralAmericaIso, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
+import { canMarkStageNoShow, canSetAdmonZoom, stageNoShow, centralAmericaIso, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
 
 const zoomLink = z.string().trim().max(300).regex(/^https:\/\/\S+$/, "El enlace de Zoom debe empezar con https://").optional();
 
@@ -63,7 +63,8 @@ export const scheduleAdmonThirdFilter = createServerFn({ method: "POST" }).middl
       if (zoomError) throw new Error("No se pudo guardar el enlace de Zoom.");
     }
     const previous = { at: c.technical_scheduled_at ? new Date(c.technical_scheduled_at).toISOString() : null, interviewer: c.technical_interviewer };
-    const { error: saveError } = await db.from("admon_candidates").update({ technical_scheduled_at: at, technical_interviewer: data.interviewer }).eq("id", data.id).eq("stage", "technical");
+    // A new appointment time clears a previous no-show so the interview is pending again.
+    const { error: saveError } = await db.from("admon_candidates").update({ technical_scheduled_at: at, technical_interviewer: data.interviewer, ...(previous.at !== at ? { technical_no_show_at: null } : {}) }).eq("id", data.id).eq("stage", "technical");
     if (saveError) throw new Error("No se pudo guardar la fecha.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: previous.at ? "admon.third_filter.reschedule" : "admon.third_filter.schedule", entityType: "admon_candidate", entityId: data.id, oldValue: previous, newValue: { at, interviewer: data.interviewer } });
@@ -91,25 +92,29 @@ export const sendAdmonThanks = createServerFn({ method: "POST" }).middleware([re
     return requestAdmonStageEmail(db, { candidateId: data.id, kind: "thanks", actorId: context.userId, actorEmail: email });
   });
 
-/** The interviewer (or Recruitment) records that the candidate missed the second filter; the follow-up email goes out once. */
+/** The interviewer (or Recruitment) records that the candidate missed the second or third filter; the follow-up email goes out once per appointment. */
 export const markAdmonNoShow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), stage: z.enum(["operations", "technical"]).default("operations") }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
-    const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at, operations_no_show_at`).eq("id", data.id).single();
+    const third = data.stage === "technical";
+    const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at, operations_no_show_at, technical_scheduled_at, technical_no_show_at`).eq("id", data.id).single();
     if (error || !c || !canSeeAdmonCandidate(access, context.userId, c as never)) throw new Error("Candidato no encontrado.");
-    if (c.stage !== "operations") throw new Error("El candidato no está en el segundo filtro.");
-    if (!canEditAdmonStage(access, context.userId, "operations", c as never)) throw new Error("Solo puedes marcar tus propias entrevistas.");
-    if (!c.operations_no_show_at) {
-      if (!canMarkNoShow(c, Date.now())) throw new Error("Solo puedes marcar No show cuando ya llegó la hora de la entrevista.");
-      const { error: saveError } = await db.from("admon_candidates").update({ operations_no_show_at: new Date().toISOString() }).eq("id", data.id).eq("stage", "operations");
+    if (c.stage !== data.stage) throw new Error(`El candidato no está en el ${third ? "tercer" : "segundo"} filtro.`);
+    if (!canEditAdmonStage(access, context.userId, data.stage, c as never)) throw new Error("Solo puedes marcar tus propias entrevistas.");
+    const current = stageNoShow(c, data.stage);
+    if (!current.noShowAt) {
+      if (!canMarkStageNoShow(c, data.stage, Date.now())) throw new Error("Solo puedes marcar No show cuando ya llegó la hora de la entrevista.");
+      // Conditional on the still-empty mark, so two clicks record one no-show.
+      const { error: saveError } = await db.from("admon_candidates").update({ [third ? "technical_no_show_at" : "operations_no_show_at"]: new Date().toISOString() } as never)
+        .eq("id", data.id).eq("stage", data.stage).is(third ? "technical_no_show_at" : "operations_no_show_at", null);
       if (saveError) throw new Error("No se pudo guardar.");
       const { writeAudit } = await import("./audit.server");
-      await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.second_filter.no_show", entityType: "admon_candidate", entityId: data.id, newValue: { scheduled_at: c.operations_scheduled_at } });
+      await writeAudit(db, { actorId: context.userId, actorEmail: email, action: third ? "admon.third_filter.no_show" : "admon.second_filter.no_show", entityType: "admon_candidate", entityId: data.id, newValue: { scheduled_at: current.scheduledAt } });
     }
     try {
       const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
-      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: "no_show", actorId: context.userId, actorEmail: email }) };
+      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: third ? "third_no_show" : "no_show", actorId: context.userId, actorEmail: email }) };
     } catch (e) {
       // The no-show is already saved; report the email problem instead of failing.
       return { ok: true, email: { status: "failed" as const, detail: e instanceof Error ? e.message : "No se pudo solicitar el correo." } };

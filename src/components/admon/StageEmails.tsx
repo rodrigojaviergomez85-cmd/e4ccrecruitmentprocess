@@ -10,6 +10,7 @@ import type { AdmonCandidate } from "@/lib/admon.functions";
 import { scheduleAdmonSecondFilter, sendAdmonThanks } from "@/lib/admon-stage-emails.functions";
 import { ZOOM_LINK_RE, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, type AdmonStageEmailRow } from "@/lib/admon-stage-emails";
 import { ZoomLinkField } from "./ZoomLinkField";
+import { NoShowButton } from "./SecondFilterActions";
 
 const STATUS: Record<string, string> = { accepted: "Correo solicitado", sent: "Correo enviado", requesting: "Correo en revisión", failed: "El correo falló" };
 const when = (iso: string) => new Date(iso).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
@@ -49,6 +50,7 @@ export function AdmonSecondFilter({ candidate: c, interviewer, zoom, canSetZoom,
       <p className="mt-1 text-sm text-muted-foreground">
         {c.operations_scheduled_at ? `Agendado: ${formatSecondFilterWhen(c.operations_scheduled_at)} (hora de Centroamérica).` : "Falta la fecha y la hora del segundo filtro."}
         {mail ? ` ${STATUS[mail.status] ?? mail.status} el ${when(mail.requested_at)}.` : c.operations_scheduled_at ? " Aún no se ha enviado el correo de aprobado." : ""}
+        {c.operations_no_show_at ? " No show registrado: se le pidió responder o agendar de nuevo; guarda la nueva fecha cuando la tengas." : ""}
       </p>
       {c.operations_interviewer && (editable || !zoom) && <div className="mt-3 max-w-xl"><ZoomLinkField id="sf-zoom" name={interviewer} zoom={zoom} canSet={editable && canSetZoom} value={typedZoom} onChange={setTypedZoom} /></div>}
       {editable && (
@@ -57,6 +59,7 @@ export function AdmonSecondFilter({ candidate: c, interviewer, zoom, canSetZoom,
           <div><Label htmlFor="sf-time" className="text-xs">Hora (Centroamérica)</Label><Input id="sf-time" type="time" step={300} className="w-32 bg-background" value={time} onChange={(e) => setTime(e.target.value)} /></div>
           <Button variant="outline" onClick={() => void run(false)} disabled={!!busy}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Guardar fecha</Button>
           <Button onClick={() => void run(true)} disabled={!!busy || blocked}>{busy === "send" ? <Loader2 className="animate-spin" /> : <Mail />} {blocked ? "Correo ya solicitado" : "Enviar correo de aprobado"}</Button>
+          {c.operations_scheduled_at && <NoShowButton candidate={c} stage="operations" />}
         </div>
       )}
     </section>
