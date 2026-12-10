@@ -135,10 +135,24 @@ describe("Training shift and requisition choice", () => {
   test("Requisition choices: same LOB, own wave first, with free spots per request date", () => {
     const spot = (group, waveStart, requestDate) => ({ group, waveStart, requestDate, spotType: "NEEDED", agreedSchedule: "", branch: "" });
     const spots = [spot("NICARAGUA", "2026-12-07", "2026-11-20"), spot("NICARAGUA", "2026-12-07", "2026-11-20"), spot("NICARAGUA", "2026-12-20", "2026-12-01"), spot("ONLINE", "2026-12-07", "2026-11-20")];
-    expect(requisitionOptions(spots, [spots[1]], "NICARAGUA", "2026-12-07")).toEqual([
+    for (const s of spots) s.branch = "Masaya";
+    expect(requisitionOptions(spots, [spots[1]], "NICARAGUA", "2026-12-07", "Masaya")).toEqual([
       { key: "2026-12-07|2026-11-20", waveStart: "2026-12-07", requestDate: "2026-11-20", total: 2, open: 1 },
       { key: "2026-12-20|2026-12-01", waveStart: "2026-12-20", requestDate: "2026-12-01", total: 1, open: 0 },
     ]);
-    expect(requisitionOptions(spots, [], "NICARAGUA", "2026-12-09").map((o) => o.waveStart)).toEqual(["2026-12-20", "2026-12-07"]);
+    expect(requisitionOptions(spots, [], "NICARAGUA", "2026-12-09", "Masaya").map((o) => o.waveStart)).toEqual(["2026-12-20", "2026-12-07"]);
+  });
+  test("San Marcos only lists and counts its own requisitions, not Lourdes or Merliot", () => {
+    const spot = (branch, waveStart, requestDate) => ({ group: "EL SALVADOR", branch, waveStart, requestDate, spotType: "NEEDED", agreedSchedule: "" });
+    const spots = [spot("San Marcos", "2026-12-07", "2026-11-30"), spot("San Marcos", "2026-12-07", "2026-11-30"), spot("Lourdes", "2026-12-07", "2026-11-30"), spot("Merliot", "2026-12-07", "2026-11-09"), spot("San Marcos", "2026-11-23", "2026-10-27")];
+    expect(requisitionOptions(spots, spots.slice(1), "EL SALVADOR", "2026-12-07", " san marcos ")).toEqual([
+      { key: "2026-12-07|2026-11-30", waveStart: "2026-12-07", requestDate: "2026-11-30", total: 2, open: 1 },
+      { key: "2026-11-23|2026-10-27", waveStart: "2026-11-23", requestDate: "2026-10-27", total: 1, open: 1 },
+    ]);
+  });
+  test("Branch aliases match and a missing branch does not list other branches", () => {
+    const spots = [{ group: "EL SALVADOR", branch: "Plaza Lourdes", waveStart: "2026-12-07", requestDate: "2026-11-30", spotType: "NEEDED", agreedSchedule: "" }];
+    expect(requisitionOptions(spots, spots, "EL SALVADOR", null, "Lourdes").length).toBe(1);
+    expect(requisitionOptions(spots, spots, "EL SALVADOR", null, null)).toEqual([]);
   });
 });

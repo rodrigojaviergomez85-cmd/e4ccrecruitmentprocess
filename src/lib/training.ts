@@ -1,5 +1,6 @@
 import { staffTier } from "./roles";
 import { ONLINE_FIXED } from "./agreements/constants";
+import { canonicalBranchName } from "./branches";
 
 export const TRAINING_GROUPS = ["ONLINE", "EL SALVADOR", "NICARAGUA", "GUATEMALA"] as const;
 export function trainingGroup(modality: string | null, countryCode: string | null) {
@@ -215,9 +216,11 @@ export function agreementSchedule(o: { online: boolean; managerClassSchedule?: s
 }
 
 export type RequisitionOption = { key: string; waveStart: string; requestDate: string; total: number; open: number };
-/** Requisitions of the candidate's LOB, one option per wave + request date; the candidate's own wave comes first, then the newest waves. */
-export function requisitionOptions(spots: SpotLite[], open: SpotLite[], group: string, waveStart: string | null): RequisitionOption[] {
-  const fits = (s: SpotLite): s is SpotLite & { waveStart: string; requestDate: string } => s.group === group && Boolean(s.waveStart) && Boolean(s.requestDate);
+/** Only the selected branch's requisitions in the same LOB; own wave first, then newest waves. */
+export function requisitionOptions(spots: SpotLite[], open: SpotLite[], group: string, waveStart: string | null, branch: string | null): RequisitionOption[] {
+  const normalizedBranch = canonicalBranchName(branch).toLowerCase();
+  if (!normalizedBranch) return [];
+  const fits = (s: SpotLite): s is SpotLite & { waveStart: string; requestDate: string } => s.group === group && canonicalBranchName(s.branch).toLowerCase() === normalizedBranch && Boolean(s.waveStart) && Boolean(s.requestDate);
   const out = new Map<string, RequisitionOption>();
   for (const s of spots) if (fits(s)) {
     const key = `${s.waveStart}|${s.requestDate}`;

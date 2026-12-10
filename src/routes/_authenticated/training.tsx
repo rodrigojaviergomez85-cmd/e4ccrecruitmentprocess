@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Check, Clock, Download, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,7 +76,7 @@ export const Route = createFileRoute("/_authenticated/training")({
 type Data = Awaited<ReturnType<typeof listTrainingRoster>>;
 type Row = Data["rows"][number];
 type Permissions = Omit<Data, "rows">;
-const NARROW: Record<string, string> = { "Reclutador": "min-w-24", "Sucursal": "min-w-20", "Año / Mes": "min-w-16", "Días restantes": "min-w-14", "Aprobado por Reclutamiento": "min-w-24", "Trainer": "min-w-24", "Turno (convenio)": "min-w-52", "Inicio de wave": "min-w-28", "Requisición": "min-w-64" };
+const NARROW: Record<string, string> = { "Reclutador": "min-w-24", "Sucursal": "min-w-20", "Año / Mes": "min-w-16", "Días restantes": "min-w-14", "Aprobado por Reclutamiento": "min-w-24", "Trainer": "min-w-24", "Turno (convenio)": "min-w-28", "Inicio de wave": "min-w-28", "Requisición": "min-w-64" };
 const daysUntil = (d: string | null) => d ? Math.ceil((new Date(`${d}T00:00:00`).getTime() - Date.now()) / 86400000) : null;
 const documentLabel = (d: string) => {
   if (d.length <= 30) return d;
@@ -224,7 +225,7 @@ function RosterRow({ row, docs, permissions: p, spots, open }: { row: Row; docs:
     } catch (e) { toast.error((e as Error).message); } finally { setSaving(false); }
   }
   const cell = "border-b border-r border-border px-2 py-1.5 align-top";
-  const reqOptions = requisitionOptions(spots, open, row.group, f.waveStart);
+  const reqOptions = requisitionOptions(spots, open, row.group, f.waveStart, f.branch);
   const reqValue = !f.requestDate ? "none" : (reqOptions.find((o) => o.requestDate === f.requestDate && o.waveStart === f.waveStart)?.key ?? "manual");
   const dateInput = (key: "waveStart" | "requestDate" | "hiringDate", label: string) => <Input type="date" aria-label={`${label} — ${row.fullName}`} value={f[key] ?? ""} disabled={!p.canEditTraining} onChange={(e) => setF({ ...f, [key]: e.target.value || null })} className="h-7 w-[118px] px-1.5 text-xs" />;
   const textInput = (key: "agreedSchedule" | "comments" | "referenceDetails", label: string, enabled: boolean) => <Input aria-label={`${label} — ${row.fullName}`} title={f[key]} value={f[key]} disabled={!enabled} onChange={(e) => setF({ ...f, [key]: e.target.value })} className="w-64" />;
@@ -334,9 +335,12 @@ function ShiftBadge({ schedule }: { schedule: string | null | undefined }) {
   return <span className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-bold ${s === "AM" ? "bg-primary/15 text-primary" : s === "PM" ? "bg-accent text-accent-foreground" : "bg-foreground text-background"}`}>{s}</span>;
 }
 
-/** Shift first, then the full schedule from the agreement on wrapped lines. */
+/** Keep the table compact; the full, read-only schedule opens on click. */
 function ScheduleSummary({ schedule }: { schedule: string }) {
-  return <div className="flex items-start gap-1.5"><ShiftBadge schedule={schedule} /><span className="min-w-0 whitespace-normal text-[11px] leading-snug text-muted-foreground">{schedule}</span></div>;
+  return <Popover>
+    <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label="Ver horario de clases" title="Ver horario de clases" className="h-7 gap-1.5 px-1.5"><ShiftBadge schedule={schedule} /><Clock className="h-3.5 w-3.5" />{!trainingShift(schedule) && <span className="text-xs">Horario</span>}</Button></PopoverTrigger>
+    <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] space-y-2 p-3"><p className="text-sm font-semibold">Horario de clases del convenio</p><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{schedule}</p></PopoverContent>
+  </Popover>;
 }
 
 function BranchSummary({ groups, rows, spots, open, secondFilter }: { groups: string[]; rows: { status: string; branch: string | null; modality: string | null; countryCode: string | null; agreedSchedule: string }[]; spots: { group: string; branch: string; agreedSchedule: string }[]; open: { group: string; branch: string; agreedSchedule: string }[]; secondFilter: { group: string; branch: string; schedule: string }[] }) {
