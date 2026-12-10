@@ -1,4 +1,5 @@
 /** ADMON hiring board: pure rules behind Overview, Agenda, Pipeline and Candidatos. Screens and tests share them. */
+import { admonBookingMatchesCandidate, admonDropoutStage } from "./admon";
 import type { AdmonCandidate } from "./admon.functions";
 
 export type AdmonSearch = {
@@ -100,8 +101,7 @@ const timed = (iso: string | null | undefined, nowMs: number): ActivityStatus =>
 export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs: number, bookingPosition = ""): Activity[] {
   const out: Activity[] = [];
   const base = (c: C) => ({ candidateId: c.id, name: c.full_name, position: c.position, country: c.country, branch: c.branch, phone: c.phone, email: c.email });
-  const fileOf = (b: BookingLite) => candidates.find((c) => (b.lead_id && c.source_lead_id === b.lead_id)
-    || (b.email && c.email.toLowerCase() === b.email.toLowerCase()) || (phone8(b.phone).length === 8 && phone8(c.phone) === phone8(b.phone)));
+  const fileOf = (b: BookingLite) => candidates.find((c) => admonBookingMatchesCandidate(b, c));
   const covered = new Set<string>();
   const person = (b: BookingLite) => b.email.toLowerCase() || phone8(b.phone);
   const latest = new Map<string, number>();
@@ -111,6 +111,8 @@ export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs:
     // The person booked again later: the earlier untouched booking was replaced, not missed.
     if (b.status === "scheduled" && person(b) && new Date(b.starts_at).getTime() < (latest.get(person(b)) ?? 0)) continue;
     const c = fileOf(b);
+    // A closed process has no pending interview, even if its old booking was never marked.
+    if (c?.stage === "rejected" && !c.screening_decision) continue;
     // A missed booking of someone who was interviewed later is history, not something to reschedule.
     if (b.status === "no_show" && c?.screening_decision) continue;
     const status: ActivityStatus = b.status === "no_show" ? "no_show" : c?.screening_decision ? "done" : b.status === "attended" ? "review" : timed(b.starts_at, nowMs);
@@ -217,12 +219,12 @@ export function matchesCandidateFilter(c: C, key: string, v: Viewer, nowMs: numb
   switch (key) {
     case "all": return true;
     case "mine": return isMine(c, v);
-    case "rejected": return c.stage === "rejected";
+    case "rejected": return c.stage === "rejected" && !c.dropout_at;
     case "no_show": return c.stage === "operations" && Boolean(c.operations_no_show_at);
     case "refs": return trainingReady(c) && referenceState(c).state !== "review";
     case "ready": return trainingReady(c);
     case "started": return trainingStarted(c);
-    case "dropout": return c.stage === "hired" && c.training_status === "dropout";
+    case "dropout": return Boolean(c.dropout_at) || (c.stage === "hired" && c.training_status === "dropout");
     case "interviewed": return c.screening_decision != null;
     case "f1": return c.screening_decision === "Pasa";
     case "f2": return c.operations_decision === "Pasa";
@@ -238,9 +240,9 @@ export function funnel(cohort: C[]): FunnelStep[] {
   const n = (f: (c: C) => boolean) => cohort.filter(f).length;
   const counts = [
     { key: "all", label: "Expedientes", count: cohort.length, stopped: 0 },
-    { key: "f1", label: "Aprobados Filtro 1", count: n((c) => c.screening_decision === "Pasa"), stopped: n((c) => c.screening_decision === "No pasa") },
-    { key: "f2", label: "Aprobados Filtro 2", count: n((c) => c.operations_decision === "Pasa"), stopped: n((c) => c.operations_decision === "No pasa") },
-    { key: "f3", label: "Aprobados Filtro 3", count: n((c) => c.technical_decision === "Pasa"), stopped: n((c) => c.technical_decision === "No pasa") },
+    { key: "f1", label: "Aprobados Filtro 1", count: n((c) => c.screening_decision === "Pasa"), stopped: n((c) => c.screening_decision === "No pasa" || admonDropoutStage(c) === "screening") },
+    { key: "f2", label: "Aprobados Filtro 2", count: n((c) => c.operations_decision === "Pasa"), stopped: n((c) => c.operations_decision === "No pasa" || admonDropoutStage(c) === "operations") },
+    { key: "f3", label: "Aprobados Filtro 3", count: n((c) => c.technical_decision === "Pasa"), stopped: n((c) => c.technical_decision === "No pasa" || admonDropoutStage(c) === "technical") },
     { key: "started", label: "Iniciaron Training", count: n(trainingStarted), stopped: n((c) => c.stage === "hired" && c.training_status === "dropout") },
   ];
   return counts.map((s, i) => {

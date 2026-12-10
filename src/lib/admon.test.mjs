@@ -17,7 +17,7 @@ tr("result filters: training approval requires passing the technical interview",
   assertR.equal(matchesResult({ screening_decision: "No pasa", operations_decision: null, technical_decision: null }, "passed_screening"), false);
 });
 
-import { admonAccess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate } from "./admon.ts";
+import { admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, admonDropoutStage, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, dropoutLabel } from "./admon.ts";
 const ops = admonAccess({ isStaff: false, isOperationsManager: true, isTechnicalInterviewer: false });
 const tech = admonAccess({ isStaff: false, isOperationsManager: false, isTechnicalInterviewer: true });
 const cand = (o) => ({ stage: "screening", screening_by: null, operations_interviewer: null, technical_interviewer: null, ...o });
@@ -46,6 +46,31 @@ tr("Sales Managers do not screen; other roles get no ADMON access", () => {
 tr("only Generalistas can record the ADMON polygraph", () => {
   assertR.equal(canEditAdmonPolygraph({ isGeneralista: true }), true);
   assertR.equal(canEditAdmonPolygraph({ isGeneralista: false }), false);
+});
+
+tr("only the person allowed to evaluate the current stage can close it as Dropout", () => {
+  assertR.equal(canCloseAdmonProcess(ops, "me", cand({ stage: "screening" })), true);
+  assertR.equal(canCloseAdmonProcess(ops, "me", cand({ stage: "operations", operations_interviewer: "me" })), true);
+  assertR.equal(canCloseAdmonProcess(ops, "me", cand({ stage: "operations", operations_interviewer: "other" })), false);
+  assertR.equal(canCloseAdmonProcess(ops, "me", cand({ stage: "rejected" })), false);
+  assertR.equal(canCloseAdmonProcess(tech, "me", cand({ stage: "technical", technical_interviewer: "other" })), true);
+});
+
+tr("a booking with a formatted phone matches the same candidate when closing reminders", () => {
+  const booking = { lead_id: null, email: "otro@example.com", phone: "+505 8159-9118" };
+  assertR.equal(admonBookingMatchesCandidate(booking, { source_lead_id: null, email: "archivo@example.com", phone: "50581599118" }), true);
+  assertR.equal(admonBookingMatchesCandidate(booking, { source_lead_id: null, email: "archivo@example.com", phone: "50570000000" }), false);
+});
+
+tr("Dropout reasons stay distinct from a failed interview and closed Dropouts cannot reopen a stage", () => {
+  assertR.equal(dropoutLabel({ dropout_at: "2026-12-10T15:00:00Z", dropout_reason: "no_response" }), "Dejó de contestar");
+  assertR.equal(dropoutLabel({ dropout_at: "2026-12-10T15:00:00Z", dropout_reason: "withdrew" }), "Dijo que no continuará");
+  assertR.equal(dropoutLabel({ dropout_at: null, dropout_reason: "no_response" }), null);
+  assertR.equal(admonDropoutStage({ stage: "rejected", screening_decision: "Pasa", operations_decision: null, technical_decision: null, dropout_at: "2026-12-10T15:00:00Z" }), "operations");
+  assertR.equal(admonDropoutSendsThanks("no_show"), true);
+  assertR.equal(admonDropoutSendsThanks("no_response"), false);
+  assertR.equal(admonDropoutSendsThanks("withdrew"), false);
+  assertR.equal(canReopenAdmonStage(ops, "me", "screening", cand({ stage: "rejected", screening_by: "me", dropout_at: "2026-12-10T15:00:00Z" })), false);
 });
 
 tr("Generalistas get the whole ADMON module without academic staff access", () => {

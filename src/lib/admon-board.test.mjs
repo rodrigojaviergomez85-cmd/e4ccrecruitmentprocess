@@ -89,6 +89,21 @@ test("logged reference calls wait for review instead of counting as approved", (
   expect(referenceState({ ...c, reference_calls: [{ result: "Positiva", comment: "" }, { result: "Negativa", comment: "" }] }).state).toBe("review");
 });
 
+test("a Dropout leaves active and late queues but stays in Desistimientos, not No aprobados", () => {
+  const dropped = cand({ stage: "rejected", dropout_at: "2026-12-09T17:00:00Z", dropout_reason: "no_response", training_status: "dropout" });
+  expect(matchesCandidateFilter(dropped, "active", viewer, NOW)).toBe(false);
+  expect(matchesCandidateFilter(dropped, "rejected", viewer, NOW)).toBe(false);
+  expect(matchesCandidateFilter(dropped, "dropout", viewer, NOW)).toBe(true);
+  expect(buildActivities([dropped], [booking()], NOW)).toEqual([]);
+});
+
+test("a Dropout counts as stopped at the filter where the process closed", () => {
+  const steps = funnel([cand({ stage: "rejected", screening_decision: "Pasa", dropout_at: "2026-12-09T17:00:00Z" })]);
+  expect(steps[1].stopped).toBe(0);
+  expect(steps[2].stopped).toBe(1);
+  expect(steps[2].open).toBe(0);
+});
+
 test("this month starts and ends at Central America midnight", () => {
   const [from, to] = periodRange("month", NOW);
   expect(new Date(from).toISOString()).toBe("2026-12-01T06:00:00.000Z");

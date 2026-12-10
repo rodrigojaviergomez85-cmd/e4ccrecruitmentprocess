@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -43,6 +43,10 @@ export type AdmonCandidate = {
   operations_no_show_at?: string | null;
   technical_scheduled_at?: string | null;
   source_lead_id?: string | null;
+  dropout_reason?: "no_response" | "withdrew" | "no_show" | null;
+  dropout_at?: string | null;
+  dropout_by?: string | null;
+  dropout_note?: string | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })
@@ -120,6 +124,65 @@ export const updateAdmonBasics = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Closes an active process as Dropout without changing any interview decision or emailing the candidate. */
+export const closeAdmonProcess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    id: z.string().uuid(),
+    reason: z.enum(["no_response", "withdrew", "no_show"]),
+    note: z.string().trim().max(500).default(""),
+  }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
+    const { data: current, error } = await db.from("admon_candidates")
+      .select("stage, screening_by, operations_interviewer, technical_interviewer, source_lead_id, email, phone, dropout_at")
+      .eq("id", data.id).single();
+    if (error || !current || !canSeeAdmonCandidate(access, context.userId, current as never)) throw new Error("Candidato no encontrado.");
+    if (!canCloseAdmonProcess(access, context.userId, current as never)) throw new Error("No tienes permiso para cerrar este proceso.");
+    const at = new Date().toISOString();
+    const { data: saved, error: saveError } = await db.from("admon_candidates").update({
+      stage: "rejected", training_status: "dropout", dropout_reason: data.reason, dropout_at: at,
+      dropout_by: context.userId, dropout_note: data.note || null,
+    } as never).eq("id", data.id).eq("stage", current.stage).is("dropout_at", null).select("id").maybeSingle();
+    if (saveError) throw new Error(saveError.message);
+    if (!saved) throw new Error("El proceso ya cambió; actualiza la página antes de continuar.");
+
+    // Cancel any active public booking so its pending email/WhatsApp reminders are skipped by the dispatcher.
+    const bookingFilters: string[] = [];
+    const candidatePhone = (current.phone ?? "").replace(/\D/g, "").slice(-8);
+    if (current.source_lead_id) bookingFilters.push(`lead_id.eq.${current.source_lead_id}`);
+    if (current.email) bookingFilters.push(`email.eq.${current.email.toLowerCase()}`);
+    // A suffix search finds formatted phone variants; the exact normalized comparison happens below.
+    if (candidatePhone.length === 8) bookingFilters.push(`phone.like.%${candidatePhone.slice(-4)}`);
+    let remindersStopped = true;
+    if (bookingFilters.length) {
+      const { data: possibleBookings, error: findError } = await db.from("admon_bookings")
+        .select("id, lead_id, email, phone").eq("status", "scheduled").or(bookingFilters.join(",")).limit(1000);
+      if (findError) remindersStopped = false;
+      const bookingIds = (possibleBookings ?? []).filter((b) => admonBookingMatchesCandidate(b, current)).map((b) => b.id);
+      if (!findError && bookingIds.length) {
+        const { error: bookingError } = await db.from("admon_bookings")
+          .update({ status: "canceled", status_by: context.userId, status_at: at }).in("id", bookingIds).eq("status", "scheduled");
+        if (bookingError) remindersStopped = false;
+      }
+    }
+    await writeAudit(db, {
+      actorId: context.userId, actorEmail: email, action: "admon.process.dropout", entityType: "admon_candidate", entityId: data.id,
+      oldValue: { stage: current.stage }, newValue: { stage: "rejected", reason: data.reason, note: data.note || null },
+    });
+    let emailResult: { status: string; detail: string } | null = null;
+    if (admonDropoutSendsThanks(data.reason)) {
+      try {
+        const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
+        emailResult = await requestAdmonStageEmail(db, { candidateId: data.id, kind: "thanks", actorId: context.userId, actorEmail: email });
+      } catch (e) {
+        // Closure is already saved; report delivery failure without reopening the process.
+        emailResult = { status: "failed", detail: e instanceof Error ? e.message : "No se pudo solicitar el correo de agradecimiento." };
+      }
+    }
+    return { ok: true, remindersStopped, email: emailResult };
+  });
+
 const answers = z.record(z.string().max(60), z.unknown()).refine((v) => JSON.stringify(v).length < 100_000, "Demasiado texto");
 
 export const saveAdmonStage = createServerFn({ method: "POST" })
@@ -181,8 +244,9 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), stage: z.enum(["screening", "operations", "technical"]) }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
-    const { data: current } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer, polygraph_status").eq("id", data.id).single();
+    const { data: current } = await db.from("admon_candidates").select("stage, screening_by, operations_interviewer, technical_interviewer, polygraph_status, dropout_at").eq("id", data.id).single();
     if (current?.polygraph_status === "failed") throw new Error("Un proceso cerrado por polígrafo no se puede reabrir.");
+    if (current?.dropout_at) throw new Error("Un proceso cerrado como Dropout no se puede reabrir desde una entrevista.");
     if (!current || !canReopenAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes reabrir tus propias entrevistas.");
     const { error } = await db.from("admon_candidates")
       .update({ stage: data.stage, [`${data.stage}_decision`]: null, [`${data.stage}_at`]: null } as never).eq("id", data.id);

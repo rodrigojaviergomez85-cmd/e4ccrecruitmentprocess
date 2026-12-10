@@ -2,7 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, CalendarSync, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { AdmonProcessActions } from "@/components/admon/ProcessActions";
 import { ACTIVITY_STATUS_LABELS, KIND_LABELS, daysInStage, nextActivity, ownerLabel } from "@/lib/admon-board";
+import { dropoutLabel } from "@/lib/admon";
 import { ACTIVITY_TONE, AgeChip, Chip, candidateState, fmtDay, fmtTime, type BoardCtx } from "./shared";
 
 /** Side panel with the essentials of a candidate, so nobody leaves the board for basic information. */
@@ -20,8 +22,10 @@ export function CandidatePanel({ id, ctx, onClose }: { id: string | null; ctx: B
     { at: c.operations_at, text: `Filtro 2: ${c.operations_decision ?? "sin resultado"}${who(c.operations_interviewer) ? ` · ${who(c.operations_interviewer)}` : ""}` },
     { at: c.technical_scheduled_at, text: `Filtro 3 agendado${who(c.technical_interviewer) ? ` con ${who(c.technical_interviewer)}` : ""}` },
     { at: c.technical_at, text: `Filtro 3: ${c.technical_decision ?? "sin resultado"}${who(c.technical_interviewer) ? ` · ${who(c.technical_interviewer)}` : ""}` },
+    { at: c.dropout_at, text: `Dropout: ${dropoutLabel(c) ?? "No continuará"}${c.dropout_note ? ` · ${c.dropout_note}` : ""}${who(c.dropout_by ?? null) ? ` · ${who(c.dropout_by ?? null)}` : ""}` },
   ].filter((s) => s.at).sort((a, b) => new Date(a.at as string).getTime() - new Date(b.at as string).getTime());
   const kind = c.stage === "operations" || c.stage === "technical" ? c.stage : null;
+  const canAct = c.stage === "screening" ? ctx.viewer.canScreen : kind ? ctx.canAct(c, kind) : false;
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
@@ -49,6 +53,7 @@ export function CandidatePanel({ id, ctx, onClose }: { id: string | null; ctx: B
             {kind && ctx.canAct(c, kind) && (
               <Button variant="outline" onClick={() => { onClose(); ctx.schedule(c, kind); }}><CalendarSync /> {(kind === "operations" ? c.operations_scheduled_at : c.technical_scheduled_at) ? "Reagendar" : "Agendar"}</Button>
             )}
+            <AdmonProcessActions candidate={c} activity={next} canAct={canAct} />
           </div>
         </div>
       </SheetContent>

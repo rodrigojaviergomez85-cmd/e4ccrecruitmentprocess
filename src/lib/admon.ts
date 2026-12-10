@@ -38,9 +38,26 @@ export function failedStage(c: Decisions): ProcessStage | null {
   if (c.stage !== "rejected") return null;
   return (["technical", "operations", "screening"] as const).find((s) => c[`${s}_decision`] === "No pasa") ?? null;
 }
+/** The active stage when a Dropout was recorded; its saved draft remains reachable read-only. */
+export function admonDropoutStage(c: Decisions & { dropout_at?: string | null }): ProcessStage | null {
+  if (!c.dropout_at) return null;
+  if (!c.screening_decision) return "screening";
+  if (c.screening_decision === "Pasa" && !c.operations_decision) return "operations";
+  if (c.operations_decision === "Pasa" && !c.technical_decision) return "technical";
+  return null;
+}
 
 /** A person with a process still open (or already approved) must not get a second file; a not-approved one may apply again. */
 const phoneKey = (p: string | null | undefined) => (p ?? "").replace(/\D/g, "").slice(-8);
+/** Same person matching used by the board and by dropout reminder cancellation. */
+export function admonBookingMatchesCandidate(
+  b: { lead_id: string | null; email: string | null; phone: string | null },
+  c: { source_lead_id?: string | null; email: string | null; phone: string | null },
+) {
+  return Boolean((b.lead_id && c.source_lead_id === b.lead_id)
+    || (b.email && c.email && b.email.toLowerCase() === c.email.toLowerCase())
+    || (phoneKey(b.phone).length === 8 && phoneKey(b.phone) === phoneKey(c.phone)));
+}
 export function findOpenDuplicate<T extends { stage: AdmonStage; email: string | null; phone: string | null }>(existing: T[], who: { email: string; phone: string }): T | undefined {
   const email = who.email.trim().toLowerCase();
   const phone = phoneKey(who.phone);
@@ -62,7 +79,19 @@ export function matchesResult(c: { screening_decision: string | null; operations
 
 /** What a signed-in person may do in ADMON. Generalistas get the whole module; Operations Managers also screen; Sales Managers read everything. */
 export type AdmonAccess = { operationsOnly: boolean; myStages: ("operations" | "technical")[]; seesAll: boolean; canScreen: boolean };
-type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null; polygraph_status?: string | null };
+type AdmonOwners = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null; polygraph_status?: string | null; dropout_at?: string | null };
+export const ADMON_DROPOUT_REASON_LABELS = {
+  no_response: "Dejó de contestar",
+  withdrew: "Dijo que no continuará",
+  no_show: "No se conectó",
+} as const;
+export type AdmonDropoutReason = keyof typeof ADMON_DROPOUT_REASON_LABELS;
+/** Only a missed-interview closure sends the thank-you; other Dropouts close silently. */
+export const admonDropoutSendsThanks = (reason: AdmonDropoutReason) => reason === "no_show";
+export function dropoutLabel(c: { dropout_at?: string | null; dropout_reason?: string | null }): string | null {
+  if (!c.dropout_at) return null;
+  return ADMON_DROPOUT_REASON_LABELS[c.dropout_reason as AdmonDropoutReason] ?? "No continuará con el proceso";
+}
 export function canEditAdmonPolygraph(tier: { isGeneralista: boolean }) {
   return tier.isGeneralista;
 }
@@ -86,8 +115,12 @@ export function canEditAdmonStage(a: AdmonAccess, me: string, stage: "screening"
   if (stage === "screening") return a.canScreen;
   return a.myStages.includes(stage) && (assignedTo(c, stage) === me || (a.seesAll && stage === "technical"));
 }
+export function canCloseAdmonProcess(a: AdmonAccess, me: string, c: AdmonOwners) {
+  return (c.stage === "screening" || c.stage === "operations" || c.stage === "technical")
+    && canEditAdmonStage(a, me, c.stage, c);
+}
 export function canReopenAdmonStage(a: AdmonAccess, me: string, stage: "screening" | "operations" | "technical", c: AdmonOwners) {
-  if (c.polygraph_status === "failed") return false;
+  if (c.polygraph_status === "failed" || c.dropout_at) return false;
   if (!a.operationsOnly) return true;
   if (stage === "screening") return a.canScreen && c.screening_by === me;
   return a.myStages.includes(stage) && assignedTo(c, stage) === me;

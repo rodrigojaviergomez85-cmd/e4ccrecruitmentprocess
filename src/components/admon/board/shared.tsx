@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { listAdmon, AdmonCandidate } from "@/lib/admon.functions";
-import { FILTER_NUMBER, failedStage } from "@/lib/admon";
+import { FILTER_NUMBER, dropoutLabel, failedStage } from "@/lib/admon";
 import { AGE_LABELS, ageLevel, type Activity, type ActivityStatus, type AdmonSearch, type AgeLevel, type SearchPatch, type Viewer } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +30,8 @@ export function AgeChip({ days }: { days: number | null }) {
 
 /** Where the person stands, worded so a filter approval is never confused with Training. */
 export function candidateState(c: AdmonCandidate): { label: string; tone: Tone } {
+  const dropout = dropoutLabel(c);
+  if (dropout) return { label: `Dropout · ${dropout}`, tone: "gray" };
   const failed = failedStage(c);
   if (failed) return { label: `No aprobado en Filtro ${FILTER_NUMBER[failed]}`, tone: "gray" };
   if (c.stage === "rejected") return { label: "No aprobado", tone: "gray" };

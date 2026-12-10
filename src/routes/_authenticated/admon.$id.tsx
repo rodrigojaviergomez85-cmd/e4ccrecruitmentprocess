@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { listAdmon, reopenAdmonStage, saveAdmonStage, type AdmonCandidate } from "@/lib/admon.functions";
 import {
   ADMON_EVALUATORS, JOB_FIELDS, MAX_JOBS, MAX_REFERENCES, OPERATIONS_CLOSE, OPERATIONS_SECTIONS, REFERENCE_FIELDS,
-  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, canEditAdmonStage, isSalesPosition, type Field, type Section,
+  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, admonDropoutStage, canEditAdmonStage, dropoutLabel, isSalesPosition, type Field, type Section,
 } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
@@ -50,13 +50,14 @@ function AdmonDetail() {
   const c = data?.candidates.find((x) => x.id === id);
   const names = useMemo(() => new Map((data?.staff ?? []).map((s) => [s.id, s.name])), [data]);
   const current: Stage | null = c && (c.stage === "screening" || c.stage === "operations" || c.stage === "technical") ? c.stage : null;
+  const closedAtStage = c ? admonDropoutStage(c) : null;
   const [view, setView] = useState<Stage>("screening");
-  useEffect(() => { if (c) setView(current ?? (c.technical_at ? "technical" : c.operations_at ? "operations" : "screening")); }, [c?.id, c?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (c) setView(current ?? closedAtStage ?? (c.technical_at ? "technical" : c.operations_at ? "operations" : "screening")); }, [c?.id, c?.stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isPending) return <div className="flex justify-center p-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   if (!c || !data) return <main className="p-10 text-center">Candidato no encontrado. <Link to="/admon" className="underline">Volver</Link></main>;
 
-  const reached = (s: Stage) => ORDER[s] <= ORDER[c.stage] && !(c.stage === "rejected" && !c[`${s}_at`] && s !== "screening");
+  const reached = (s: Stage) => ORDER[s] <= ORDER[c.stage] && !(c.stage === "rejected" && !c[`${s}_at`] && s !== "screening" && closedAtStage !== s);
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-5 py-8">
@@ -69,7 +70,7 @@ function AdmonDetail() {
             <p className="mt-1 text-sm">{[c.email, c.phone].filter(Boolean).join(" · ")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{STAGE_LABELS[c.stage]}</span>
+            <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{c.dropout_at ? "Dropout" : STAGE_LABELS[c.stage]}</span>
             {c.cv_link && <a href={c.cv_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary underline">Ver CV <ExternalLink className="h-3.5 w-3.5" /></a>}
             {(!data.operationsOnly || (data.canScreen && c.stage === "screening")) && <EditAdmonBasics candidate={c} />}
           </div>
@@ -98,7 +99,14 @@ function AdmonDetail() {
       {c.stage === "operations" && <AdmonSecondFilter key={`${c.id}-${c.operations_scheduled_at ?? ""}`} candidate={c} interviewer={names.get(c.operations_interviewer ?? "") ?? ""} emails={data.stageEmails} editable={data.canScreen} />}
       {c.stage === "technical" && <AdmonThirdFilter candidate={c} emails={data.stageEmails} names={names} interviewers={data.technicalInterviewers}
         canSetZoom={!data.operationsOnly} editable={!data.operationsOnly || canEditAdmonStage(data, data.me, "technical", c)} />}
-      {c.stage === "rejected" && <AdmonThanksEmail candidate={c} emails={data.stageEmails} />}
+      {c.dropout_at && (
+        <section aria-label="Cierre por Dropout" className="rounded-lg border bg-muted/40 p-4 text-sm">
+          <h2 className="font-semibold">Dropout · {dropoutLabel(c)}</h2>
+          <p className="mt-1 text-muted-foreground">Proceso cerrado el {new Date(c.dropout_at).toLocaleString("es", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Guatemala" })} (Centroamérica){names.get(c.dropout_by ?? "") ? ` por ${names.get(c.dropout_by ?? "")}` : ""}. {c.dropout_reason === "no_show" ? "El cierre por No show incluye un correo de agradecimiento; revisa su estado abajo." : "No se envió un correo automático."}</p>
+          {c.dropout_note && <p className="mt-2 whitespace-pre-wrap"><b>Nota interna:</b> {c.dropout_note}</p>}
+        </section>
+      )}
+      {c.stage === "rejected" && (!c.dropout_at || c.dropout_reason === "no_show") && <AdmonThanksEmail candidate={c} emails={data.stageEmails} />}
       {view !== "screening" && reached(view) && <PreviousNotes c={c} upTo={view} />}
       {!data.operationsOnly && c.screening_decision === "Pasa" && <details className="border-b py-3"><summary className="cursor-pointer font-medium">Llamadas de referencias</summary><div className="pt-4"><AdmonReferenceCalls key={c.id} candidate={c} /></div></details>}
       <StageForm key={`${c.id}-${view}-${c.stage}`} c={c} stage={view} editable={current === view && canEditAdmonStage(data, data.me, view, c)} evaluator={data.operationsOnly ? names.get(data.me) ?? "" : ""} staff={view === "screening" ? data.operationsInterviewers : data.technicalInterviewers} />

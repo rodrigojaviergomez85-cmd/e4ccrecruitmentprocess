@@ -189,6 +189,10 @@ export type Database = {
           created_by: string | null
           cv_files: NonNullable<Json>
           cv_link: string
+          dropout_at: string | null
+          dropout_by: string | null
+          dropout_note: string | null
+          dropout_reason: string | null
           email: string
           full_name: string
           id: string
@@ -227,6 +231,10 @@ export type Database = {
           created_by?: string | null
           cv_files?: NonNullable<Json>
           cv_link?: string
+          dropout_at?: string | null
+          dropout_by?: string | null
+          dropout_note?: string | null
+          dropout_reason?: string | null
           email?: string
           full_name: string
           id?: string
@@ -264,6 +272,10 @@ export type Database = {
           created_by?: string | null
           cv_files?: NonNullable<Json>
           cv_link?: string
+          dropout_at?: string | null
+          dropout_by?: string | null
+          dropout_note?: string | null
+          dropout_reason?: string | null
           email?: string
           full_name?: string
           id?: string
