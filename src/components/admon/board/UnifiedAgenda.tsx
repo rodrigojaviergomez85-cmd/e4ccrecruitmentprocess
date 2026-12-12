@@ -2,14 +2,14 @@ import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, List, MoreHorizontal, Settings2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, List, MoreHorizontal, Settings2, UserX, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAdmonNoShow } from "@/components/admon/SecondFilterActions";
 import { setAdmonBookingStatus, startAdmonBookingScreening } from "@/lib/admon-agenda.functions";
 import { canMarkStageNoShow } from "@/lib/admon-stage-emails";
-import { ACTIVITY_STATUS_LABELS, AGENDA_VIEWS, KIND_LABELS, activityMatchesFilters, activityMine, caDay, inAgendaView, type Activity, type AgendaView } from "@/lib/admon-board";
+import { ACTIVITY_STATUS_LABELS, AGENDA_MODES, AGENDA_VIEWS, KIND_LABELS, activityMatchesFilters, activityMine, caDay, caHour, dayBlocks, defaultAgendaMode, inAgendaView, type Activity, type AgendaMode, type AgendaView } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
 import { ACTIVITY_TONE, Chip, Empty, fmtDay, fmtTime, selectSm, actionCls, tdCls, thCls, type BoardCtx } from "./shared";
 
@@ -25,7 +25,8 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
   const { search, set, viewer, now } = ctx;
   const view = (AGENDA_VIEWS.find((v) => v.key === search.view)?.key ?? "hoy") as AgendaView;
   const mineOnly = search.mine ? search.mine === "1" : viewer.operationsOnly;
-  const [mode, setMode] = useState<"list" | "week" | "month">("list");
+  const mode: AgendaMode = AGENDA_MODES.find((m) => m === search.mode) ?? defaultAgendaMode(viewer);
+  const setMode = (m: AgendaMode) => set({ mode: m });
   const [limit, setLimit] = useState(50);
   const scoped = ctx.activities.filter((a) => activityMatchesFilters(a, search) && (!mineOnly || activityMine(a, viewer)));
   const rows = scoped.filter((a) => inAgendaView(a, view, now));
@@ -38,7 +39,7 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
           {AGENDA_VIEWS.map((v) => {
             const count = scoped.filter((a) => inAgendaView(a, v.key, now)).length;
             return (
-              <button key={v.key} type="button" role="tab" aria-selected={view === v.key && mode === "list"} onClick={() => { setMode("list"); setLimit(50); set({ view: v.key === "hoy" ? undefined : v.key }); }}
+              <button key={v.key} type="button" role="tab" aria-selected={view === v.key && mode === "list"} onClick={() => { setLimit(50); set({ view: v.key === "hoy" ? undefined : v.key, mode: "list" }); }}
                 className={cn("h-8 rounded-md border px-2.5 text-sm font-medium transition-colors", view === v.key && mode === "list" ? "border-navy bg-navy text-navy-foreground" : "bg-card text-muted-foreground hover:text-foreground",
                   v.key === "atrasadas" && count > 0 && !(view === v.key && mode === "list") && "border-destructive/40 text-destructive")}>
                 {v.label} <span className="tabular-nums opacity-80">{count}</span>
@@ -52,16 +53,17 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
             <option value="">Todos los filtros</option>{Object.entries(KIND_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <div className="flex rounded-md border bg-card p-0.5">
-            {([["list", "Lista", List], ["week", "Semana", CalendarDays], ["month", "Mes", CalendarDays]] as const).map(([k, l, Icon]) => (
+            {([["list", "Lista", List], ["day", "Día por horas", Clock], ["week", "Semana", CalendarDays], ["month", "Mes", CalendarDays]] as const).map(([k, l, Icon]) => (
               <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={cn("flex h-7 items-center gap-1 rounded px-2 text-xs font-medium", mode === k ? "bg-secondary text-navy" : "text-muted-foreground")}><Icon className="h-3.5 w-3.5" /> {l}</button>
             ))}
           </div>
           {!viewer.operationsOnly && <Button variant="outline" size="sm" asChild><Link to="/admon/agenda"><Settings2 /> Disponibilidad y link</Link></Button>}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Hora de Centroamérica · una cita vencida sin resultado aparece como atrasada; el No show de Filtro 2 y 3 se registra desde «⋯» y envía el correo para reagendar.{bookingsLoading ? " Cargando primeras entrevistas…" : ""}</p>
+      <p className="text-xs text-muted-foreground">Hora de Centroamérica · una cita vencida sin resultado aparece como atrasada; «No se conectó» en Filtro 2 y 3 (en «Día por horas» o desde «⋯») avisa a Reclutamiento y envía al candidato el correo para reagendar.{bookingsLoading ? " Cargando primeras entrevistas…" : ""}</p>
 
-      {mode !== "list" ? <Calendar mode={mode} items={scoped.filter((a) => a.at && a.status !== "unscheduled")} now={now} onOpen={(a) => a.candidateId && ctx.openCandidate(a.candidateId)} />
+      {mode === "day" ? <DayAgenda items={scoped} ctx={ctx} meetingLink={meetingLink} />
+        : mode !== "list" ? <Calendar mode={mode} items={scoped.filter((a) => a.at && a.status !== "unscheduled")} now={now} onOpen={(a) => a.candidateId && ctx.openCandidate(a.candidateId)} />
         : rows.length === 0 ? <Empty>{EMPTY[view]}</Empty> : (
           <div className="max-h-[calc(100dvh-17rem)] min-h-64 overflow-auto rounded-lg border bg-card shadow-sm">
             <table className="w-full border-collapse">
@@ -92,6 +94,82 @@ export function UnifiedAgenda({ ctx, meetingLink, bookingsLoading }: { ctx: Boar
   );
 }
 
+/** The file behind an activity, whether the signed-in person may act on it, and the Zoom of whoever interviews. */
+function activityAccess(a: Activity, ctx: BoardCtx, meetingLink: string) {
+  const c = ctx.data.candidates.find((x) => x.id === a.candidateId);
+  const stageKind = a.kind === "screening" ? null : a.kind;
+  const canAct = Boolean(c && stageKind && a.status !== "done" && ctx.canAct(c, stageKind));
+  const zoom = a.kind === "screening" ? meetingLink
+    : (a.kind === "operations" ? ctx.data.operationsInterviewers : ctx.data.technicalInterviewers).find((i) => i.id === a.ownerId)?.zoom ?? "";
+  return { c, stageKind, canAct, zoom };
+}
+
+const hourLabel = (h: number) => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
+
+/** One day as a column of clock hours, each interview a card with its Zoom, its file and "No se conectó". */
+function DayAgenda({ items, ctx, meetingLink }: { items: Activity[]; ctx: BoardCtx; meetingLink: string }) {
+  const [offset, setOffset] = useState(0);
+  const day = caDay(ctx.now + offset * DAY_MS);
+  const blocks = dayBlocks(items, day);
+  const total = blocks.reduce((n, b) => n + b.items.length, 0);
+  const currentHour = offset === 0 ? caHour(ctx.now) : -1;
+  const title = new Date(`${day}T12:00:00Z`).toLocaleDateString("es", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return (
+    <section aria-label="Agenda del día por horas" className="rounded-lg border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+        <h3 className="text-sm font-semibold text-navy"><span className="first-letter:uppercase">{offset === 0 ? `Hoy · ${title}` : title}</span> <span className="font-normal text-muted-foreground">· {total === 1 ? "1 entrevista" : `${total} entrevistas`}</span></h3>
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Día anterior" onClick={() => setOffset(offset - 1)}><ChevronLeft /></Button>
+          <Button size="sm" variant="outline" onClick={() => setOffset(0)}>Hoy</Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Día siguiente" onClick={() => setOffset(offset + 1)}><ChevronRight /></Button>
+        </div>
+      </div>
+      <ol className="divide-y">
+        {blocks.map((b) => (
+          <li key={b.hour} className={cn("grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2 px-3 py-2", b.hour === currentHour && "bg-secondary/50")}>
+            <p className={cn("pt-1 text-xs font-semibold tabular-nums", b.hour === currentHour ? "text-navy" : "text-muted-foreground")}>{hourLabel(b.hour)}</p>
+            {b.items.length === 0 ? <p className="pt-1 text-xs text-muted-foreground">Libre</p> : (
+              <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {b.items.map((a) => <DayCard key={a.id} a={a} ctx={ctx} meetingLink={meetingLink} />)}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function DayCard({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meetingLink: string }) {
+  const { busy, noShow } = useAdmonNoShow();
+  const { c, stageKind, canAct, zoom } = activityAccess(a, ctx, meetingLink);
+  const ready = Boolean(c && stageKind && canMarkStageNoShow(c, stageKind, ctx.now));
+  return (
+    <li className={cn("min-w-0 rounded-md border bg-background p-2.5 shadow-xs", a.status === "overdue" && "border-destructive/40", a.status === "no_show" && "border-destructive/40 bg-destructive/5")}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold tabular-nums text-navy">{fmtTime(a.at)}</span>
+        <Chip tone={a.status === "no_show" ? "red" : ACTIVITY_TONE[a.status]}>{a.status === "no_show" ? "No se conectó" : ACTIVITY_STATUS_LABELS[a.status]}</Chip>
+      </div>
+      {a.candidateId ? <button type="button" className="mt-1 block max-w-full truncate text-left text-sm font-semibold text-navy hover:underline" onClick={() => ctx.openCandidate(a.candidateId as string)}>{a.name}</button>
+        : <p className="mt-1 truncate text-sm font-semibold">{a.name}</p>}
+      <p className="truncate text-xs text-muted-foreground">{[a.position, a.country, a.branch].filter(Boolean).join(" · ") || "—"}</p>
+      <p className="truncate text-xs text-muted-foreground">{a.rebooked ? "Nueva cita tras No show" : KIND_LABELS[a.kind]} · {ctx.names.get(a.ownerId ?? "") ?? (a.kind === "screening" ? "Reclutamiento" : "Sin asignar")}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {/^https?:\/\//.test(zoom) && a.status !== "done" && <Button size="sm" variant="outline" asChild><a href={zoom} target="_blank" rel="noreferrer"><Video /> Entrar a Zoom</a></Button>}
+        {a.bookingId && ctx.viewer.canScreen ? <BookingInterview a={a} canScreen />
+          : c ? <Button size="sm" variant={a.status === "done" ? "outline" : "default"} asChild><Link to="/admon/$id" params={{ id: c.id }}>{a.status === "done" ? "Ver expediente" : "Evaluar"}</Link></Button> : null}
+        {c && stageKind && canAct && !a.bookingId && a.status !== "no_show" && (
+          <Button size="sm" variant="outline" className="border-destructive/40 text-destructive hover:text-destructive" disabled={!ready || busy === c.id}
+            title={ready ? "Avisa a Reclutamiento y envía al candidato el correo para reagendar" : "Disponible cuando llegue la hora de la entrevista"} onClick={() => void noShow(c, stageKind)}>
+            <UserX /> No se conectó
+          </Button>
+        )}
+      </div>
+      {a.status === "no_show" && !a.bookingId && <p className="mt-1.5 text-xs text-destructive">Reclutamiento ya tiene el aviso para reagendar.</p>}
+    </li>
+  );
+}
+
 function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meetingLink: string }) {
   const qc = useQueryClient();
   const setStatus = useServerFn(setAdmonBookingStatus);
@@ -101,11 +179,7 @@ function RowActions({ a, ctx, meetingLink }: { a: Activity; ctx: BoardCtx; meeti
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["admon-agenda"] }); toast.success("Entrevista actualizada"); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const c = ctx.data.candidates.find((x) => x.id === a.candidateId);
-  const stageKind = a.kind === "screening" ? null : a.kind;
-  const canAct = Boolean(c && stageKind && a.status !== "done" && ctx.canAct(c, stageKind));
-  const zoom = a.kind === "screening" ? meetingLink
-    : (a.kind === "operations" ? ctx.data.operationsInterviewers : ctx.data.technicalInterviewers).find((i) => i.id === a.ownerId)?.zoom ?? "";
+  const { c, stageKind, canAct, zoom } = activityAccess(a, ctx, meetingLink);
   const canBook = Boolean(a.bookingId) && !ctx.viewer.operationsOnly;
   return (
     <div className="flex items-center justify-end gap-1">

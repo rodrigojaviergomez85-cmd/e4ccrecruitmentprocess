@@ -16,6 +16,7 @@ import { canSetAdmonZoom } from "@/lib/admon-stage-emails";
 import { ThirdFilterDialog } from "@/components/admon/ThirdFilter";
 import { CandidatePanel } from "@/components/admon/board/CandidatePanel";
 import { CandidatesTable } from "@/components/admon/board/CandidatesTable";
+import { NoShowBanner } from "@/components/admon/board/NoShowBanner";
 import { Overview } from "@/components/admon/board/Overview";
 import { Pipeline } from "@/components/admon/board/Pipeline";
 import { TrainingPanel } from "@/components/admon/board/TrainingPanel";
@@ -26,7 +27,7 @@ import { CV_MAX_FILES } from "@/lib/admon-cv";
 import { getAdmonAgendaAdmin } from "@/lib/admon-agenda.functions";
 import { createAdmon, listAdmon, type AdmonCandidate } from "@/lib/admon.functions";
 import { ADMON_BRANCHES, ADMON_COUNTRIES, ADMON_POSITIONS, canEditAdmonStage, type AdmonStage } from "@/lib/admon";
-import { PERIODS, TABS, buildActivities, cleanSearch, matchesFilters, periodRange, type AdmonSearch, type SearchPatch, type TabKey } from "@/lib/admon-board";
+import { PERIODS, TABS, buildActivities, defaultAdmonTab, noShowAlerts, cleanSearch, matchesFilters, periodRange, type AdmonSearch, type SearchPatch, type TabKey } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admon/")({
@@ -80,7 +81,7 @@ function AdmonBoard() {
   const cohort = useMemo(() => (range ? candidates.filter((c) => { const t = new Date(c.created_at).getTime(); return t >= range[0] && t < range[1]; }) : candidates), [candidates, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs = TABS.filter((t) => fullStaff || (t.key !== "validaciones" && t.key !== "training"));
-  const tab: TabKey = tabs.find((t) => t.key === search.tab)?.key ?? "overview";
+  const tab: TabKey = tabs.find((t) => t.key === search.tab)?.key ?? defaultAdmonTab({ generalistaOnly: Boolean(data?.generalistaOnly) });
   const usesPeriod = tab === "overview" || tab === "candidatos";
   const options = (key: "country" | "branch" | "position") => [...new Set((data?.candidates ?? []).map((c) => c[key]).filter(Boolean))].sort();
   const owners = [...new Set((data?.candidates ?? []).flatMap((c) => [c.screening_by, c.operations_interviewer, c.technical_interviewer]).filter((v): v is string => Boolean(v)))]
@@ -113,12 +114,15 @@ function AdmonBoard() {
 
       <nav aria-label="Secciones de Contratación ADMON" className="flex gap-1 overflow-x-auto border-b">
         {tabs.map((t) => (
-          <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => set({ tab: t.key === "overview" ? undefined : t.key, page: undefined, f: undefined, q: undefined, sort: undefined })}
+          <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => set({ tab: t.key, page: undefined, f: undefined, q: undefined, sort: undefined })}
             className={cn("-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors", tab === t.key ? "border-primary text-navy" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {t.label}
           </button>
         ))}
       </nav>
+
+      {fullStaff && data && <NoShowBanner alerts={noShowAlerts(data.candidates)} names={names} now={now}
+        onOpen={() => set({ tab: "agenda", view: "no_show", mode: "list", mine: "0", kind: undefined, country: undefined, branch: undefined, position: undefined, owner: undefined })} />}
 
       {tab !== "training" && (
         <section aria-label="Filtros" className="flex flex-wrap items-center gap-2">

@@ -136,3 +136,35 @@ test("a booking made after a filter no-show is a pending new date, not a finishe
   expect(again("attended").rebooked).toBe(true);
   expect(again("no_show").status).toBe("no_show");
 });
+
+import { dayBlocks, defaultAdmonTab, defaultAgendaMode, noShowAlerts } from "./admon-board.ts";
+test("the day agenda puts each interview in its Central America hour, 8 AM to 5 PM at least", () => {
+  const acts = buildActivities([
+    cand({ id: "a", stage: "operations", screening_decision: "Pasa", operations_scheduled_at: "2026-12-09T15:30:00Z" }), // 9:30 AM
+    cand({ id: "b", stage: "technical", screening_decision: "Pasa", operations_decision: "Pasa", technical_scheduled_at: "2026-12-10T01:00:00Z" }), // 7:00 PM same day
+    cand({ id: "c", stage: "operations", screening_decision: "Pasa", operations_scheduled_at: "2026-12-10T15:00:00Z" }), // next day
+  ], [], NOW).filter((x) => x.kind !== "screening");
+  const blocks = dayBlocks(acts, "2026-12-09");
+  expect(blocks[0].hour).toBe(8);
+  expect(blocks.at(-1).hour).toBe(19);
+  expect(blocks.find((b) => b.hour === 9).items.map((x) => x.candidateId)).toEqual(["a"]);
+  expect(blocks.find((b) => b.hour === 19).items.map((x) => x.candidateId)).toEqual(["b"]);
+  expect(blocks.flatMap((b) => b.items).length).toBe(2);
+  expect(dayBlocks([], "2026-12-09").map((b) => b.hour)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+});
+test("managers limited to their interviews open on the day by hours; Recruitment keeps the list", () => {
+  expect(defaultAgendaMode({ operationsOnly: true })).toBe("day");
+  expect(defaultAgendaMode({ operationsOnly: false })).toBe("list");
+});
+test("Generalista-only accounts open on everyone who passed the third filter", () => {
+  expect(defaultAdmonTab({ generalistaOnly: true })).toBe("training");
+  expect(defaultAdmonTab({ generalistaOnly: false })).toBe("overview");
+});
+test("Recruitment is alerted of second and third-filter no-shows until a new date clears the mark", () => {
+  const missed = cand({ id: "m", full_name: "Luis", stage: "technical", technical_interviewer: "u9", technical_scheduled_at: "2026-12-09T15:00:00Z", technical_no_show_at: "2026-12-09T15:20:00Z" });
+  const older = cand({ id: "o", stage: "operations", operations_interviewer: "u2", operations_no_show_at: "2026-12-08T15:20:00Z" });
+  const alerts = noShowAlerts([older, missed, cand({ id: "ok", stage: "operations" }), cand({ id: "closed", stage: "rejected", operations_no_show_at: "2026-12-01T15:00:00Z" })]);
+  expect(alerts.map((x) => x.candidateId)).toEqual(["m", "o"]);
+  expect(alerts[0]).toEqual({ candidateId: "m", name: "Luis", stage: "technical", interviewerId: "u9", scheduledAt: "2026-12-09T15:00:00Z", markedAt: "2026-12-09T15:20:00Z" });
+  expect(noShowAlerts([{ ...missed, technical_no_show_at: null }])).toEqual([]);
+});

@@ -4,9 +4,9 @@ import type { AdmonCandidate } from "./admon.functions";
 
 export type AdmonSearch = {
   tab?: string; view?: string; f?: string; period?: string; from?: string; to?: string; country?: string; branch?: string;
-  position?: string; owner?: string; kind?: string; q?: string; mine?: string; sort?: string; page?: number; size?: number;
+  position?: string; owner?: string; kind?: string; q?: string; mine?: string; sort?: string; mode?: string; page?: number; size?: number;
 };
-export const SEARCH_TEXT_KEYS = ["tab", "view", "f", "period", "from", "to", "country", "branch", "position", "owner", "kind", "q", "mine", "sort"] as const;
+export const SEARCH_TEXT_KEYS = ["tab", "view", "f", "period", "from", "to", "country", "branch", "position", "owner", "kind", "q", "mine", "sort", "mode"] as const;
 export type SearchPatch = { [K in keyof AdmonSearch]?: AdmonSearch[K] | undefined };
 /** Drops empty values so the address only carries the filters in use. */
 export function cleanSearch(raw: Record<string, unknown>): AdmonSearch {
@@ -22,6 +22,8 @@ export const TABS = [
   { key: "validaciones", label: "Validaciones" }, { key: "training", label: "Training" }, { key: "candidatos", label: "Candidatos" },
 ] as const;
 export type TabKey = (typeof TABS)[number]["key"];
+/** Generalista-only accounts open on everyone who passed the third filter; the rest open on the Overview. */
+export const defaultAdmonTab = (v: { generalistaOnly: boolean }): TabKey => (v.generalistaOnly ? "training" : "overview");
 
 /** Central America has no daylight saving: always UTC-6. */
 const CA_OFFSET_MS = 6 * 3600 * 1000;
@@ -169,6 +171,29 @@ export function inAgendaView(a: Activity, view: AgendaView, nowMs: number): bool
 }
 export function activityMine(a: Activity, v: Viewer): boolean {
   return a.kind === "screening" ? v.canScreen : a.ownerId === v.me || (a.kind === "technical" && v.seesAll);
+}
+export const AGENDA_MODES = ["list", "day", "week", "month"] as const;
+export type AgendaMode = (typeof AGENDA_MODES)[number];
+/** Interviewers limited to their own interviews open the agenda on their day by hour; Recruitment keeps the list. */
+export const defaultAgendaMode = (v: Pick<Viewer, "operationsOnly">): AgendaMode => (v.operationsOnly ? "day" : "list");
+export const caHour = (ms: number) => new Date(ms - CA_OFFSET_MS).getUTCHours();
+/** One day by clock hour in Central America: 8 AM to 5 PM always, widened to fit anything earlier or later. */
+export function dayBlocks(items: Activity[], day: string): { hour: number; items: Activity[] }[] {
+  const dated = items.filter((a) => a.at && a.status !== "unscheduled" && caDay(new Date(a.at).getTime()) === day);
+  const hours = dated.map((a) => caHour(new Date(a.at as string).getTime()));
+  const from = Math.min(8, ...hours);
+  const to = Math.max(17, ...hours);
+  return Array.from({ length: to - from + 1 }, (_, i) => ({ hour: from + i, items: dated.filter((_a, j) => hours[j] === from + i) }));
+}
+export type NoShowAlert = { candidateId: string; name: string; stage: "operations" | "technical"; interviewerId: string | null; scheduledAt: string | null; markedAt: string };
+/** Second and third-filter no-shows still waiting for a new date: what Recruitment must follow up, newest first. */
+export function noShowAlerts(candidates: C[]): NoShowAlert[] {
+  const out: NoShowAlert[] = [];
+  for (const c of candidates) {
+    if (c.stage === "operations" && c.operations_no_show_at) out.push({ candidateId: c.id, name: c.full_name, stage: "operations", interviewerId: c.operations_interviewer, scheduledAt: c.operations_scheduled_at ?? null, markedAt: c.operations_no_show_at });
+    if (c.stage === "technical" && c.technical_no_show_at) out.push({ candidateId: c.id, name: c.full_name, stage: "technical", interviewerId: c.technical_interviewer, scheduledAt: c.technical_scheduled_at ?? null, markedAt: c.technical_no_show_at });
+  }
+  return out.sort((a, b) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime());
 }
 /** The next thing on a candidate's calendar, for cards and tables. */
 export function nextActivity(c: C, activities: Activity[]): Activity | undefined {

@@ -22,7 +22,7 @@ export function Overview({ ctx, cohort }: { ctx: BoardCtx; cohort: AdmonCandidat
   const toList = (f: string) => set({ tab: "candidatos", f, page: undefined, q: undefined });
   // Alerts describe today's work, whatever period the indicators show: their lists open without the period.
   const toAlertList = (f: string) => set({ tab: "candidatos", f, page: undefined, q: undefined, period: undefined, from: undefined, to: undefined });
-  const toAgenda = (view: AgendaView) => set({ tab: "agenda", view, mine: "0", kind: undefined });
+  const toAgenda = (view: AgendaView) => set({ tab: "agenda", view, mode: "list", mine: "0", kind: undefined });
   const { country, branch, position, owner } = ctx.search;
   const scoped = activities.filter((a) => activityMatchesFilters(a, { ...(country ? { country } : {}), ...(branch ? { branch } : {}), ...(position ? { position } : {}), ...(owner ? { owner } : {}) }));
   const steps = funnel(cohort);

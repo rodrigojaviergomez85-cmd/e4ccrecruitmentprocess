@@ -20,7 +20,7 @@ export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<D
   const access = admonAccess(tier);
   if (roleError || profileError || !access || (fullOnly && access.operationsOnly) || profile?.active === false) throw new Error("Acceso solo para personal interno.");
   const { supabaseAdmin: db } = await import("@/integrations/supabase/client.server");
-  return { db, email: profile?.email ?? null, access, canEditPolygraph: canEditAdmonPolygraph(tier), ...access, seesAll: access.operationsOnly && access.seesAll };
+  return { db, email: profile?.email ?? null, access, canEditPolygraph: canEditAdmonPolygraph(tier), generalistaOnly: tier.isGeneralista && !tier.isStaff, ...access, seesAll: access.operationsOnly && access.seesAll };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,7 +53,7 @@ export type AdmonCandidate = {
 export const listAdmon = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { db, access, operationsOnly, myStages, seesAll, canScreen } = await requireAdmonStaff(context.userId, context.supabase);
+    const { db, access, operationsOnly, myStages, seesAll, canScreen, generalistaOnly } = await requireAdmonStaff(context.userId, context.supabase);
     const [{ data, error }, { data: staff }, { data: roleRows }, { data: emailRows }] = await Promise.all([
       db.from("admon_candidates").select("*").order("created_at", { ascending: false }).limit(1000),
       db.from("staff_profiles").select("user_id, full_name, active, admon_zoom_link").order("full_name"),
@@ -72,6 +72,7 @@ export const listAdmon = createServerFn({ method: "GET" })
       candidates,
       stageEmails: ((emailRows ?? []) as AdmonStageEmailRow[]).filter((e) => visible.has(e.candidate_id)),
       operationsOnly,
+      generalistaOnly,
       canScreen,
       myStages,
       seesAll,

@@ -81,12 +81,12 @@ export function useAdmonNoShow() {
     const filter = stage === "technical" ? "tercer filtro" : "segundo filtro";
     if (!confirm(already
       ? `¿Enviar a ${c.email} el correo de seguimiento del No show en el ${filter}?`
-      : `¿Marcar que ${c.full_name} NO se presentó al ${filter}?${c.email ? ` Se le enviará un correo a ${c.email} para que responda o agende una nueva entrevista.` : " No tiene correo guardado, así que no se enviará el seguimiento."} Su proceso sigue abierto.`)) return;
+      : `¿Marcar que ${c.full_name} NO se presentó al ${filter}?${c.email ? ` Se le enviará un correo a ${c.email} para que responda o agende una nueva entrevista.` : " No tiene correo guardado, así que no se enviará el seguimiento."} Reclutamiento verá el aviso para reagendar y su proceso sigue abierto.`)) return;
     setBusy(c.id);
     try {
       const r = await mark({ data: { id: c.id, stage } });
       await qc.invalidateQueries({ queryKey: ["admon"] });
-      if (!already) toast.success("Marcado como No show");
+      if (!already) toast.success("Marcado: no se conectó. Reclutamiento ya ve el aviso para reagendar.");
       if (r.email) (r.email.status === "accepted" ? toast.success : r.email.status === "blocked" || r.email.status === "skipped" ? toast.warning : toast.error)(r.email.detail);
     } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); } finally { setBusy(null); }
   }

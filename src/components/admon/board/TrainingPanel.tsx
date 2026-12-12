@@ -38,7 +38,7 @@ export function TrainingPanel({ search, set }: { search: AdmonSearch; set: (patc
       <select aria-label="Estado de Training" className={selectCls} value={state} onChange={(e) => setState(e.target.value)}><option value="all">Todos los estados</option>{Object.entries(TRAINING_STATES).map(([k, label]) => <option value={k} key={k}>{label} ({data.candidates.filter((c) => c.training_status === k).length})</option>)}</select>
       <select aria-label="País" className={selectCls} value={country} onChange={(e) => setCountry(e.target.value)}><option value="all">Todos los países</option>{[...new Set(data.candidates.map((c) => c.country))].map((v) => <option key={v}>{v}</option>)}</select>
     </div>
-    <p className="text-sm text-muted-foreground">{rows.length} candidatos · Haz clic en una fila para ver sus datos y acciones.</p>
+    <p className="text-sm text-muted-foreground">{rows.length === data.candidates.length ? `${rows.length} candidatos aprobaron el tercer filtro` : `${rows.length} de ${data.candidates.length} candidatos que aprobaron el tercer filtro`} · Haz clic en una fila para ver sus datos y acciones.</p>
     <section aria-label="Candidatos de Aprobados ADMON" className="overflow-x-auto rounded-lg border bg-card shadow-sm">
       <table className="w-full min-w-[60rem] table-fixed border-collapse">
         <colgroup><col className="w-[21%]" /><col className="w-[11%]" /><col className="w-[19%]" /><col className="w-[16%]" /><col className="w-[19%]" /><col className="w-[14%]" /></colgroup>
