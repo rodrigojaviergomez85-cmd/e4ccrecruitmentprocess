@@ -122,7 +122,7 @@ function AdmonBoard() {
       </nav>
 
       {fullStaff && data && <NoShowBanner alerts={noShowAlerts(data.candidates)} names={names} now={now}
-        onOpen={() => set({ tab: "agenda", view: "no_show", mode: "list", mine: "0", kind: undefined, country: undefined, branch: undefined, position: undefined, owner: undefined })} />}
+        onOpen={() => set({ tab: "candidatos", f: "no_show", page: undefined, q: undefined, sort: undefined, period: undefined, from: undefined, to: undefined, country: undefined, branch: undefined, position: undefined, owner: undefined })} />}
 
       {tab !== "training" && (
         <section aria-label="Filtros" className="flex flex-wrap items-center gap-2">

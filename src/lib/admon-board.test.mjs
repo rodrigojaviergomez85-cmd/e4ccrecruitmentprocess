@@ -168,3 +168,12 @@ test("Recruitment is alerted of second and third-filter no-shows until a new dat
   expect(alerts[0]).toEqual({ candidateId: "m", name: "Luis", stage: "technical", interviewerId: "u9", scheduledAt: "2026-12-09T15:00:00Z", markedAt: "2026-12-09T15:20:00Z" });
   expect(noShowAlerts([{ ...missed, technical_no_show_at: null }])).toEqual([]);
 });
+test("the no-show alert counts exactly the people its No show candidate list opens", () => {
+  const list = [
+    cand({ id: "m", stage: "technical", technical_no_show_at: "2026-12-09T15:20:00Z" }),
+    cand({ id: "o", stage: "operations", operations_no_show_at: "2026-12-08T15:20:00Z" }),
+    cand({ id: "first", stage: "screening" }),
+    cand({ id: "closed", stage: "rejected", operations_no_show_at: "2026-12-01T15:00:00Z" }),
+  ];
+  expect(noShowAlerts(list).map((x) => x.candidateId).sort()).toEqual(list.filter((c) => matchesCandidateFilter(c, "no_show", viewer, NOW)).map((c) => c.id).sort());
+});
