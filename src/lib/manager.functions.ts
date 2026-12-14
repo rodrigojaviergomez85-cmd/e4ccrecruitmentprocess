@@ -833,6 +833,13 @@ async function applyDecision(
         ? { kind, agreement_id: prepared.agreementId, file: prepared.name, email_status: r.status, signed: false }
         : { kind, agreement_id: prepared.agreementId, reason: prepared.reason },
     });
+    // Internal notice to Generalistas and the copied leads, once per person; it never changes the decision or the candidate email.
+    try {
+      const { requestTrainingNotice } = await import("./training-notice.server");
+      await requestTrainingNotice({ scope: "coach", subjectId: d.applicationId, actorId, actorEmail: ctx.email });
+    } catch (e) {
+      console.error("training notice failed", e instanceof Error ? e.message : e);
+    }
     // Record the exact list requested; documents are never marked as received here.
     await writeAudit(db as never, {
       actorId,

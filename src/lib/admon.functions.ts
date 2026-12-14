@@ -252,13 +252,23 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     if (data.finish) await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.${data.finish}`, entityType: "admon_candidate", entityId: data.id, newValue: { stage: patch["stage"] } });
     // Candidate emails: thank-you on any "No pasa"; second-filter approval when screening passes with a date and time.
     const kind = data.finish === "fail" ? "thanks" as const : data.finish === "pass" && data.stage === "screening" && data.secondFilter ? "second_filter" as const : null;
-    if (!kind) return { ok: true, email: null };
+    // Passing the third filter tells Generalistas and the copied leads once; a failed notice never undoes the decision.
+    let notice: { status: string; detail: string } | null = null;
+    if (data.finish === "pass" && data.stage === "technical") {
+      try {
+        const { requestTrainingNotice } = await import("./training-notice.server");
+        notice = await requestTrainingNotice({ scope: "admon", subjectId: data.id, actorId: context.userId, actorEmail: email });
+      } catch (e) {
+        notice = { status: "failed", detail: e instanceof Error ? e.message : "No se pudo solicitar el aviso de Training." };
+      }
+    }
+    if (!kind) return { ok: true, email: null, notice };
     try {
       const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
-      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind, actorId: context.userId, actorEmail: email }) };
+      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind, actorId: context.userId, actorEmail: email }), notice };
     } catch (e) {
       // The decision is already saved; report the email problem instead of failing the whole close.
-      return { ok: true, email: { status: "failed" as const, detail: e instanceof Error ? e.message : "No se pudo solicitar el correo." } };
+      return { ok: true, email: { status: "failed" as const, detail: e instanceof Error ? e.message : "No se pudo solicitar el correo." }, notice };
     }
   });
 

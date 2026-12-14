@@ -449,6 +449,13 @@
       "when": 1796938887164,
       "tag": "0063_admon_third_filter_no_show",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797271912450,
+      "tag": "0064_training_notices",
+      "breakpoints": true
     }
   ]
 }

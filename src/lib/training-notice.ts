@@ -1,0 +1,99 @@
+/** Internal "passed to Training" notice: who receives it and what it says. Pure rules, shared by server and tests. */
+
+export type NoticeScope = "coach" | "admon";
+
+/** Always copied, for Coaches and ADMON alike. */
+export const NOTICE_ALWAYS_CC = ["glenda.cortez@e4ccglobal.com", "morena.lemus@e4ccglobal.com", "kennia.vasquez@e4ccglobal.com"] as const;
+const ADMON_SV_NI = "christian.orellana@e4ccglobal.com";
+const ADMON_GT = "steven.cruz@e4ccglobal.com";
+
+const fold = (v: string | null | undefined) => (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+const clean = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
+
+/** ADMON copies the Operations lead of the country: El Salvador and Nicaragua, or Guatemala; other countries add nobody. */
+export function admonCountryCc(country: string | null | undefined): string | null {
+  const c = fold(country);
+  if (c === "EL SALVADOR" || c === "SV" || c === "NICARAGUA" || c === "NI") return ADMON_SV_NI;
+  if (c === "GUATEMALA" || c === "GT") return ADMON_GT;
+  return null;
+}
+
+export type NoticeRecipients = { to: string[]; cc: string[] };
+
+/** Generalistas receive it; the fixed copies plus the country lead (ADMON) or the candidate's Country Manager (Coaches) are copied. Nobody appears twice. */
+export function trainingNoticeRecipients(o: { scope: NoticeScope; country: string | null | undefined; generalistas: (string | null | undefined)[]; managerEmail?: string | null | undefined }): NoticeRecipients {
+  const to = [...new Set(o.generalistas.map(clean).filter(Boolean))];
+  const extra = o.scope === "admon" ? admonCountryCc(o.country) : clean(o.managerEmail);
+  const cc = [...new Set([...NOTICE_ALWAYS_CC, extra].map(clean).filter(Boolean))].filter((e) => !to.includes(e));
+  return { to, cc };
+}
+
+export function trainingNoticeKey(scope: NoticeScope, subjectId: string, email: string) {
+  return `${scope}:${subjectId}:${clean(email)}`;
+}
+
+/** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure is retried. */
+export function trainingNoticeBlocked(status: string | null | undefined) {
+  return status === "requesting" || status === "accepted" || status === "sent";
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** 2026-12-21 -> 21/12/2026; anything else is shown as typed. */
+export function noticeDate(value: string | null | undefined) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? "").trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (value ?? "").trim();
+}
+
+export type TrainingNoticeDetails = {
+  scope: NoticeScope;
+  fullName: string;
+  country: string;
+  /** Training branch from the agreement (Coaches) or the candidate's branch (ADMON). */
+  branch: string;
+  /** Coaches only, from the agreement. */
+  startDate?: string;
+  schedule?: string;
+  modality?: string;
+  lob?: string;
+  /** ADMON only. */
+  position?: string;
+  recipients: NoticeRecipients;
+  /** Marks a verification send. */
+  testLabel?: string;
+};
+
+/** Informative only: never includes scores, red flags or interview comments. */
+export function buildTrainingNoticeEmail(o: TrainingNoticeDetails) {
+  const area = o.scope === "coach" ? "Coaches" : "ADMON";
+  const rows: [string, string][] = o.scope === "coach"
+    ? [
+        ["Nombre completo", o.fullName],
+        ["Inicio de Training (según convenio)", noticeDate(o.startDate)],
+        ["Horario de Training (según convenio)", o.schedule ?? ""],
+        ["País", o.country],
+        ["Sucursal de Training (según convenio)", o.branch],
+        ["Modalidad", o.modality ?? ""],
+        ["LOB", o.lob ?? ""],
+      ]
+    : [
+        ["Nombre completo", o.fullName],
+        ["Puesto", o.position ?? ""],
+        ["País", o.country],
+        ["Sucursal", o.branch],
+      ];
+  const prefix = o.testLabel ? `${o.testLabel} — ` : "";
+  const place = [area, o.country].filter(Boolean).join(" · ");
+  const list = (label: string, emails: string[]) => (emails.length ? `<p style="margin:0 0 4px;color:#555;font-size:12px"><strong>${label}:</strong> ${emails.map(escapeHtml).join(", ")}</p>` : "");
+  return {
+    subject: `${prefix}E4CC — Pasa a Training: ${o.fullName} (${place})`,
+    html: `<h2>${escapeHtml(prefix)}Aviso: pasa a Training · ${escapeHtml(area)}</h2>`
+      + `<p>${o.scope === "coach" ? "El siguiente candidato fue aprobado para Training por el Gerente." : "El siguiente candidato aprobó las tres entrevistas de ADMON."}</p>`
+      + `<table style="border-collapse:collapse">${rows.filter(([, v]) => v.trim()).map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#555">${escapeHtml(k)}</td><td style="padding:4px 0"><strong>${escapeHtml(v)}</strong></td></tr>`).join("")}</table>`
+      + `<p>Este correo es solo informativo.</p>`
+      + list("Enviado a", o.recipients.to) + list("Con copia a", o.recipients.cc)
+      + `<p>Equipo de Reclutamiento E4CC</p>`,
+  };
+}

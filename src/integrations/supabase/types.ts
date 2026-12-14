@@ -2616,6 +2616,52 @@ export type Database = {
           },
         ]
       }
+      training_notices: {
+        Row: {
+          body: string
+          dedupe_key: string
+          http_status: number | null
+          id: string
+          recipient_role: string
+          requested_at: string
+          requested_by: string | null
+          scope: string
+          status: string
+          subject: string
+          subject_id: string
+          to_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          dedupe_key: string
+          http_status?: number | null
+          id?: string
+          recipient_role: string
+          requested_at?: string
+          requested_by?: string | null
+          scope: string
+          status?: string
+          subject: string
+          subject_id: string
+          to_email: string
+        }
+        Update: {
+          body?: string
+          dedupe_key?: string
+          http_status?: number | null
+          id?: string
+          recipient_role?: string
+          requested_at?: string
+          requested_by?: string | null
+          scope?: string
+          status?: string
+          subject?: string
+          subject_id?: string
+          to_email?: string
+        }
+        Relationships: []
+      }
       training_requisitions: {
         Row: {
           agreed_schedule: string

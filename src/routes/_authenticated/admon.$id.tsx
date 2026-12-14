@@ -170,6 +170,7 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
       await qc.invalidateQueries({ queryKey: admonQuery.queryKey });
       toast.success(kind === "draft" ? "Guardado" : kind === "pass" ? "Listo, avanzó de etapa" : "Proceso cerrado");
       if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
+      if (r.notice && r.notice.status !== "blocked" && r.notice.status !== "skipped") (r.notice.status === "accepted" ? toast.success : toast.error)(r.notice.detail);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
   async function doReopen() {
