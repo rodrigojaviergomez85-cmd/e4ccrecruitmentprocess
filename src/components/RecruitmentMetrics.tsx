@@ -1,19 +1,21 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Download, Info, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { getRecruitmentMetrics, type MetricRow } from "@/lib/metrics.functions";
 import { officialBranchName } from "@/lib/branches";
+import { cleanMetricMonths, metricDate, metricMonthLabel, metricPeriodMatches } from "@/lib/metrics-period";
 import {
   LOBS,
   attentionPoints,
@@ -49,12 +51,7 @@ function presetRange(kind: string): { from: string; to: string } {
   return { from: "", to: "" };
 }
 
-function inRange(date: string | null | undefined, from: string, to: string) {
-  if (!from && !to) return true;
-  if (!date) return false;
-  const d = date.length > 10 ? sv(new Date(date)) : date;
-  return (!from || d >= from) && (!to || d <= to);
-}
+const metricsRoute = getRouteApi("/_authenticated/scorecard");
 
 type Open = (title: string, rows: MetricRow[]) => void;
 const TIERS: Tier[] = ["A", "B", "C"];
@@ -141,8 +138,14 @@ export function RecruitmentMetrics() {
     queryFn: () => fetchMetrics(),
     staleTime: 60_000,
   });
-  const [preset, setPreset] = useState("month");
-  const [custom, setCustom] = useState({ from: "", to: "" });
+  const search = metricsRoute.useSearch();
+  const navigate = metricsRoute.useNavigate();
+  const preset = ["today", "week", "month", "months", "all", "custom"].includes(search.metricPeriod ?? "") ? search.metricPeriod! : "month";
+  const months = cleanMetricMonths(search.metricMonths ?? [sv(new Date()).slice(0, 7)]);
+  const custom = { from: search.metricFrom ?? "", to: search.metricTo ?? "" };
+  const setPreset = (value: string) => void navigate({ search: (prev) => ({ ...prev, metricPeriod: value }) });
+  const setMonths = (value: string[]) => void navigate({ search: (prev) => ({ ...prev, metricMonths: cleanMetricMonths(value) }) });
+  const setCustom = (value: { from: string; to: string }) => void navigate({ search: (prev) => ({ ...prev, metricFrom: value.from, metricTo: value.to }) });
   const [lob, setLob] = useState(ALL);
   const [more, setMore] = useState(false);
   const [recruiter, setRecruiter] = useState(ALL);
@@ -161,6 +164,8 @@ export function RecruitmentMetrics() {
     ...r,
     branch: r.lob === "ONLINE" ? "Online" : officialBranchName(r.branch, r.countryCode) || "Sin registrar",
   })), [data?.rows]);
+  const monthOptions = cleanMetricMonths([today.slice(0, 7), ...months, ...all.flatMap((r) => [metricDate(r.interviewDate).slice(0, 7), metricDate(r.training?.waveStart).slice(0, 7)])]).reverse();
+  const inPeriod = (date: string | null | undefined) => metricPeriodMatches(date, preset, months, from, to);
   const opts = useMemo(() => {
     const u = (f: (r: MetricRow) => string | null | undefined) => [...new Set(all.map(f).filter(Boolean) as string[])].sort();
     const branches = [...new Set(all.filter((r) => lob === ALL || r.lob === lob).map((r) => r.branch).filter(Boolean))].sort();
@@ -177,7 +182,7 @@ export function RecruitmentMetrics() {
     (tierFilter === ALL || (tierFilter === "none" ? !r.finalTier : r.finalTier === tierFilter)),
   );
   // One population for Resultados and Equipo: candidates whose initial interview falls in the period.
-  const pop = base.filter((r) => inRange(r.interviewDate, from, to) && (r.appointmentStatus !== "Canceled" || r.connected));
+  const pop = base.filter((r) => inPeriod(r.interviewDate) && (r.appointmentStatus !== "Canceled" || r.connected));
   const tb = (r: MetricRow): TrainingBucket | null => (r.training ? trainingBucket(r.training, today) : null);
   const started = (r: MetricRow) => { const b = tb(r); return b ? trainingStarted(b) : false; };
   const isPending2 = (r: MetricRow) => r.sentToSecondFilter && (r.managerDecision === "Pendiente" || r.managerDecision === "No show");
@@ -207,16 +212,43 @@ export function RecruitmentMetrics() {
           <div className="space-y-1">
             <Label className="text-xs">Periodo</Label>
             <Select value={preset} onValueChange={setPreset}>
-              <SelectTrigger className="h-9 w-44"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Periodo" className="h-9 w-44"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="today">Hoy</SelectItem>
                 <SelectItem value="week">Esta semana</SelectItem>
                 <SelectItem value="month">Este mes</SelectItem>
+                <SelectItem value="months">Varios meses</SelectItem>
                 <SelectItem value="all">Todo</SelectItem>
                 <SelectItem value="custom">Rango personalizado</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {preset === "months" && (
+            <div className="space-y-1">
+              <Label className="text-xs">Meses</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="h-9" aria-label="Seleccionar meses">
+                    {months.length === 0 ? "Seleccionar meses" : months.length === 1 ? metricMonthLabel(months[0]!) : `${months.length} meses seleccionados`}
+                    <ChevronDown className="ml-2 h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-72" align="start">
+                  <p className="mb-2 text-sm font-medium">Selecciona uno o varios meses</p>
+                  <div className="max-h-64 overflow-y-auto">
+                    {monthOptions.map((month) => (
+                      <label key={month} className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-sm">
+                        <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={months.includes(month)} onChange={(event) => setMonths(event.target.checked ? [...months, month] : months.filter((m) => m !== month))} />
+                        <span className="capitalize">{metricMonthLabel(month)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">Se suman solo los meses marcados, sin repetir candidatos.</p>
+                </PopoverContent>
+              </Popover>
+              <p className="max-w-72 text-xs text-muted-foreground" aria-live="polite">{months.length ? months.map(metricMonthLabel).join(" · ") : "Marca al menos un mes para ver resultados."}</p>
+            </div>
+          )}
           {preset === "custom" && (
             <div className="flex gap-1">
               <Input type="date" className="h-9" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} aria-label="Desde" />
@@ -263,7 +295,7 @@ export function RecruitmentMetrics() {
             <Team pop={pop} open={open} started={started} tb={tb} isPending2={isPending2} />
           </TabsContent>
           <TabsContent value="training">
-            <TrainingTab rows={base.filter((r) => r.training && inRange(r.training.waveStart, from, to))} tb={tb} today={today} open={open} lobLabel={lobLabel} />
+            <TrainingTab rows={base.filter((r) => r.training && inPeriod(r.training.waveStart))} tb={tb} today={today} open={open} lobLabel={lobLabel} />
           </TabsContent>
         </Tabs>
       )}

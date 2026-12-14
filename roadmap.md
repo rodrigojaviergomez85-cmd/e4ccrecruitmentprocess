@@ -105,3 +105,4 @@
 
 - [x] Training: doble turno descuenta un AM y un PM; José y Axel confirmados sin cambiar convenios; Guatemala verificada: Metronorte y San Jose Pinula quedan con 1 faltante cada una.
 - [x] Sucursales oficiales E4CC: unificar variantes, tildes, prefijo E4CC y nombres históricos en Métricas, Training y ADMON; ciudades ambiguas no se convierten en sucursales ni se reescriben los registros.
+- [x] Métricas de Reclutamiento: conservar Este mes al entrar y seleccionar varios meses separados; selección guardada en el enlace y comprobada al recargar, con 28 pruebas aprobadas.

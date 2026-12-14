@@ -28,6 +28,12 @@ import { RecruiterWorkSummary } from "@/components/RecruiterWorkSummary";
 import { RecruitmentMetrics } from "@/components/RecruitmentMetrics";
 
 export const Route = createFileRoute("/_authenticated/scorecard")({
+  validateSearch: (search: Record<string, unknown>): { metricPeriod?: string; metricMonths?: string[]; metricFrom?: string; metricTo?: string } => ({
+    ...(typeof search["metricPeriod"] === "string" ? { metricPeriod: search["metricPeriod"] } : {}),
+    ...(Array.isArray(search["metricMonths"]) ? { metricMonths: search["metricMonths"].filter((m): m is string => typeof m === "string") } : {}),
+    ...(typeof search["metricFrom"] === "string" ? { metricFrom: search["metricFrom"] } : {}),
+    ...(typeof search["metricTo"] === "string" ? { metricTo: search["metricTo"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Recruitment Scorecard — E4CC" },
