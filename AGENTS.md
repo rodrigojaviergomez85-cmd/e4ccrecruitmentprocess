@@ -8,6 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+- Normalize branch aliases through `canonicalBranchName` without rewriting historical records; Training uses the saved roster branch before interview branches. Why: equivalent names must share counts, and later branch corrections must win.
 - ADMON booked screenings resolve an existing source-linked/contact-matched file before creating one with a stable booking UUID; CV links are filled from Leads only when empty, and opening never changes attendance or sends email. Why: one-click interviews must preserve existing work and avoid duplicate files.
 - Agreement PDFs are built in-app with pdf-lib from `src/lib/agreements/templates.data.ts` (extracted from the official Word files); why: no DOCX→PDF converter runs in the Worker and the user chose no external service.
 - Emails with attachments go to Make with `route: "with_attachment"` + `attachment_url` (7-day signed URL, private `agreements` bucket); why: Make downloads and attaches the file, and mutually exclusive router filters prevent double sends.

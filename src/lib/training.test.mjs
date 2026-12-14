@@ -187,3 +187,14 @@ _t2("a drop out during training or a not certified coach reopens the spot", () =
   const spots = [_spot("a"), _spot("b"), _spot("c")];
   _e2(_os(spots, [_hire(), _hire({ status: "DROP OUT DURING TRAINING" }), _hire({ status: "NOT CERTIFIED" })]).length).toBe(2);
 });
+
+_t2("Merliot aliases share requisitions but Edith's current San Marcos branch fills only San Marcos", () => {
+  const spots = [
+    _spot("merliot", { group: "EL SALVADOR", branch: "Merliot" }),
+    _spot("plaza", { group: "EL SALVADOR", branch: "Plaza Merliot" }),
+    _spot("san-marcos", { group: "EL SALVADOR", branch: "San Marcos" }),
+  ];
+  const left = _os(spots, [_hire({ group: "EL SALVADOR", branch: "San Marcos", status: "RECLUTADO" })]);
+  _e2(left.map((s) => s.id)).toEqual(["merliot", "plaza"]);
+  _e2(_os(spots, [_hire({ group: "EL SALVADOR", branch: "Merliot" }), _hire({ group: "EL SALVADOR", branch: "Plaza Merliot" })]).map((s) => s.id)).toEqual(["san-marcos"]);
+});

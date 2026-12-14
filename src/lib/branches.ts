@@ -15,7 +15,9 @@ export const ONLINE_COUNTRIES = ["SV", "GT", "NI", "MX", "HN", "CO"] as const;
 /** Display and grouping name without rewriting historical source records. */
 export function canonicalBranchName(branch: string | null | undefined): string {
   const name = String(branch ?? "").trim();
-  return ["lourdes", "plaza lourdes"].includes(name.toLowerCase()) ? "Lourdes" : name;
+  if (["lourdes", "plaza lourdes"].includes(name.toLowerCase())) return "Lourdes";
+  if (["merliot", "plaza merliot"].includes(name.toLowerCase())) return "Merliot";
+  return name;
 }
 
 export function branchesFor(countryCode: string | null | undefined): string[] {
