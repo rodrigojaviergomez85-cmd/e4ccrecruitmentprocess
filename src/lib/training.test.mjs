@@ -74,10 +74,26 @@ _t2("status summary counts open spots as pending and gives percentages", () => {
 
 import { trainingDocList as _tdl, paymentComplete as _pc, compactDocuments as _cd } from "./training.ts";
 describe("country document requirements", () => {
+  test("Cuenta bancaria is a delivery checkbox for every Coach country", () => {
+    for (const country of ["SV", "GT", "NI", "HN", null]) {
+      assert.ok(_tdl(country).includes("Cuenta bancaria"));
+      const delivered = _cd({ "Cuenta bancaria": true, "Convenio firmado": true }, _tdl(country));
+      assert.equal(delivered["Cuenta bancaria"], true);
+      assert.equal(delivered["Convenio firmado"], true);
+      assert.equal(_cd({ "Cuenta bancaria": false }, _tdl(country))["Cuenta bancaria"], false);
+      assert.notEqual(_cd({}, _tdl(country))["Cuenta bancaria"], true);
+    }
+  });
+  test("Cuenta bancaria delivery is independent of payment data and counts toward documents", () => {
+    assert.equal(_cd({ __payment: { method: "bank", bankName: "Banco", bankAccount: "123" } }, _tdl("NI"))["Cuenta bancaria"], undefined);
+    assert.equal(_cd({ "Cuenta bancaria": true }, _tdl("NI"))["Datos de pago"], false);
+    assert.equal(documentsPercent(["Cuenta bancaria", "Convenio firmado"], { "Cuenta bancaria": true, "Convenio firmado": true }), 100);
+    assert.equal(documentsPercent(["Cuenta bancaria", "Convenio firmado"], { "Cuenta bancaria": false, "Convenio firmado": true }), 50);
+  });
   test("GT has 3 solvencias, SV 2, others 1 record", () => {
-    expect(_tdl("GT").length).toBe(6);
-    expect(_tdl("SV").length).toBe(5);
-    expect(_tdl("HN").length).toBe(4);
+    expect(_tdl("GT").length).toBe(7);
+    expect(_tdl("SV").length).toBe(6);
+    expect(_tdl("HN").length).toBe(5);
   });
   test("NI requires health certificate and payment data", () => {
     assert.ok(_tdl("NI").includes("Certificado de Salud"));

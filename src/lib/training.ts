@@ -126,8 +126,9 @@ export const DOC_DIPLOMA = "Título académico";
 export const DOC_RECORDS = "Antecedentes";
 export const DOC_HEALTH = "Certificado de Salud";
 export const DOC_PAYMENT = "Datos de pago";
+export const DOC_BANK_ACCOUNT = "Cuenta bancaria";
 export const DOC_AGREEMENT = "Convenio firmado";
-export const TRAINING_DOC_CHECKLIST = [DOC_ID, DOC_DIPLOMA, DOC_RECORDS, DOC_HEALTH, DOC_AGREEMENT] as const;
+export const TRAINING_DOC_CHECKLIST = [DOC_ID, DOC_DIPLOMA, DOC_RECORDS, DOC_HEALTH, DOC_BANK_ACCOUNT, DOC_AGREEMENT] as const;
 
 /** Country-specific solvencias (configurable labels; names taken from the official documentation lists). */
 export const SOLVENCIAS_BY_COUNTRY: Record<string, string[]> = {
@@ -153,11 +154,11 @@ export function isSolvencia(doc: string) {
 /** Requirements per country: GT 3 solvencias, SV 2, NI adds health certificate + payment data. */
 export function trainingDocList(countryCode: string | null | undefined): string[] {
   const cc = (countryCode ?? "").toUpperCase();
-  return [DOC_ID, DOC_DIPLOMA, ...solvenciasFor(cc), ...(cc === "NI" ? [DOC_HEALTH, DOC_PAYMENT] : []), DOC_AGREEMENT];
+  return [DOC_ID, DOC_DIPLOMA, ...solvenciasFor(cc), ...(cc === "NI" ? [DOC_HEALTH, DOC_PAYMENT] : []), DOC_BANK_ACCOUNT, DOC_AGREEMENT];
 }
 
 /** Table columns: solvencias share one column. */
-export const DOC_COLUMNS = [DOC_ID, DOC_DIPLOMA, "Antecedentes/Solvencias", DOC_HEALTH, DOC_PAYMENT, DOC_AGREEMENT] as const;
+export const DOC_COLUMNS = [DOC_ID, DOC_DIPLOMA, "Antecedentes/Solvencias", DOC_HEALTH, DOC_PAYMENT, DOC_BANK_ACCOUNT, DOC_AGREEMENT] as const;
 export function docColumn(doc: string) { return isSolvencia(doc) ? "Antecedentes/Solvencias" : doc; }
 
 export type PaymentData = { method: "paypal" | "bank" | ""; paypalEmail: string; bankName: string; bankAccount: string };
@@ -180,6 +181,7 @@ const OLD_DOC_GROUPS: [string, string[]][] = [
   [DOC_DIPLOMA, ["diploma", "Título"]],
   [DOC_RECORDS, ["Antecedentes", "Police", "Criminal", "Judicial", "RENAS", "RTU", "Conduct certificate", "Constancia"]],
   [DOC_HEALTH, ["Health certificate", "Certificado de Salud"]],
+  [DOC_BANK_ACCOUNT, [DOC_BANK_ACCOUNT]],
   [DOC_AGREEMENT, ["Agreement", "Convenio"]],
 ];
 export function compactDocuments(documents: Record<string, unknown> | null | undefined, list?: string[]): Record<string, boolean> {
