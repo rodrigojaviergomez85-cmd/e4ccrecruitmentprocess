@@ -41,6 +41,11 @@ function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Online agreements always carry the fixed Online training hours; hours typed before a change of modality never apply. */
+export function noticeSchedule(online: boolean, typed: string | null | undefined, onlineFixed: string) {
+  return online ? onlineFixed : (typed ?? "").trim();
+}
+
 /** 2026-12-21 -> 21/12/2026; anything else is shown as typed. */
 export function noticeDate(value: string | null | undefined) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? "").trim());

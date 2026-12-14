@@ -1,5 +1,5 @@
 /** Server-only: sends the internal "passed to Training" notice once per person and candidate. */
-import { buildTrainingNoticeEmail, trainingNoticeKey, trainingNoticeRecipients, type NoticeRecipients, type NoticeScope } from "./training-notice";
+import { buildTrainingNoticeEmail, noticeSchedule, trainingNoticeKey, trainingNoticeRecipients, type NoticeRecipients, type NoticeScope } from "./training-notice";
 
 export type TrainingNoticeResult = { status: "accepted" | "partial" | "failed" | "blocked" | "skipped"; requested: number; detail: string };
 
@@ -73,7 +73,7 @@ export async function requestTrainingNotice(opts: { scope: NoticeScope; subjectI
     recipients = trainingNoticeRecipients({ scope: "coach", country: app.country, generalistas, managerEmail: manager?.active === false ? null : manager?.email });
     message = buildTrainingNoticeEmail({
       scope: "coach", fullName: app.full_name, country: app.country ?? "", branch: online ? "Online" : t(TRAINING_KEYS.branch),
-      startDate: t(TRAINING_KEYS.startDate), schedule: t(TRAINING_KEYS.schedule) || (online ? ONLINE_FIXED.training : ""),
+      startDate: t(TRAINING_KEYS.startDate), schedule: noticeSchedule(online, t(TRAINING_KEYS.schedule), ONLINE_FIXED.training),
       modality: online ? "Online" : "Onsite", lob: t(AGREEMENT_KEYS.lob), recipients,
     });
   }

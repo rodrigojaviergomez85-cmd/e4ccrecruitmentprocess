@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
+import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, noticeSchedule, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
 
 const generalistas = ["rrhh@e4ccglobal.com", "rh.nicaragua@e4ccglobal.com", "Hellen.Garcia@e4ccglobal.com"];
 const fixed = ["glenda.cortez@e4ccglobal.com", "morena.lemus@e4ccglobal.com", "kennia.vasquez@e4ccglobal.com"];
@@ -55,4 +55,11 @@ test("ADMON notice shows position, country and branch, and no empty rows", () =>
   expect(m.html).toContain("AGENTE DE VENTAS");
   expect(m.html).not.toContain("Sucursal");
   expect(m.html).not.toContain("Inicio de Training");
+});
+
+test("an Online candidate shows the fixed Online training hours even if onsite hours were typed before", () => {
+  const fixed = "Lunes a viernes, 5:00–9:00 p. m. (UTC-6)";
+  expect(noticeSchedule(true, "Lunes a viernes: 8:00 AM–12:00 PM", fixed)).toBe(fixed);
+  expect(noticeSchedule(true, "", fixed)).toBe(fixed);
+  expect(noticeSchedule(false, " Lunes a viernes: 8:00 AM–12:00 PM ", fixed)).toBe("Lunes a viernes: 8:00 AM–12:00 PM");
 });
