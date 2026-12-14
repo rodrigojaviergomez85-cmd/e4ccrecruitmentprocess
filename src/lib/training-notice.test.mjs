@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { operationsHiringDetails } from "./admon.ts";
 import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, noticeSchedule, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
 
 const generalistas = ["rrhh@e4ccglobal.com", "rh.nicaragua@e4ccglobal.com", "Hellen.Garcia@e4ccglobal.com"];
@@ -51,7 +52,9 @@ test("Coaches notice shows start date, training schedule, country and training b
 test("ADMON notice shows position, country and branch, and no empty rows", () => {
   const recipients = trainingNoticeRecipients({ scope: "admon", country: "NICARAGUA", generalistas });
   const m = buildTrainingNoticeEmail({ scope: "admon", fullName: "Luis Pérez", position: "AGENTE DE VENTAS", country: "NICARAGUA", branch: "", recipients });
-  expect(m.subject).toBe("E4CC — Pasa a Training: Luis Pérez (ADMON · NICARAGUA)");
+  expect(m.subject).toBe("E4CC — Listo(a) para polígrafo: Luis Pérez (ADMON · NICARAGUA)");
+  expect(m.html).toContain("ya pasó los tres procesos de ADMON");
+  expect(m.html).not.toContain("Tipo de plaza");
   expect(m.html).toContain("AGENTE DE VENTAS");
   expect(m.html).not.toContain("Sucursal");
   expect(m.html).not.toContain("Inicio de Training");
@@ -62,4 +65,22 @@ test("an Online candidate shows the fixed Online training hours even if onsite h
   expect(noticeSchedule(true, "Lunes a viernes: 8:00 AM–12:00 PM", fixed)).toBe(fixed);
   expect(noticeSchedule(true, "", fixed)).toBe(fixed);
   expect(noticeSchedule(false, " Lunes a viernes: 8:00 AM–12:00 PM ", fixed)).toBe("Lunes a viernes: 8:00 AM–12:00 PM");
+});
+
+test("ADMON notice carries what the second filter set: TEMPORAL or PLAZA FIJA, next Training start, hours and details", () => {
+  const recipients = trainingNoticeRecipients({ scope: "admon", country: "GUATEMALA", generalistas });
+  const second = operationsHiringDetails({ contract_type: "plaza fija", training_start: "2027-01-11", training_schedule: " Lunes a viernes, 8:00 AM – 5:00 PM ", hiring_details: "Inicia en sucursal Zona 10", childhood: "no debe salir" });
+  expect(second).toEqual({ contractType: "PLAZA FIJA", trainingStart: "2027-01-11", trainingSchedule: "Lunes a viernes, 8:00 AM – 5:00 PM", details: "Inicia en sucursal Zona 10" });
+  const m = buildTrainingNoticeEmail({ scope: "admon", fullName: "Ana Ruiz", position: "AGENTE DE VENTAS", country: "GUATEMALA", branch: "Zona 10", ...second, recipients });
+  expect(m.html).toContain("PLAZA FIJA");
+  expect(m.html).toContain("11/01/2027");
+  expect(m.html).toContain("Lunes a viernes, 8:00 AM – 5:00 PM");
+  expect(m.html).toContain("Inicia en sucursal Zona 10");
+  expect(m.html).not.toContain("no debe salir");
+});
+
+test("only TEMPORAL or PLAZA FIJA count as a chosen position type", () => {
+  expect(operationsHiringDetails({ contract_type: "TEMPORAL" }).contractType).toBe("TEMPORAL");
+  expect(operationsHiringDetails({ contract_type: "medio tiempo" }).contractType).toBe("");
+  expect(operationsHiringDetails(null).contractType).toBe("");
 });

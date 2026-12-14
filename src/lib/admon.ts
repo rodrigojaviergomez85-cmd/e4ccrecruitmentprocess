@@ -132,7 +132,7 @@ export function nextStage(stage: "screening" | "operations" | "technical", passe
   return stage === "screening" ? "operations" : stage === "operations" ? "technical" : "hired";
 }
 
-export type Field = { key: string; label: string; hint?: string; type: "text" | "long" | "yesno" | "score" | "done" };
+export type Field = { key: string; label: string; hint?: string; type: "text" | "long" | "yesno" | "score" | "done" | "choice" | "date"; options?: readonly string[] };
 export type Section = { title: string; intro?: string; fields: Field[]; salesOnly?: boolean };
 
 /** Test every candidate completes before the first interview; the link goes out when they book, and Recruitment records the result in Filtro 1. */
@@ -213,6 +213,22 @@ export const JOB_FIELDS: Field[] = [
   { key: "leaders", label: "Preguntas para líderes (solo si tuvo gente a cargo)", hint: "¿Qué pensaba tu jefe de trabajar contigo? · fortaleza/debilidad · nota del equipo heredado · cambios · ¿contrataste/despediste? · ¿qué dirá tu equipo?", type: "long" },
   { key: "why_left", label: "¿Por qué dejó el trabajo?", type: "long" },
 ];
+/** Chosen by the Operations Manager in the second filter. */
+export const CONTRACT_TYPES = ["TEMPORAL", "PLAZA FIJA"] as const;
+
+/** What the second filter decided about the position and the next Training; only known values and trimmed text. */
+export function operationsHiringDetails(answers: unknown) {
+  const a = (answers && typeof answers === "object" ? answers : {}) as Record<string, unknown>;
+  const text = (k: string) => (typeof a[k] === "string" ? (a[k] as string).trim() : "");
+  const contract = text("contract_type").toUpperCase();
+  return {
+    contractType: (CONTRACT_TYPES as readonly string[]).includes(contract) ? contract : "",
+    trainingStart: text("training_start"),
+    trainingSchedule: text("training_schedule"),
+    details: text("hiring_details"),
+  };
+}
+
 export const OPERATIONS_CLOSE: Section[] = [
   {
     title: "Valores",
@@ -222,6 +238,16 @@ export const OPERATIONS_CLOSE: Section[] = [
       { key: "sleep", label: "¿A qué hora te duermes y te despiertas frecuentemente?", type: "text" },
       { key: "day", label: "Cuéntame cómo es un día normal para ti", type: "long" },
       { key: "values_pass", label: "¿Pasa?", type: "yesno" },
+    ],
+  },
+  {
+    title: "Plaza y Training",
+    intro: "Estos datos salen en el correo interno que reciben las Generalistas cuando el candidato aprueba el tercer filtro.",
+    fields: [
+      { key: "contract_type", label: "Tipo de plaza", hint: "Obligatorio para dar «Pasa».", type: "choice", options: CONTRACT_TYPES },
+      { key: "training_start", label: "Inicio del próximo Training", type: "date" },
+      { key: "training_schedule", label: "Horario de Training", hint: "Ejemplo: Lunes a viernes, 8:00 AM – 5:00 PM", type: "text" },
+      { key: "hiring_details", label: "Otros detalles para Generalistas", hint: "Lo que deban saber para la contratación. No escribas notas ni red flags de la entrevista.", type: "long" },
     ],
   },
   {

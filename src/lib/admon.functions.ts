@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { canSetAdmonZoom, centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -220,6 +220,7 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     if (e1) throw new Error(e1.message);
     if (current.stage !== data.stage) throw new Error("Esta etapa ya fue cerrada.");
     if (!canEditAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes evaluar las entrevistas asignadas a ti.");
+    if (data.finish === "pass" && data.stage === "operations" && !operationsHiringDetails(data.answers).contractType) throw new Error("Elige si la plaza es TEMPORAL o PLAZA FIJA.");
     if (data.finish === "pass" && data.stage !== "technical") {
       if (!data.nextInterviewer) throw new Error("Elige quién hará la siguiente entrevista.");
       const role = data.stage === "screening" ? "operations_manager" : "technical_interviewer";

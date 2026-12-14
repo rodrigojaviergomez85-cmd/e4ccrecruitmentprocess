@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { listAdmon, reopenAdmonStage, saveAdmonStage, type AdmonCandidate } from "@/lib/admon.functions";
 import {
   ADMON_EVALUATORS, JOB_FIELDS, MAX_JOBS, MAX_REFERENCES, OPERATIONS_CLOSE, OPERATIONS_SECTIONS, REFERENCE_FIELDS,
-  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, admonDropoutStage, canEditAdmonStage, dropoutLabel, isSalesPosition, type Field, type Section,
+  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, admonDropoutStage, canEditAdmonStage, operationsHiringDetails, dropoutLabel, isSalesPosition, type Field, type Section,
 } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
@@ -151,6 +151,7 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
   const sales = isSalesPosition(c.position);
 
   async function run(kind: "draft" | "pass" | "fail") {
+    if (kind === "pass" && stage === "operations" && !operationsHiringDetails(a).contractType) { toast.error("Elige si la plaza es TEMPORAL o PLAZA FIJA (sección «Plaza y Training»)."); return; }
     if (kind === "pass" && stage !== "technical" && !next) { toast.error("Elige quién hará la siguiente entrevista."); return; }
     // Screening "Pasa": the second-filter date and time go into the approval email.
     let secondFilter: { date: string; time: string } | null = null;
@@ -257,6 +258,13 @@ function FieldInput({ f, value, onChange }: { f: Field; value: unknown; onChange
       <div className="mt-1.5">
         {f.type === "long" && <Textarea rows={3} value={v} onChange={(e) => onChange(e.target.value)} />}
         {f.type === "text" && <Input value={v} onChange={(e) => onChange(e.target.value)} />}
+        {f.type === "date" && <Input type="date" className="max-w-48" value={v} onChange={(e) => onChange(e.target.value)} aria-label={f.label} />}
+        {f.type === "choice" && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>{(f.options ?? []).map((o) => (
+            <button type="button" key={o} aria-pressed={v === o} onClick={() => onChange(v === o ? "" : o)}
+              className={cn("rounded-md border px-4 py-1.5 text-sm", v === o ? "border-navy bg-navy text-navy-foreground" : "hover:bg-secondary")}>{o}</button>
+          ))}</div>
+        )}
         {f.type === "done" && (
           <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={value === true} onChange={(e) => onChange(e.target.checked)} /> {f.label}</label>
         )}

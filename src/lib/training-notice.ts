@@ -63,8 +63,12 @@ export type TrainingNoticeDetails = {
   schedule?: string;
   modality?: string;
   lob?: string;
-  /** ADMON only. */
+  /** ADMON only; the last four come from the second filter. */
   position?: string;
+  contractType?: string;
+  trainingStart?: string;
+  trainingSchedule?: string;
+  details?: string;
   recipients: NoticeRecipients;
   /** Marks a verification send. */
   testLabel?: string;
@@ -88,14 +92,19 @@ export function buildTrainingNoticeEmail(o: TrainingNoticeDetails) {
         ["Puesto", o.position ?? ""],
         ["País", o.country],
         ["Sucursal", o.branch],
+        ["Tipo de plaza", o.contractType ?? ""],
+        ["Inicio del próximo Training", noticeDate(o.trainingStart)],
+        ["Horario de Training", o.trainingSchedule ?? ""],
+        ["Otros detalles", o.details ?? ""],
       ];
   const prefix = o.testLabel ? `${o.testLabel} — ` : "";
   const place = [area, o.country].filter(Boolean).join(" · ");
   const list = (label: string, emails: string[]) => (emails.length ? `<p style="margin:0 0 4px;color:#555;font-size:12px"><strong>${label}:</strong> ${emails.map(escapeHtml).join(", ")}</p>` : "");
   return {
-    subject: `${prefix}E4CC — Pasa a Training: ${o.fullName} (${place})`,
-    html: `<h2>${escapeHtml(prefix)}Aviso: pasa a Training · ${escapeHtml(area)}</h2>`
-      + `<p>${o.scope === "coach" ? "El siguiente candidato fue aprobado para Training por el Gerente." : "El siguiente candidato aprobó las tres entrevistas de ADMON."}</p>`
+    // ADMON still has the polygraph ahead, so its notice never says the candidate is already in Training.
+    subject: `${prefix}E4CC — ${o.scope === "coach" ? "Pasa a Training" : "Listo(a) para polígrafo"}: ${o.fullName} (${place})`,
+    html: `<h2>${escapeHtml(prefix)}${o.scope === "coach" ? "Aviso: pasa a Training" : "Aviso: aprobó los 3 filtros y está listo(a) para polígrafo"} · ${escapeHtml(area)}</h2>`
+      + `<p>${o.scope === "coach" ? "El siguiente candidato fue aprobado para Training por el Gerente." : "El siguiente candidato ya pasó los tres procesos de ADMON (Reclutamiento, segundo filtro y tercer filtro) y está listo(a) para programar su polígrafo."}</p>`
       + `<table style="border-collapse:collapse">${rows.filter(([, v]) => v.trim()).map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#555">${escapeHtml(k)}</td><td style="padding:4px 0"><strong>${escapeHtml(v)}</strong></td></tr>`).join("")}</table>`
       + `<p>Este correo es solo informativo.</p>`
       + list("Enviado a", o.recipients.to) + list("Con copia a", o.recipients.cc)
