@@ -55,6 +55,14 @@ test("origin or city aliases resolve only in the matching country", () => {
   assert.equal(officialBranchName("online", "HN"), "Online");
 });
 
+test("Scorecard branch options and filtering group aliases without keeping origin cities", () => {
+  const stored = ["Merliot", "E4CC PLAZA MERLIOT", "San Marcos", "Antiguo Cuscatlán", "+MKASNMDFKJADSNFKJSADNKJFA"];
+  const rows = stored.map((branch) => ({ branch: officialBranchName(branch, "SV") || "Sin registrar" }));
+  assert.deepEqual([...new Set(rows.map((r) => r.branch))].sort(), ["Plaza Merliot", "San Marcos", "Sin registrar"]);
+  assert.equal(rows.filter((r) => r.branch === "Plaza Merliot").length, 2);
+  assert.equal(stored[0], "Merliot");
+});
+
 test("ADMON display names preserve the raw branch for unrelated edits", () => {
   const candidate = { id: "a", branch: "E4CC MERLIOT", phone: "123" };
   const view = withAdmonBranchDisplay(candidate);

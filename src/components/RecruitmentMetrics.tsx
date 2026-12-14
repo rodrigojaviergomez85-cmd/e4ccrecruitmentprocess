@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { getRecruitmentMetrics, type MetricRow } from "@/lib/metrics.functions";
+import { officialBranchName } from "@/lib/branches";
 import {
   LOBS,
   attentionPoints,
@@ -155,7 +156,11 @@ export function RecruitmentMetrics() {
   const { from, to } = preset === "custom" ? custom : presetRange(preset);
   const today = sv(new Date());
 
-  const all = data?.rows ?? [];
+  // Normalize before options, filters and drilldowns, including previously cached rows.
+  const all = useMemo(() => (data?.rows ?? []).map((r) => ({
+    ...r,
+    branch: r.lob === "ONLINE" ? "Online" : officialBranchName(r.branch, r.countryCode) || "Sin registrar",
+  })), [data?.rows]);
   const opts = useMemo(() => {
     const u = (f: (r: MetricRow) => string | null | undefined) => [...new Set(all.map(f).filter(Boolean) as string[])].sort();
     const branches = [...new Set(all.filter((r) => lob === ALL || r.lob === lob).map((r) => r.branch).filter(Boolean))].sort();
@@ -183,7 +188,7 @@ export function RecruitmentMetrics() {
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
       <Select value={value} onValueChange={set}>
-        <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label={label} className="h-9"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={ALL}>{allLabel}</SelectItem>
           {items.map((i) => <SelectItem key={i.v} value={i.v}>{i.l}</SelectItem>)}
