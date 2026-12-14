@@ -107,3 +107,4 @@
 - [x] Sucursales oficiales E4CC: unificar variantes, tildes, prefijo E4CC y nombres históricos en Métricas, Training y ADMON; ciudades ambiguas no se convierten en sucursales ni se reescriben los registros.
 - [x] Métricas de Reclutamiento: conservar Este mes al entrar y seleccionar varios meses separados; selección guardada en el enlace y comprobada al recargar, con 28 pruebas aprobadas.
 - [x] Coaches Training: Cuenta bancaria como documento entregado/pendiente con la misma casilla y permisos; columna y marcar/desmarcar comprobados sin guardar cambios reales, 42 pruebas aprobadas.
+- [x] Métricas de Reclutamiento: entrevistas conectadas sin finalizar consultables al pulsar el número; corregidos los retakes de Edison y Marinely que ya tenían decisión y correo. Metronorte quedó con 9 finalizadas y solo Priscilla pendiente, verificado en pantalla sin reenviar correos ni cerrar candidatos.

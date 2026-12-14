@@ -381,7 +381,7 @@ function Results({ pop, open, tb, started, isPending2, lobLabel }: {
     <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Kpi label="Entrevistas realizadas" tip="Entrevistas iniciales de Recruitment finalizadas en el periodo." rows={completed} title="Entrevistas realizadas" open={open}>
-          {pop.filter((r) => r.connected && !r.completed).length} conectadas sin finalizar
+          <Num rows={pop.filter((r) => r.connected && !r.completed)} title="Conectadas sin finalizar" open={open} /> conectadas sin finalizar
         </Kpi>
         <Kpi label="Conexión" tip="Conectados ÷ citas elegibles (ya pasaron; sin futuras, canceladas ni reprogramadas) × 100." rows={conn} title="Conectados" open={open}>
           <Pct r={ratio(conn.length, eligible.length)} formula="Conectados ÷ citas elegibles × 100" /> · {conn.length} conectados de {eligible.length} citas elegibles
