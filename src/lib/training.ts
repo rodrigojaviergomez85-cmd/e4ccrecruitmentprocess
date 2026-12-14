@@ -39,7 +39,13 @@ export function certificationFromStatus(status: string) {
 export const RELEASES_SPOT = ["DROP OUT BEFORE TRAINING", "NO SHOW", "DROP OUT DURING TRAINING", "NOT CERTIFIED"];
 
 type SpotLite = { group: string; waveStart: string | null; spotType: string; agreedSchedule: string; branch: string; requestDate: string | null };
-type HeldLite = { group: string; waveStart: string | null; status: string; branch?: string | null; hiringDate?: string | null; approvedAt?: string | null; agreedSchedule?: string };
+type HeldLite = { group: string; waveStart: string | null; status: string; branch?: string | null; hiringDate?: string | null; approvedAt?: string | null; agreedSchedule?: string; coversBothShifts?: boolean };
+/** Coverage is measured in positions, not people: full-day or confirmed dual-shift coaches cover one AM and one PM. */
+export function requisitionShifts(schedule: string | null | undefined, coversBothShifts = false): ("AM" | "PM")[] {
+  const shift = trainingShift(schedule);
+  if (coversBothShifts || shift === "FULL TIME") return ["AM", "PM"];
+  return shift ? [shift] : [];
+}
 const branchKey = (b: string | null | undefined) => canonicalBranchName(b ?? "").toLowerCase();
 /**
  * Open spots = requested spots minus the candidates filling them. A candidate fills a spot of their own LOB and branch when
@@ -62,14 +68,25 @@ export function openSpots<T extends SpotLite>(spots: T[], rows: HeldLite[]): T[]
       ? pool.filter((s) => branchKey(s.branch) === branch && (sameWave(s) || (Boolean(hired) && (!s.requestDate || day(s.requestDate) <= hired))))
       : pool.filter(sameWave);
     if (!eligible.length) continue;
-    const shift = r.agreedSchedule ? shiftOf(r.agreedSchedule) : "";
-    const rank = (s: T) => [sameWave(s) ? 0 : 1, shift && shiftOf(s.agreedSchedule) === shift ? 0 : 1, s.spotType === "NEEDED" ? 0 : 1];
-    const pick = [...eligible].sort((a, b) => {
-      const x = rank(a), y = rank(b);
-      for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return (x[i] as number) - (y[i] as number);
-      return (a.waveStart ?? "9999").localeCompare(b.waveStart ?? "9999");
-    })[0] as T;
-    taken.add(pick);
+    const shifts = requisitionShifts(r.agreedSchedule, r.coversBothShifts);
+    let held = 0;
+    for (const shift of shifts.length ? shifts : [""]) {
+      const available = eligible.filter((s) => !taken.has(s) && (shifts.length !== 2 || shiftOf(s.agreedSchedule) === shift));
+      if (!available.length) continue;
+      const rank = (s: T) => [sameWave(s) ? 0 : 1, shift && shiftOf(s.agreedSchedule) === shift ? 0 : 1, s.spotType === "NEEDED" ? 0 : 1];
+      const pick = [...available].sort((a, b) => {
+        const x = rank(a), y = rank(b);
+        for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return (x[i] as number) - (y[i] as number);
+        return (a.waveStart ?? "9999").localeCompare(b.waveStart ?? "9999");
+      })[0] as T;
+      taken.add(pick);
+      held++;
+    }
+    // An unclassified legacy requisition still holds one person; do not invent two unknown shifts.
+    if (shifts.length === 2 && held === 0) {
+      const unclassified = eligible.find((s) => !taken.has(s) && !shiftOf(s.agreedSchedule));
+      if (unclassified) taken.add(unclassified);
+    }
   }
   return spots.filter((s) => !taken.has(s));
 }

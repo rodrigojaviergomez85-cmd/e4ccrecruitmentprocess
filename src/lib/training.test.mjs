@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 const expect = (actual) => ({ toBe: (expected) => assert.equal(actual, expected), toEqual: (expected) => assert.deepEqual(actual, expected) });
-import { trainingGroup, trainingPermissions, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval, trainingShift, agreementSchedule, requisitionOptions } from "./training.ts";
+import { trainingGroup, trainingPermissions, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval, trainingShift, requisitionShifts, agreementSchedule, requisitionOptions } from "./training.ts";
 import { staffTier } from "./roles.ts";
 
 describe("Training Tracker rules", () => {
@@ -197,4 +197,36 @@ _t2("Merliot aliases share requisitions but Edith's current San Marcos branch fi
   const left = _os(spots, [_hire({ group: "EL SALVADOR", branch: "San Marcos", status: "RECLUTADO" })]);
   _e2(left.map((s) => s.id)).toEqual(["merliot", "plaza"]);
   _e2(_os(spots, [_hire({ group: "EL SALVADOR", branch: "Merliot" }), _hire({ group: "EL SALVADOR", branch: "Plaza Merliot" })]).map((s) => s.id)).toEqual(["san-marcos"]);
+});
+
+_t2("a full-day coach fills one AM and one PM position", () => {
+  const spots = [_spot("am", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("pm", { agreedSchedule: "3:40 PM–7:50 PM" })];
+  _e2(_os(spots, [_hire({ agreedSchedule: "9:10 AM–7:50 PM" })]).length).toBe(0);
+});
+_t2("confirmed dual coverage fills two positions even with an old PM-only agreement", () => {
+  const spots = [_spot("am", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("pm", { agreedSchedule: "3:40 PM–7:50 PM" })];
+  _e2(_os(spots, [_hire({ agreedSchedule: "3:40 PM–7:50 PM", coversBothShifts: true })]).length).toBe(0);
+});
+_t2("dual coverage cannot take two AM positions or reuse a filled position", () => {
+  const spots = [_spot("am1", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("am2", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("pm", { agreedSchedule: "3:40 PM–7:50 PM" })];
+  _e2(_os(spots, [_hire({ coversBothShifts: true })]).map((s) => s.id)).toEqual(["am2"]);
+});
+_t2("single-shift coaches still fill only one position; released dual coverage reopens both", () => {
+  const spots = [_spot("am", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("pm", { agreedSchedule: "3:40 PM–7:50 PM" })];
+  _e2(_os(spots, [_hire({ agreedSchedule: "3:40 PM–7:50 PM" })]).map((s) => s.id)).toEqual(["am"]);
+  for (const status of ["NO SHOW", "DROP OUT DURING TRAINING", "NOT CERTIFIED"]) {
+    _e2(_os(spots, [_hire({ coversBothShifts: true, status })]).length).toBe(2);
+  }
+});
+
+_t2("coverage summary counts full-day and confirmed coaches in both shifts", () => {
+  _e2(requisitionShifts("9:10 AM–7:50 PM")).toEqual(["AM", "PM"]);
+  _e2(requisitionShifts("3:40 PM–7:50 PM", true)).toEqual(["AM", "PM"]);
+  _e2(requisitionShifts("3:40 PM–7:50 PM")).toEqual(["PM"]);
+});
+
+_t2("dual coverage preserves one legacy unclassified spot without inventing its shift", () => {
+  _e2(_os([_spot("a"), _spot("b")], [_hire({ coversBothShifts: true })]).length).toBe(1);
+  const spots = [_spot("am", { agreedSchedule: "7:00 AM–11:00 AM" }), _spot("unknown")];
+  _e2(_os(spots, [_hire({ coversBothShifts: true })]).map((s) => s.id)).toEqual(["unknown"]);
 });

@@ -456,6 +456,13 @@
       "when": 1797271912450,
       "tag": "0064_training_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797274610637,
+      "tag": "0065_training_both_shifts",
+      "breakpoints": true
     }
   ]
 }

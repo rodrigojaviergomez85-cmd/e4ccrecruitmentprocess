@@ -1,0 +1,2 @@
+ALTER TABLE public.training_roster ADD COLUMN covers_both_shifts boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.training_roster.covers_both_shifts IS 'Confirmed AM and PM requisition coverage, independent of historical agreement hours.';

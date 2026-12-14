@@ -87,6 +87,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
         hiringDate: r?.hiring_date ?? null,
         status: r?.certification === "CERTIFIED" || r?.certification === "NOT CERTIFIED" ? r.certification : (r?.status ?? "RECLUTADO"),
         group: trainingGroupOf(modality, a.country_code),
+        coversBothShifts: r?.covers_both_shifts ?? false,
         agreedSchedule: agreementSchedule({ online: modality === "online", managerClassSchedule: t[AGREEMENT_KEYS.classSchedule] }),
         recruitmentApprovedAt: (latestEval(a)?.decided_at ?? latestEval(a)?.submitted_at ?? null)?.slice(0, 10) ?? null,
         comments: r?.comments ?? "",

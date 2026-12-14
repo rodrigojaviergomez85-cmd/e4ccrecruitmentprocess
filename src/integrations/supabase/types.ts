@@ -2731,6 +2731,7 @@ export type Database = {
           certification: string
           certification_reason: string
           comments: string
+          covers_both_shifts: boolean
           created_at: string
           day1_followup: string
           day1_notes: string
@@ -2759,6 +2760,7 @@ export type Database = {
           certification?: string
           certification_reason?: string
           comments?: string
+          covers_both_shifts?: boolean
           created_at?: string
           day1_followup?: string
           day1_notes?: string
@@ -2786,6 +2788,7 @@ export type Database = {
           certification?: string
           certification_reason?: string
           comments?: string
+          covers_both_shifts?: boolean
           created_at?: string
           day1_followup?: string
           day1_notes?: string
