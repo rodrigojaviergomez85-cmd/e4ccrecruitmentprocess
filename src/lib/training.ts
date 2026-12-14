@@ -39,21 +39,39 @@ export function certificationFromStatus(status: string) {
 export const RELEASES_SPOT = ["DROP OUT BEFORE TRAINING", "NO SHOW"];
 
 type SpotLite = { group: string; waveStart: string | null; spotType: string; agreedSchedule: string; branch: string; requestDate: string | null };
-type HeldLite = { group: string; waveStart: string | null; status: string };
-/** Open spots per requisition wave = requested spots minus candidates still holding one in the same LOB and wave. */
+type HeldLite = { group: string; waveStart: string | null; status: string; branch?: string | null; hiringDate?: string | null; approvedAt?: string | null; agreedSchedule?: string };
+const branchKey = (b: string | null | undefined) => canonicalBranchName(b ?? "").toLowerCase();
+/**
+ * Open spots = requested spots minus the candidates filling them. A candidate fills a spot of their own LOB and branch when
+ * they were hired (hiring date, else the Manager's approval) on or after the day the requisition was entered, or when they
+ * carry that requisition's wave; so people certified before the requisition existed never count, and later hires count
+ * whatever start date the Manager gave them. A candidate whose branch has no requisition keeps the old LOB + wave match.
+ */
 export function openSpots<T extends SpotLite>(spots: T[], rows: HeldLite[]): T[] {
-  const held = new Map<string, number>();
-  for (const r of rows) if (!RELEASES_SPOT.includes(r.status)) {
-    const k = `${r.group}|${r.waveStart ?? ""}`;
-    held.set(k, (held.get(k) ?? 0) + 1);
+  const taken = new Set<T>();
+  const day = (v: string | null | undefined) => (v ?? "").slice(0, 10);
+  const hiredOf = (r: HeldLite) => day(r.hiringDate) || day(r.approvedAt);
+  const holders = rows.filter((r) => !RELEASES_SPOT.includes(r.status)).sort((a, b) => (hiredOf(a) || "9999").localeCompare(hiredOf(b) || "9999"));
+  for (const r of holders) {
+    const pool = spots.filter((s) => s.group === r.group && !taken.has(s));
+    const sameWave = (s: T) => (s.waveStart ?? "") === (r.waveStart ?? "");
+    const branch = branchKey(r.branch);
+    const branchHasSpots = Boolean(branch) && spots.some((s) => s.group === r.group && branchKey(s.branch) === branch);
+    const hired = hiredOf(r);
+    const eligible = branchHasSpots
+      ? pool.filter((s) => branchKey(s.branch) === branch && (sameWave(s) || (Boolean(hired) && (!s.requestDate || day(s.requestDate) <= hired))))
+      : pool.filter(sameWave);
+    if (!eligible.length) continue;
+    const shift = r.agreedSchedule ? shiftOf(r.agreedSchedule) : "";
+    const rank = (s: T) => [sameWave(s) ? 0 : 1, shift && shiftOf(s.agreedSchedule) === shift ? 0 : 1, s.spotType === "NEEDED" ? 0 : 1];
+    const pick = [...eligible].sort((a, b) => {
+      const x = rank(a), y = rank(b);
+      for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return (x[i] as number) - (y[i] as number);
+      return (a.waveStart ?? "9999").localeCompare(b.waveStart ?? "9999");
+    })[0] as T;
+    taken.add(pick);
   }
-  const ordered = [...spots].sort((a, b) => (a.spotType === b.spotType ? 0 : a.spotType === "NEEDED" ? -1 : 1));
-  return ordered.filter((s) => {
-    const k = `${s.group}|${s.waveStart ?? ""}`;
-    const n = held.get(k) ?? 0;
-    if (n > 0) { held.set(k, n - 1); return false; }
-    return true;
-  });
+  return spots.filter((s) => !taken.has(s));
 }
 /** Minimum hires per week to fill the open spots before the wave starts (at least one week). */
 export function weeklyMinimum(open: number, waveStart: string | null, today: string) {

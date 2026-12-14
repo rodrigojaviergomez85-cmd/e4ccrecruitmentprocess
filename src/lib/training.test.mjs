@@ -156,3 +156,29 @@ describe("Training shift and requisition choice", () => {
     expect(requisitionOptions(spots, spots, "EL SALVADOR", null, null)).toEqual([]);
   });
 });
+
+const _spot = (id, o = {}) => ({ id, group: "NICARAGUA", branch: "Las Americas", waveStart: "2026-11-23", requestDate: "2026-11-05", spotType: "NEEDED", agreedSchedule: "", ...o });
+const _hire = (o = {}) => ({ group: "NICARAGUA", branch: "Las Americas", waveStart: "2026-12-07", status: "IN TRAINING", approvedAt: "2026-12-01T15:00:00Z", ...o });
+_t2("people recruited or in training after the requisition was entered fill it, whatever start date the Manager gave", () => {
+  const spots = Array.from({ length: 16 }, (_, i) => _spot(String(i)));
+  const rows = [_hire({ status: "RECLUTADO" }), _hire(), _hire(), _hire(), _hire()];
+  _e2(_os(spots, rows).length).toBe(11);
+});
+_t2("a certified coach counts only when hired after the requisition was entered", () => {
+  const spots = [_spot("a"), _spot("b"), _spot("c")];
+  _e2(_os(spots, [_hire({ status: "CERTIFIED", approvedAt: "2026-11-16T10:00:00Z" })]).length).toBe(2);
+  _e2(_os(spots, [_hire({ status: "CERTIFIED", approvedAt: "2026-10-20T10:00:00Z", waveStart: "2026-10-19" })]).length).toBe(3);
+  // The recorded hiring date wins over the approval date.
+  _e2(_os(spots, [_hire({ status: "CERTIFIED", approvedAt: "2026-10-20T10:00:00Z", hiringDate: "2026-11-10", waveStart: "2026-10-19" })]).length).toBe(2);
+});
+_t2("a hire never fills another branch's requisition, and a no show still frees the spot", () => {
+  const spots = [_spot("a", { branch: "Masaya" }), _spot("b", { branch: "Masaya" })];
+  _e2(_os(spots, [_hire()]).length).toBe(2);
+  _e2(_os(spots, [_hire({ branch: "Masaya" }), _hire({ branch: "Masaya", status: "NO SHOW" })]).length).toBe(1);
+});
+_t2("Lourdes and Plaza Lourdes are one branch, and the hire takes a spot of their own shift first", () => {
+  const am = "Lunes a viernes: 7:00 AM–11:10 AM", pm = "Lunes a viernes: 3:40 PM–7:50 PM";
+  const spots = [_spot("am", { group: "EL SALVADOR", branch: "Plaza Lourdes", agreedSchedule: am }), _spot("pm", { group: "EL SALVADOR", branch: "Plaza Lourdes", agreedSchedule: pm })];
+  const left = _os(spots, [_hire({ group: "EL SALVADOR", branch: "Lourdes", agreedSchedule: pm })]);
+  _e2(left.map((s) => s.id)).toEqual(["am"]);
+});

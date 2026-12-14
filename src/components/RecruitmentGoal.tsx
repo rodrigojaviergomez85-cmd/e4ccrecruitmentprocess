@@ -38,7 +38,9 @@ export function RecruitmentGoal({
   // Week starts Monday (El Salvador date).
   const weekStart = (() => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
   const upcoming = req.spots.filter((s) => (!s.waveStart || s.waveStart >= today) && (!group || s.group === group));
-  const open = openSpots(upcoming, roster.rows);
+  // Hires are matched against every requisition first, so someone who filled a past wave does not use up an upcoming spot.
+  const everyOpen = new Set(openSpots(req.spots, roster.rows));
+  const open = upcoming.filter((s) => everyOpen.has(s));
   if (!upcoming.length) return null;
   const waves = new Map<string, { group: string; waveStart: string | null; open: number }>();
   for (const o of open) {
@@ -54,7 +56,7 @@ export function RecruitmentGoal({
 
   // Recruiter goals always cover every open spot, whichever LOB tab is open.
   const allSpots = req.spots.filter((s) => !s.waveStart || s.waveStart >= today);
-  const allOpen = openSpots(allSpots, roster.rows);
+  const allOpen = allSpots.filter((s) => everyOpen.has(s));
   const weeklyAll = (() => {
     const m = new Map<string, { open: number; wave: string | null }>();
     for (const o of allOpen) { const k = `${o.group}|${o.waveStart}`; m.set(k, { open: (m.get(k)?.open ?? 0) + 1, wave: o.waveStart }); }
