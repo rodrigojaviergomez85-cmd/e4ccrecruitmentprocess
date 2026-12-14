@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { listAdmon, reopenAdmonStage, saveAdmonStage, type AdmonCandidate } from "@/lib/admon.functions";
 import {
   ADMON_EVALUATORS, JOB_FIELDS, MAX_JOBS, MAX_REFERENCES, OPERATIONS_CLOSE, OPERATIONS_SECTIONS, REFERENCE_FIELDS,
-  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, admonDropoutStage, canEditAdmonStage, operationsHiringDetails, dropoutLabel, isSalesPosition, type Field, type Section,
+  SCREENING_CLOSE, SCREENING_SECTIONS, STAGE_LABELS, TECHNICAL_SECTIONS, admonDropoutStage, canEditAdmonStage, operationsHiringDetails, dropoutLabel, isSalesPosition, technicalCloseBlock, type Field, type Section,
 } from "@/lib/admon";
 import { cn } from "@/lib/utils";
 import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
@@ -20,7 +20,8 @@ import { AdmonCvFiles } from "@/components/admon/CvFiles";
 import { canAttachAdmonCv } from "@/lib/admon-cv";
 import { AdmonSecondFilter, AdmonThanksEmail } from "@/components/admon/StageEmails";
 import { AdmonThirdFilter } from "@/components/admon/ThirdFilter";
-import { ZOOM_LINK_RE, canSetAdmonZoom, centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { THANKS_DELAY_MINUTES, ZOOM_LINK_RE, canSetAdmonZoom, centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
+import { PlayerBadge } from "@/components/admon/board/shared";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 import { BackToAdmon } from "@/components/admon/BackToAdmon";
 
@@ -71,6 +72,7 @@ function AdmonDetail() {
           </div>
           <div className="flex flex-col items-end gap-2">
             <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{c.dropout_at ? "Dropout" : STAGE_LABELS[c.stage]}</span>
+            <PlayerBadge technical={c.technical} className="px-3 py-1" />
             {c.cv_link && <a href={c.cv_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary underline">Ver CV <ExternalLink className="h-3.5 w-3.5" /></a>}
             {(!data.operationsOnly || (data.canScreen && c.stage === "screening")) && <EditAdmonBasics candidate={c} />}
           </div>
@@ -152,10 +154,12 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
 
   async function run(kind: "draft" | "pass" | "fail") {
     if (kind === "pass" && stage === "operations" && !operationsHiringDetails(a).contractType) { toast.error("Elige si la plaza es TEMPORAL o PLAZA FIJA (sección «Plaza y Training»)."); return; }
+    const tierBlock = kind !== "draft" && stage === "technical" ? technicalCloseBlock(a, kind) : null;
+    if (tierBlock) { toast.error(tierBlock); return; }
     if (kind === "pass" && stage !== "technical" && !next) { toast.error("Elige quién hará la siguiente entrevista."); return; }
     // Screening "Pasa": the second-filter date and time go into the approval email.
     let secondFilter: { date: string; time: string } | null = null;
-    let question = kind === "pass" ? (stage === "technical" ? "¿Aprobar para contratación?" : "¿Pasa a la siguiente entrevista?") : `¿Confirmas que NO continúa?${c.email ? ` Se enviará el correo de agradecimiento a ${c.email}.` : ""}`;
+    let question = kind === "pass" ? (stage === "technical" ? "¿Aprobar para contratación?" : "¿Pasa a la siguiente entrevista?") : `¿Confirmas que NO continúa?${c.email ? ` Se enviará el correo de agradecimiento a ${c.email}${stage === "screening" ? "" : ` dentro de ${THANKS_DELAY_MINUTES} minutos`}.` : ""}`;
     if (kind === "pass" && stage === "screening") {
       if (sfDate || sfTime) {
         if (askZoom && !newZoom) { toast.error(`Falta el enlace de Zoom de ${picked?.name ?? "el Gerente de Operaciones"}: pégalo (debe empezar con https://) para enviar el correo, o deja la fecha y la hora vacías.`); return; }
@@ -170,7 +174,7 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
       const r = await save({ data: { id: c.id, stage, answers: a, ...(kind !== "draft" ? { finish: kind } : {}), ...(kind === "pass" && next ? { nextInterviewer: next } : {}), ...(secondFilter ? { secondFilter } : {}), ...(kind === "pass" && newZoom ? { zoomLink: newZoom } : {}) } });
       await qc.invalidateQueries({ queryKey: admonQuery.queryKey });
       toast.success(kind === "draft" ? "Guardado" : kind === "pass" ? "Listo, avanzó de etapa" : "Proceso cerrado");
-      if (r.email) (r.email.status === "accepted" ? toast.success : toast.error)(r.email.detail);
+      if (r.email) (r.email.status === "accepted" || r.email.status === "scheduled" ? toast.success : toast.error)(r.email.detail);
       if (r.notice && r.notice.status !== "blocked" && r.notice.status !== "skipped") (r.notice.status === "accepted" ? toast.success : toast.error)(r.notice.detail);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
@@ -260,10 +264,12 @@ function FieldInput({ f, value, onChange }: { f: Field; value: unknown; onChange
         {f.type === "text" && <Input value={v} onChange={(e) => onChange(e.target.value)} />}
         {f.type === "date" && <Input type="date" className="max-w-48" value={v} onChange={(e) => onChange(e.target.value)} aria-label={f.label} />}
         {f.type === "choice" && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>{(f.options ?? []).map((o) => (
-            <button type="button" key={o} aria-pressed={v === o} onClick={() => onChange(v === o ? "" : o)}
-              className={cn("rounded-md border px-4 py-1.5 text-sm", v === o ? "border-navy bg-navy text-navy-foreground" : "hover:bg-secondary")}>{o}</button>
-          ))}</div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={f.label}>{(f.options ?? []).map((o) => {
+            const tone = f.tones?.[o];
+            const on = tone === "green" ? "border-success bg-success text-success-foreground" : tone === "yellow" ? "border-warning bg-warning text-warning-foreground" : tone === "red" ? "border-destructive bg-destructive text-destructive-foreground" : "border-navy bg-navy text-navy-foreground";
+            const off = tone === "green" ? "border-success bg-success/10 text-success hover:bg-success/20" : tone === "yellow" ? "border-warning bg-warning/20 text-warning-foreground hover:bg-warning/40" : tone === "red" ? "border-destructive bg-destructive/10 text-destructive hover:bg-destructive/20" : "hover:bg-secondary";
+            return <button type="button" key={o} aria-pressed={v === o} onClick={() => onChange(v === o ? "" : o)} className={cn("rounded-md border px-4 py-1.5 text-sm", tone && "font-semibold", v === o ? on : off)}>{o}</button>;
+          })}</div>
         )}
         {f.type === "done" && (
           <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={value === true} onChange={(e) => onChange(e.target.checked)} /> {f.label}</label>

@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { AdmonProcessActions } from "@/components/admon/ProcessActions";
 import { ACTIVITY_STATUS_LABELS, KIND_LABELS, daysInStage, nextActivity, ownerLabel } from "@/lib/admon-board";
 import { dropoutLabel } from "@/lib/admon";
-import { ACTIVITY_TONE, AgeChip, Chip, candidateState, fmtDay, fmtTime, type BoardCtx } from "./shared";
+import { ACTIVITY_TONE, AgeChip, Chip, PlayerBadge, candidateState, fmtDay, fmtTime, type BoardCtx } from "./shared";
 
 /** Side panel with the essentials of a candidate, so nobody leaves the board for basic information. */
 export function CandidatePanel({ id, ctx, onClose }: { id: string | null; ctx: BoardCtx; onClose: () => void }) {
@@ -35,7 +35,7 @@ export function CandidatePanel({ id, ctx, onClose }: { id: string | null; ctx: B
           <SheetDescription>{[c.position, c.country || "País pendiente", c.branch].filter(Boolean).join(" · ")}</SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-6">
-          <div className="flex flex-wrap items-center gap-2"><Chip tone={state.tone}>{state.label}</Chip><AgeChip days={daysInStage(c, ctx.now)} /></div>
+          <div className="flex flex-wrap items-center gap-2"><Chip tone={state.tone}>{state.label}</Chip><PlayerBadge technical={c.technical} /><AgeChip days={daysInStage(c, ctx.now)} /></div>
           <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Responsable</dt><dd>{ownerLabel(c, ctx.names)}</dd>
             <dt className="text-muted-foreground">Próxima actividad</dt>

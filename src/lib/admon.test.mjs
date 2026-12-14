@@ -104,3 +104,17 @@ tr("a person with an open or approved process cannot get a second file, but a no
   assertR.equal(findOpenDuplicate(open, { email: "lucia@x.com", phone: "+505 7699 7467" }), undefined);
   assertR.equal(findOpenDuplicate(open, { email: "", phone: "PRUEBA -" }), undefined);
 });
+
+import { playerTier, technicalCloseBlock, PLAYER_TIER_TONE } from "./admon.ts";
+tr("third-filter classification: A is green, B yellow, C red, and anything else is no classification", () => {
+  assertR.deepEqual(PLAYER_TIER_TONE, { "A PLAYER": "green", "B PLAYER": "yellow", "C PLAYER": "red" });
+  assertR.equal(playerTier({ player_tier: "a player " }), "A PLAYER");
+  assertR.equal(playerTier({ player_tier: "D PLAYER" }), null);
+  assertR.equal(playerTier(null), null);
+});
+tr("a C PLAYER does not pass; A and B may pass or not; closing needs a classification", () => {
+  assertR.match(technicalCloseBlock({ player_tier: "C PLAYER" }, "pass"), /no pasa/i);
+  assertR.equal(technicalCloseBlock({ player_tier: "C PLAYER" }, "fail"), null);
+  for (const tier of ["A PLAYER", "B PLAYER"]) for (const finish of ["pass", "fail"]) assertR.equal(technicalCloseBlock({ player_tier: tier }, finish), null);
+  for (const finish of ["pass", "fail"]) assertR.match(technicalCloseBlock({}, finish), /A PLAYER, B PLAYER o C PLAYER/);
+});

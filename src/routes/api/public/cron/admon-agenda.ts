@@ -10,7 +10,11 @@ export const Route = createFileRoute("/api/public/cron/admon-agenda")({
         const denied = await authenticateCronRequest(request);
         if (denied) return denied;
         const { dispatchAdmonMessages } = await import("@/lib/admon-agenda.server");
-        return Response.json(await dispatchAdmonMessages());
+        // The delayed "No pasa" thank-you emails ride on the same schedule; one failing never blocks the other.
+        const { dispatchScheduledAdmonThanks } = await import("@/lib/admon-stage-emails.server");
+        const [agenda, thanks] = await Promise.allSettled([dispatchAdmonMessages(), dispatchScheduledAdmonThanks()]);
+        if (agenda.status === "rejected") throw agenda.reason;
+        return Response.json({ ...agenda.value, thanks: thanks.status === "fulfilled" ? thanks.value : { error: true } });
       },
     },
   },

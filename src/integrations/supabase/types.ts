@@ -452,6 +452,7 @@ export type Database = {
           kind: string
           requested_at: string
           requested_by: string
+          send_after: string | null
           status: string
           subject: string
           to_email: string
@@ -466,6 +467,7 @@ export type Database = {
           kind: string
           requested_at?: string
           requested_by: string
+          send_after?: string | null
           status?: string
           subject: string
           to_email: string
@@ -479,6 +481,7 @@ export type Database = {
           kind?: string
           requested_at?: string
           requested_by?: string
+          send_after?: string | null
           status?: string
           subject?: string
           to_email?: string

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { listAdmon, AdmonCandidate } from "@/lib/admon.functions";
-import { FILTER_NUMBER, dropoutLabel, failedStage } from "@/lib/admon";
+import { FILTER_NUMBER, PLAYER_TIER_TONE, dropoutLabel, failedStage, playerTier } from "@/lib/admon";
 import { AGE_LABELS, ageLevel, type Activity, type ActivityStatus, type AdmonSearch, type AgeLevel, type SearchPatch, type Viewer } from "@/lib/admon-board";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,13 @@ const TONES: Record<Tone, string> = {
 };
 export function Chip({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   return <span className={cn("inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", TONES[tone], className)}>{children}</span>;
+}
+/** Third-filter classification: A green, B yellow, C red. Nothing is shown until the Sales Manager chooses one. */
+export function PlayerBadge({ technical, className }: { technical: unknown; className?: string }) {
+  const tier = playerTier(technical);
+  if (!tier) return null;
+  const tone = PLAYER_TIER_TONE[tier];
+  return <span title="Clasificación del tercer filtro" className={cn("inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold", tone === "green" ? "bg-success text-success-foreground" : tone === "yellow" ? "bg-warning text-warning-foreground" : "bg-destructive text-destructive-foreground", className)}>{tier}</span>;
 }
 export const ACTIVITY_TONE: Record<ActivityStatus, Tone> = { scheduled: "blue", overdue: "red", review: "yellow", unscheduled: "orange", done: "green", no_show: "gray" };
 const AGE_TONE: Record<AgeLevel, Tone> = { ok: "gray", follow: "yellow", high: "orange", critical: "red" };

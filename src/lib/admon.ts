@@ -138,7 +138,25 @@ export function nextStage(stage: "screening" | "operations" | "technical", passe
   return stage === "screening" ? "operations" : stage === "operations" ? "technical" : "hired";
 }
 
-export type Field = { key: string; label: string; hint?: string; type: "text" | "long" | "yesno" | "score" | "done" | "choice" | "date"; options?: readonly string[] };
+export type FieldTone = "green" | "yellow" | "red";
+export type Field = { key: string; label: string; hint?: string; type: "text" | "long" | "yesno" | "score" | "done" | "choice" | "date"; options?: readonly string[]; tones?: Readonly<Record<string, FieldTone>> };
+
+/** Third-filter classification chosen by the Sales Manager: A green, B yellow, C red (does not pass). Internal only, never in candidate emails. */
+export const PLAYER_TIERS = ["A PLAYER", "B PLAYER", "C PLAYER"] as const;
+export type PlayerTier = (typeof PLAYER_TIERS)[number];
+export const PLAYER_TIER_TONE: Record<PlayerTier, FieldTone> = { "A PLAYER": "green", "B PLAYER": "yellow", "C PLAYER": "red" };
+export function playerTier(technical: unknown): PlayerTier | null {
+  const raw = technical && typeof technical === "object" ? (technical as Record<string, unknown>)["player_tier"] : null;
+  const value = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return (PLAYER_TIERS as readonly string[]).includes(value) ? (value as PlayerTier) : null;
+}
+/** Why the third filter cannot close with this decision, or null: a classification is required and a C PLAYER never passes. */
+export function technicalCloseBlock(technical: unknown, finish: "pass" | "fail"): string | null {
+  const tier = playerTier(technical);
+  if (!tier) return "Elige si el candidato es A PLAYER, B PLAYER o C PLAYER antes de cerrar el tercer filtro.";
+  if (finish === "pass" && tier === "C PLAYER") return "Un C PLAYER no pasa: cambia la clasificación o marca «No pasa».";
+  return null;
+}
 export type Section = { title: string; intro?: string; fields: Field[]; salesOnly?: boolean };
 
 /** Test every candidate completes before the first interview; the link goes out when they book, and Recruitment records the result in Filtro 1. */
@@ -265,6 +283,11 @@ export const OPERATIONS_CLOSE: Section[] = [
   },
 ];
 export const TECHNICAL_SECTIONS: Section[] = [
+  {
+    title: "Clasificación del candidato",
+    intro: "Obligatoria para cerrar el tercer filtro. A PLAYER y B PLAYER pueden pasar; C PLAYER no pasa.",
+    fields: [{ key: "player_tier", label: "Tipo de jugador", type: "choice", options: PLAYER_TIERS, tones: PLAYER_TIER_TONE }],
+  },
   {
     title: "Entrevista técnica",
     intro: "Formato general: registra lo que evaluaste según el puesto.",

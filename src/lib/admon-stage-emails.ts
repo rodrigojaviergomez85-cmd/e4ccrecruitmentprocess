@@ -1,6 +1,6 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
 export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled" | "third_no_show";
-export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string };
+export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string; send_after?: string | null };
 
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"] as const;
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"] as const;
@@ -36,8 +36,19 @@ const positionLabel = (p: string) => p.toLowerCase().replace(/(^|\s)(\p{L})(\p{L
 export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, scheduledIso?: string | null) {
   return kind === "thanks" ? `thanks:${candidateId}` : `${kind}:${candidateId}:${scheduledIso ?? ""}`;
 }
-/** Make acceptance is not delivery, but it still blocks a repeat; only a clear failure can be retried. */
-export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent"; }
+/** Make acceptance is not delivery, but it still blocks a repeat; a scheduled email is already on its way. Only a failed or cancelled one can be requested again. */
+export function stageEmailBlocked(status: string | null | undefined) { return status === "requesting" || status === "accepted" || status === "sent" || status === "scheduled"; }
+
+/** A "No pasa" from the second or third filter waits this long before the thank-you goes out, so a decision recorded by mistake can still be reopened. */
+export const THANKS_DELAY_MINUTES = 30;
+/** When the thank-you for a "No pasa" in this stage is due; null means now (Screening). */
+export function thanksSendAfter(stage: "screening" | "operations" | "technical", nowMs: number): string | null {
+  return stage === "screening" ? null : new Date(nowMs + THANKS_DELAY_MINUTES * 60_000).toISOString();
+}
+/** A waiting thank-you goes out only if the candidate is still out of the process and has an email. */
+export function scheduledThanksAction(c: { stage: string; email: string | null } | null | undefined): "send" | "cancel" {
+  return c && c.stage === "rejected" && (c.email ?? "").trim() ? "send" : "cancel";
+}
 
 export const ZOOM_LINK_RE = /^https:\/\/\S+$/;
 /** A typed Zoom link is saved only for an interviewer who has none; a saved link is never replaced from a scheduling screen. */

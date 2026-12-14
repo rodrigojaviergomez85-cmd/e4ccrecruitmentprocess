@@ -6,9 +6,9 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, withAdmonBranchDisplay, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, technicalCloseBlock, withAdmonBranchDisplay, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
-import { canSetAdmonZoom, centralAmericaIso, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
+import { canSetAdmonZoom, centralAmericaIso, thanksSendAfter, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
 
 export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<Database>, fullOnly = false) {
   const [{ data: roles, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
@@ -58,7 +58,7 @@ export const listAdmon = createServerFn({ method: "GET" })
       db.from("admon_candidates").select("*").order("created_at", { ascending: false }).limit(1000),
       db.from("staff_profiles").select("user_id, full_name, active, admon_zoom_link").order("full_name"),
       db.from("user_roles").select("user_id, role").in("role", ["operations_manager", "technical_interviewer"]),
-      db.from("admon_stage_emails").select("candidate_id, kind, dedupe_key, status, requested_at").limit(5000),
+      db.from("admon_stage_emails").select("candidate_id, kind, dedupe_key, status, requested_at, send_after").limit(5000),
     ]);
     const withRole = (role: string) => new Set((roleRows ?? []).filter((r) => r.role === role).map((r) => r.user_id as string));
     const opsIds = withRole("operations_manager");
@@ -223,6 +223,8 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     if (current.stage !== data.stage) throw new Error("Esta etapa ya fue cerrada.");
     if (!canEditAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes evaluar las entrevistas asignadas a ti.");
     if (data.finish === "pass" && data.stage === "operations" && !operationsHiringDetails(data.answers).contractType) throw new Error("Elige si la plaza es TEMPORAL o PLAZA FIJA.");
+    const tierBlock = data.finish && data.stage === "technical" ? technicalCloseBlock(data.answers, data.finish) : null;
+    if (tierBlock) throw new Error(tierBlock);
     if (data.finish === "pass" && data.stage !== "technical") {
       if (!data.nextInterviewer) throw new Error("Elige quién hará la siguiente entrevista.");
       const role = data.stage === "screening" ? "operations_manager" : "technical_interviewer";
@@ -268,7 +270,8 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     if (!kind) return { ok: true, email: null, notice };
     try {
       const { requestAdmonStageEmail } = await import("./admon-stage-emails.server");
-      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind, actorId: context.userId, actorEmail: email }), notice };
+      // A "No pasa" from the second or third filter waits 30 minutes, so a mistaken decision can be reopened first.
+      return { ok: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind, actorId: context.userId, actorEmail: email, sendAfterIso: kind === "thanks" ? thanksSendAfter(data.stage, Date.now()) : null }), notice };
     } catch (e) {
       // The decision is already saved; report the email problem instead of failing the whole close.
       return { ok: true, email: { status: "failed" as const, detail: e instanceof Error ? e.message : "No se pudo solicitar el correo." }, notice };
@@ -289,6 +292,10 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
       .update({ stage: data.stage, [`${data.stage}_decision`]: null, [`${data.stage}_at`]: null } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.reopen`, entityType: "admon_candidate", entityId: data.id });
+    try {
+      const { cancelScheduledAdmonThanks } = await import("./admon-stage-emails.server");
+      await cancelScheduledAdmonThanks(db, data.id);
+    } catch { /* The scheduled sender also skips a candidate who is back in the process. */ }
     return { ok: true };
   });
 

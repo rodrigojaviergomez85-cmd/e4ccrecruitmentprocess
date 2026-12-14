@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { ACTIVITY_STATUS_LABELS, CANDIDATE_FILTERS, EXTRA_FILTER_LABELS, KIND_LABELS, daysInStage, matchesCandidateFilter, nextActivity, ownerLabel } from "@/lib/admon-board";
 import type { AdmonCandidate } from "@/lib/admon.functions";
 import { cn } from "@/lib/utils";
-import { AgeChip, Chip, Empty, candidateState, fmtDay, fmtTime, selectSm, actionCls, tdCls, thCls, type BoardCtx } from "./shared";
+import { AgeChip, Chip, Empty, PlayerBadge, candidateState, fmtDay, fmtTime, selectSm, actionCls, tdCls, thCls, type BoardCtx } from "./shared";
 
 const SIZES = [25, 50, 100];
 const lastMove = (c: AdmonCandidate) => c.technical_at ?? c.operations_at ?? c.screening_at ?? c.created_at;
@@ -87,7 +87,7 @@ export function CandidatesTable({ ctx, cohort }: { ctx: BoardCtx; cohort: AdmonC
                     <td className={tdCls}>{c.position}</td>
                     <td className={tdCls}>{[c.country, c.branch].filter(Boolean).join(" · ") || "—"}</td>
                     <td className={cn(tdCls, "whitespace-nowrap")}>{fmtDay(c.created_at)}</td>
-                    <td className={tdCls}><Chip tone={state.tone}>{state.label}</Chip></td>
+                    <td className={cn(tdCls, "max-w-none")}><Chip tone={state.tone}>{state.label}</Chip><PlayerBadge technical={c.technical} className="ml-1" /></td>
                     <td className={tdCls}>{ownerLabel(c, names)}</td>
                     <td className={cn(tdCls, "whitespace-nowrap")}>{fmtDay(lastMove(c))}</td>
                     <td className={tdCls}>{next ? <span className="whitespace-nowrap">{next.at && next.status !== "unscheduled" ? `${fmtDay(next.at)}, ${fmtTime(next.at)}` : ACTIVITY_STATUS_LABELS[next.status]}</span> : "—"}</td>

@@ -12,7 +12,7 @@ import { ZOOM_LINK_RE, centralAmericaIso, centralAmericaParts, formatSecondFilte
 import { ZoomLinkField } from "./ZoomLinkField";
 import { NoShowButton } from "./SecondFilterActions";
 
-const STATUS: Record<string, string> = { accepted: "Correo solicitado", sent: "Correo enviado", requesting: "Correo en revisión", failed: "El correo falló" };
+const STATUS: Record<string, string> = { accepted: "Correo solicitado", sent: "Correo enviado", requesting: "Correo en revisión", failed: "El correo falló", scheduled: "Correo programado", cancelled: "Envío cancelado (se reabrió la entrevista)" };
 const when = (iso: string) => new Date(iso).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
 const notify = (r: { status: string; detail: string } | null) => { if (!r) return; (r.status === "accepted" ? toast.success : toast.error)(r.detail); };
 
@@ -81,8 +81,8 @@ export function AdmonThanksEmail({ candidate: c, emails }: { candidate: AdmonCan
   }
   return (
     <section aria-label="Correo de agradecimiento" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-4 text-sm">
-      <span><b>Correo de agradecimiento:</b> {mail ? `${STATUS[mail.status] ?? mail.status} el ${when(mail.requested_at)}.` : "aún no se ha enviado."}</span>
-      <Button size="sm" variant="outline" onClick={() => void run()} disabled={busy || blocked}>{busy ? <Loader2 className="animate-spin" /> : <Mail />} {blocked ? "Ya solicitado" : "Enviar agradecimiento"}</Button>
+      <span><b>Correo de agradecimiento:</b> {!mail ? "aún no se ha enviado." : mail.status === "scheduled" && mail.send_after ? `programado; sale el ${when(mail.send_after)} (30 minutos después de «No pasa»).` : `${STATUS[mail.status] ?? mail.status} el ${when(mail.requested_at)}.`}</span>
+      <Button size="sm" variant="outline" onClick={() => void run()} disabled={busy || blocked}>{busy ? <Loader2 className="animate-spin" /> : <Mail />} {mail?.status === "scheduled" ? "Programado" : blocked ? "Ya solicitado" : "Enviar agradecimiento"}</Button>
     </section>
   );
 }

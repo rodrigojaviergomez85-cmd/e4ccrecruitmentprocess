@@ -1,11 +1,11 @@
 /** Server-only: claims and requests the ADMON stage emails (second filter / thank-you) exactly once. */
-import { buildNoShowEmail, buildRescheduledEmail, buildSecondFilterEmail, buildThanksEmail, buildThirdFilterEmail, buildThirdRescheduledEmail, stageEmailKey, thirdFilterSlot, zoomLinkToSave, type AdmonStageEmailKind } from "./admon-stage-emails";
+import { scheduledThanksAction, buildNoShowEmail, buildRescheduledEmail, buildSecondFilterEmail, buildThanksEmail, buildThirdFilterEmail, buildThirdRescheduledEmail, stageEmailKey, thirdFilterSlot, zoomLinkToSave, type AdmonStageEmailKind } from "./admon-stage-emails";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = { from: (table: string) => any };
-export type StageEmailResult = { status: "accepted" | "requesting" | "failed" | "blocked" | "skipped"; detail: string };
+export type StageEmailResult = { status: "accepted" | "requesting" | "failed" | "blocked" | "skipped" | "scheduled"; detail: string };
 
-export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: string; kind: AdmonStageEmailKind; actorId: string; actorEmail: string | null; previousIso?: string | null }): Promise<StageEmailResult> {
+export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: string; kind: AdmonStageEmailKind; actorId: string; actorEmail: string | null; previousIso?: string | null; /** Thank-you only: wait until this time; the scheduled sender delivers it. */ sendAfterIso?: string | null }): Promise<StageEmailResult> {
   const { data: c, error } = await db.from("admon_candidates")
     .select("id, full_name, email, position, stage, screening_decision, operations_interviewer, operations_scheduled_at, operations_no_show_at, operations_decision, technical_interviewer, technical_scheduled_at, technical_no_show_at").eq("id", opts.candidateId).single();
   if (error || !c) throw new Error("Candidato no encontrado.");
@@ -51,20 +51,25 @@ export async function requestAdmonStageEmail(db: AnyDb, opts: { candidateId: str
 
   const { sendEmail, emailConfigured } = await import("./notify.server");
   if (!emailConfigured()) return { status: "skipped", detail: "El servicio de correo no está configurado." };
-  const payload = { candidate_id: c.id, kind: opts.kind, dedupe_key: key, to_email: c.email, subject: message.subject, body: message.html, requested_by: opts.actorId, status: "requesting" };
+  const sendAfter = opts.kind === "thanks" ? opts.sendAfterIso ?? null : null;
+  const payload = { candidate_id: c.id, kind: opts.kind, dedupe_key: key, to_email: c.email, subject: message.subject, body: message.html, requested_by: opts.actorId, status: sendAfter ? "scheduled" : "requesting", send_after: sendAfter };
   // The unique key claims the send before any external side effect.
   const { error: claimError } = await db.from("admon_stage_emails").insert(payload);
   if (claimError) {
     if (claimError.code !== "23505") throw new Error("No se pudo registrar el correo.");
-    const { data: retry, error: retryError } = await db.from("admon_stage_emails").update({ ...payload, requested_at: new Date().toISOString() }).eq("dedupe_key", key).eq("status", "failed").select("id").maybeSingle();
+    const { data: retry, error: retryError } = await db.from("admon_stage_emails").update({ ...payload, requested_at: new Date().toISOString() }).eq("dedupe_key", key).in("status", ["failed", "cancelled"]).select("id").maybeSingle();
     if (retryError) throw new Error("No se pudo registrar el correo.");
     if (!retry) return { status: "blocked", detail: "Este correo ya fue solicitado; no se enviará otra vez." };
+  }
+  const { writeAudit } = await import("./audit.server");
+  if (sendAfter) {
+    await writeAudit(db, { actorId: opts.actorId, actorEmail: opts.actorEmail, action: "admon.email.thanks_scheduled", entityType: "admon_candidate", entityId: c.id, newValue: { send_after: sendAfter, to: c.email } });
+    return { status: "scheduled", detail: `El correo de agradecimiento saldrá en ${Math.max(1, Math.round((new Date(sendAfter).getTime() - Date.now()) / 60_000))} minutos; si reabres la entrevista antes, no se envía.` };
   }
   const delivery = await sendEmail({ to: c.email, ...message, candidateName: c.full_name, result: opts.kind === "thanks" ? "admon_thanks" : opts.kind === "no_show" ? "admon_no_show" : opts.kind === "third_no_show" ? "admon_third_filter_no_show" : opts.kind === "rescheduled" ? "admon_second_filter_rescheduled" : opts.kind === "third_filter" ? "admon_third_filter" : opts.kind === "third_rescheduled" ? "admon_third_filter_rescheduled" : "admon_second_filter" });
   // Provider acceptance is not proof of delivery.
   const status = delivery.ok ? "accepted" : delivery.httpStatus ? "failed" : "requesting";
   await db.from("admon_stage_emails").update({ status, http_status: delivery.httpStatus ?? null }).eq("dedupe_key", key);
-  const { writeAudit } = await import("./audit.server");
   await writeAudit(db, { actorId: opts.actorId, actorEmail: opts.actorEmail, action: `admon.email.${opts.kind}`, entityType: "admon_candidate", entityId: c.id, newValue: { status, to: c.email } });
   return { status, detail: status === "accepted" ? "Correo solicitado; envío pendiente de confirmación." : status === "requesting" ? "Correo pendiente de revisión; no lo envíes otra vez." : "No se pudo solicitar el correo." };
 }
@@ -81,4 +86,41 @@ export async function fillMissingAdmonZoom(db: AnyDb, opts: { interviewerId: str
   const { writeAudit } = await import("./audit.server");
   await writeAudit(db, { actorId: opts.actorId, actorEmail: opts.actorEmail, action: "admon.zoom_link.set", entityType: "staff_profile", entityId: opts.interviewerId, newValue: { admon_zoom_link: link } });
   return true;
+}
+
+/** A reopened interview withdraws the thank-you that was still waiting; one already requested is untouched. */
+export async function cancelScheduledAdmonThanks(db: AnyDb, candidateId: string): Promise<void> {
+  await db.from("admon_stage_emails").update({ status: "cancelled" }).eq("dedupe_key", stageEmailKey("thanks", candidateId)).eq("status", "scheduled");
+}
+
+/** Scheduled sender: delivers each due thank-you once, and only to candidates who are still out of the process. */
+export async function dispatchScheduledAdmonThanks() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = supabaseAdmin as unknown as AnyDb;
+  const { data: due, error } = await db.from("admon_stage_emails").select("id, candidate_id, requested_by")
+    .eq("kind", "thanks").eq("status", "scheduled").lte("send_after", new Date().toISOString()).order("send_after", { ascending: true }).limit(100);
+  if (error) throw new Error(error.message);
+  const totals = { processed: (due ?? []).length, accepted: 0, cancelled: 0, failed: 0 };
+  const { sendEmail, emailConfigured } = await import("./notify.server");
+  if (!emailConfigured()) return totals;
+  const { writeAudit } = await import("./audit.server");
+  for (const row of (due ?? []) as { id: string; candidate_id: string; requested_by: string }[]) {
+    const { data: c } = await db.from("admon_candidates").select("id, full_name, email, position, stage").eq("id", row.candidate_id).maybeSingle();
+    if (scheduledThanksAction(c) === "cancel") {
+      await db.from("admon_stage_emails").update({ status: "cancelled" }).eq("id", row.id).eq("status", "scheduled");
+      totals.cancelled += 1;
+      continue;
+    }
+    // Rebuilt from the saved record, so a corrected name or email is the one used.
+    const message = buildThanksEmail({ fullName: c.full_name, position: c.position });
+    const { data: claimed } = await db.from("admon_stage_emails").update({ status: "requesting", to_email: c.email, subject: message.subject, body: message.html })
+      .eq("id", row.id).eq("status", "scheduled").select("id");
+    if (!claimed?.length) continue;
+    const delivery = await sendEmail({ to: c.email, ...message, candidateName: c.full_name, result: "admon_thanks" });
+    const status = delivery.ok ? "accepted" : delivery.httpStatus ? "failed" : "requesting";
+    await db.from("admon_stage_emails").update({ status, http_status: delivery.httpStatus ?? null }).eq("id", row.id);
+    await writeAudit(db, { actorId: row.requested_by, actorEmail: null, action: "admon.email.thanks", entityType: "admon_candidate", entityId: c.id, newValue: { status, to: c.email, delayed: true } });
+    if (status === "accepted") totals.accepted += 1; else totals.failed += 1;
+  }
+  return totals;
 }

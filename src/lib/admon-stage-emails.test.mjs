@@ -176,3 +176,20 @@ test("a no-show stops counting once the candidate has a later appointment, even 
   expect(withLiveNoShows(missed).technical_no_show_at).toBe("2026-12-14T18:01:18.714Z");
   expect(withLiveNoShows({ operations_scheduled_at: null, operations_no_show_at: "2026-12-14T18:00:00Z" }).operations_no_show_at).toBe("2026-12-14T18:00:00Z");
 });
+
+import { thanksSendAfter, scheduledThanksAction, THANKS_DELAY_MINUTES } from "./admon-stage-emails.ts";
+test("'No pasa' in the second or third filter sends the thank-you 30 minutes later; Screening sends now", () => {
+  const now = new Date("2026-12-14T18:00:00.000Z").getTime();
+  expect(THANKS_DELAY_MINUTES).toBe(30);
+  expect(thanksSendAfter("operations", now)).toBe("2026-12-14T18:30:00.000Z");
+  expect(thanksSendAfter("technical", now)).toBe("2026-12-14T18:30:00.000Z");
+  expect(thanksSendAfter("screening", now)).toBe(null);
+});
+test("a waiting thank-you blocks a repeat and is dropped if the interview was reopened", () => {
+  expect(stageEmailBlocked("scheduled")).toBe(true);
+  expect(stageEmailBlocked("cancelled")).toBe(false);
+  expect(scheduledThanksAction({ stage: "rejected", email: "a@b.com" })).toBe("send");
+  expect(scheduledThanksAction({ stage: "technical", email: "a@b.com" })).toBe("cancel");
+  expect(scheduledThanksAction({ stage: "rejected", email: "" })).toBe("cancel");
+  expect(scheduledThanksAction(null)).toBe("cancel");
+});
