@@ -24,3 +24,4 @@
 - The ADMON notice reads the second-filter position type, next Training start, hours and details only through `operationsHiringDetails` (`admon.ts`), and a second-filter "Pasa" requires a position type in both screen and server. Why: Generalistas need those facts for the polygraph step, and no other interview answer may leak into the email.
 
 - Training position coverage uses `requisitionShifts`: full-day class schedules or `training_roster.covers_both_shifts` cover one AM and one PM spot, never two of the same shift; `openSpots` and recruited-by-shift summaries share it. Why: one coach can fill two positions without duplicating people or altering agreement history.
+- Branch aliases live in `branches.ts`; Metrics accepts only known origin-city aliases, ADMON keeps `raw_branch` for edits, and Training searches raw + canonical names. Why: shared grouping without guessing cities or rewriting history.

@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, withAdmonBranchDisplay, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { canSetAdmonZoom, centralAmericaIso, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -27,7 +27,7 @@ export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<D
 type AnyJson = Record<string, any>;
 
 export type AdmonCandidate = {
-  id: string; full_name: string; email: string; phone: string; cv_link: string; country: string; branch: string;
+  id: string; full_name: string; email: string; phone: string; cv_link: string; country: string; branch: string; raw_branch?: string;
   position: string; stage: AdmonStage; screening: AnyJson; operations: AnyJson;
   technical: AnyJson; screening_by: string | null; screening_decision: string | null; screening_at: string | null;
   operations_interviewer: string | null; operations_decision: string | null; operations_at: string | null;
@@ -65,7 +65,9 @@ export const listAdmon = createServerFn({ method: "GET" })
     const techIds = withRole("technical_interviewer");
     const activeStaff = (staff ?? []).filter((s) => s.active !== false).map((s) => ({ id: s.user_id as string, name: s.full_name as string, zoom: (s.admon_zoom_link as string | null) ?? "" }));
     if (error) throw new Error(error.message);
-    const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c)).map(withLiveNoShows);
+    const candidates = ((data ?? []) as unknown as AdmonCandidate[])
+      .filter((c) => canSeeAdmonCandidate(access, context.userId, c))
+      .map((c) => withAdmonBranchDisplay(withLiveNoShows(c)));
     const visible = new Set(candidates.map((c) => c.id));
     return {
       me: context.userId,

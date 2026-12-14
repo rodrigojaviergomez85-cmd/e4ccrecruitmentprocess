@@ -104,3 +104,4 @@
 - [x] Training Tracker: los cupos que faltan se actualizan solos con los contratados después de la requisición en la misma sucursal (reclutados, en training y certificados posteriores); verificado en Nicaragua: Las Americas 11, Masaya 4. Drop out durante training y no certificado también liberan el cupo.
 
 - [x] Training: doble turno descuenta un AM y un PM; José y Axel confirmados sin cambiar convenios; Guatemala verificada: Metronorte y San Jose Pinula quedan con 1 faltante cada una.
+- [x] Sucursales oficiales E4CC: unificar variantes, tildes, prefijo E4CC y nombres históricos en Métricas, Training y ADMON; ciudades ambiguas no se convierten en sucursales ni se reescriben los registros.

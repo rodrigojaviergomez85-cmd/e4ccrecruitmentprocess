@@ -19,7 +19,7 @@ import { TrainingProfileDialog } from "@/components/TrainingProfileDialog";
 import { RecruitmentGoal } from "@/components/RecruitmentGoal";
 import { publishTrainingLob } from "@/lib/training-lob";
 import { useNavCollapsed } from "@/lib/nav-collapsed";
-import { PENDING_SPOT, SPOT_TYPES, openSpots, shiftOf, trainingShift, requisitionShifts, requisitionOptions, TRAINING_GROUPS, TRAINING_STATUSES, approvalBlocked, byNewestApproval, documentsPercent, trainingGroup, DOC_COLUMNS, DOC_PAYMENT, docColumn, paymentComplete, type PaymentData } from "@/lib/training";
+import { PENDING_SPOT, SPOT_TYPES, openSpots, shiftOf, trainingShift, requisitionShifts, requisitionOptions, TRAINING_GROUPS, TRAINING_STATUSES, approvalBlocked, byNewestApproval, documentsPercent, trainingGroup, trainingSearchMatches, DOC_COLUMNS, DOC_PAYMENT, docColumn, paymentComplete, type PaymentData } from "@/lib/training";
 import { canonicalBranchName, ONSITE_BRANCHES } from "@/lib/branches";
 import { DAY_PATTERNS, TIME_OPTIONS, fmt12, type DayPattern } from "@/lib/schedule";
 import { toCsv } from "@/lib/interview-export";
@@ -115,7 +115,7 @@ function TrainingPage() {
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const periodRows = rows.filter((r) => inPeriod(r.waveStart));
-  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && `${r.fullName} ${r.email} ${r.branch}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && trainingSearchMatches(search, r));
   const groupNames = [...TRAINING_GROUPS, ...(rows.some((r) => trainingGroup(r.modality, r.countryCode) === "OTROS") ? ["OTROS"] : [])];
   return (
     <div className="min-h-screen bg-background">
@@ -154,7 +154,7 @@ function TrainingPage() {
         {data && groupNames.map((group) => {
           const groupRows = filtered.filter((r) => trainingGroup(r.modality, r.countryCode) === group).sort(byNewestApproval);
           const pending = (status === "all" || status === PENDING_SPOT) && !search && (lob === "all" || lob === group) ? open.filter((o) => o.group === group) : [];
-          const sf = (status === "all") && (lob === "all" || lob === group) ? (pendingSF?.rows ?? []).filter((x) => x.group === group && `${x.fullName} ${x.email} ${x.branch}`.toLowerCase().includes(search.toLowerCase())) : [];
+          const sf = (status === "all") && (lob === "all" || lob === group) ? (pendingSF?.rows ?? []).filter((x) => x.group === group && trainingSearchMatches(search, x)) : [];
           if (!groupRows.length && !pending.length && !sf.length) return null;
           const usedCols = new Set(groupRows.flatMap((r) => r.documentList.map(docColumn)));
           const docs: string[] = DOC_COLUMNS.filter((c) => usedCols.has(c));
@@ -175,7 +175,7 @@ function TrainingPage() {
             {sf.length > 0 && <div className="border border-border">
               <p className="bg-warning/10 px-2 py-1 text-xs font-semibold">Pendientes de segundo filtro ({sf.length}) — aprobados por Reclutamiento, esperando al Manager</p>
               <table className="w-full text-xs"><thead><tr className="bg-muted/50">{["Candidato", "Turno", "Horario", "Sucursal", "País", "Email"].map((h) => <th key={h} className="px-2 py-1 text-left font-semibold">{h}</th>)}</tr></thead>
-                <tbody>{[...sf].sort((a, b) => shiftOf(a.schedule).localeCompare(shiftOf(b.schedule)) || a.fullName.localeCompare(b.fullName)).map((x) => <tr key={x.id} className="border-t border-border"><td className="px-2 py-1 font-medium">{x.fullName}</td><td className="px-2 py-1"><ShiftBadge schedule={x.schedule} /></td><td className="px-2 py-1">{x.schedule || "—"}</td><td className="px-2 py-1">{canonicalBranchName(x.branch) || "—"}</td><td className="px-2 py-1">{x.country}</td><td className="px-2 py-1">{x.email}</td></tr>)}</tbody></table>
+                <tbody>{[...sf].sort((a, b) => shiftOf(a.schedule).localeCompare(shiftOf(b.schedule)) || a.fullName.localeCompare(b.fullName)).map((x) => <tr key={x.id} className="border-t border-border"><td className="px-2 py-1 font-medium">{x.fullName}</td><td className="px-2 py-1"><ShiftBadge schedule={x.schedule} /></td><td className="px-2 py-1">{x.schedule || "—"}</td><td className="px-2 py-1">{canonicalBranchName(x.branch, x.countryCode) || "—"}</td><td className="px-2 py-1">{x.country}</td><td className="px-2 py-1">{x.email}</td></tr>)}</tbody></table>
             </div>}
           </section>;
         })}
@@ -233,7 +233,7 @@ function RosterRow({ row, docs, permissions: p, spots, open }: { row: Row; docs:
     <td className={`${cell} sticky left-0 z-10 min-w-52 bg-card`}><div className="flex items-start justify-between gap-2"><div className="min-w-0">{p.trainingOnly ? <p className="max-w-44 font-semibold">{row.fullName}</p> : <><button type="button" className="max-w-44 text-left font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setProfileOpen(true)}>{row.fullName}</button><TrainingProfileDialog applicationId={row.id} open={profileOpen} onOpenChange={setProfileOpen} /></>}<p className="flex items-center gap-1 text-[11px] text-muted-foreground"><span>{requisitionShifts(f.agreedSchedule, f.coversBothShifts).length === 2 ? <span className="font-semibold">AM + PM</span> : <ShiftBadge schedule={f.agreedSchedule} />}</span>{row.country}</p>{p.canEditTraining && <ResendAgreementButton row={row} />}</div><Button variant={dirty ? "default" : "outline"} size="sm" className="h-7 shrink-0 px-2 text-xs" aria-label={`Guardar — ${row.fullName}`} title={dirty ? "Hay cambios sin guardar" : "Sin cambios"} onClick={() => void save()} disabled={!dirty || saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{dirty ? "Guardar" : ""}</Button></div></td>
     <td className={cell}>{row.recruiter}</td>
     <td className={cell}><Select value={f.status} disabled={!p.canEditTraining} onValueChange={(status) => setF({ ...f, status })}><SelectTrigger aria-label={`Estado — ${row.fullName}`} className={`h-7 w-40 px-2 text-xs ${f.status === "CERTIFIED" ? "bg-success/10" : f.status === "NOT CERTIFIED" || f.status.startsWith("DROP OUT") ? "bg-destructive/10" : ""}`}><SelectValue /></SelectTrigger><SelectContent>{TRAINING_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></td>
-    <td className={cell}>{(() => { const opts = row.modality === "online" ? ["Online"] : branchOptions(trainingGroup(row.modality, row.countryCode)); const normalized = canonicalBranchName(f.branch); const canon = opts.find((o) => o.toLowerCase() === normalized.toLowerCase()) ?? normalized; const list = canon && !opts.includes(canon) ? [canon, ...opts] : opts; return <Select value={canon ?? ""} disabled={!p.canEditTraining} onValueChange={(branch) => setF({ ...f, branch })}><SelectTrigger aria-label={`Sucursal — ${row.fullName}`} className="h-7 w-36 px-2 text-xs"><SelectValue placeholder="Elegir" /></SelectTrigger><SelectContent>{list.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>; })()}</td>
+    <td className={cell}>{(() => { const opts = row.modality === "online" ? ["Online"] : branchOptions(trainingGroup(row.modality, row.countryCode)); const normalized = canonicalBranchName(f.branch, row.countryCode); const canon = opts.find((o) => o.toLowerCase() === normalized.toLowerCase()) ?? normalized; const list = canon && !opts.includes(canon) ? [canon, ...opts] : opts; return <Select value={canon ?? ""} disabled={!p.canEditTraining} onValueChange={(branch) => setF({ ...f, branch })}><SelectTrigger aria-label={`Sucursal — ${row.fullName}`} className="h-7 w-36 px-2 text-xs"><SelectValue placeholder="Elegir" /></SelectTrigger><SelectContent>{list.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>; })()}</td>
     <td className={cell}>{f.waveStart ? `${f.waveStart.slice(0, 4)} / ${f.waveStart.slice(5, 7)}` : "—"}</td>
     <td className={cell}>{dateInput("waveStart", "Inicio de wave")}</td>
     <td className={`${cell} text-center`}>{daysUntil(f.waveStart) ?? "—"}</td>

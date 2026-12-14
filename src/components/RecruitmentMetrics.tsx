@@ -158,8 +158,9 @@ export function RecruitmentMetrics() {
   const all = data?.rows ?? [];
   const opts = useMemo(() => {
     const u = (f: (r: MetricRow) => string | null | undefined) => [...new Set(all.map(f).filter(Boolean) as string[])].sort();
-    return { recruiters: u((r) => r.recruiter), managers: u((r) => r.manager), branches: u((r) => r.branch), cohorts: u((r) => r.training?.waveStart) };
-  }, [all]);
+    const branches = [...new Set(all.filter((r) => lob === ALL || r.lob === lob).map((r) => r.branch).filter(Boolean))].sort();
+    return { recruiters: u((r) => r.recruiter), managers: u((r) => r.manager), branches, cohorts: u((r) => r.training?.waveStart) };
+  }, [all, lob]);
 
   const base = all.filter((r) =>
     (lob === ALL || r.lob === lob) &&

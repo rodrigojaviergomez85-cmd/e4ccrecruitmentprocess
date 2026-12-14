@@ -8,6 +8,13 @@ export function trainingGroup(modality: string | null, countryCode: string | nul
   return ({ SV: "EL SALVADOR", NI: "NICARAGUA", GT: "GUATEMALA" } as Record<string, string>)[countryCode ?? ""] ?? "OTROS";
 }
 
+/** Search both the stored spelling and its official display name, ignoring case and accents. */
+export function trainingSearchMatches(search: string, row: { fullName: string; email: string; branch: string; countryCode?: string | null }) {
+  const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const official = canonicalBranchName(row.branch, row.countryCode);
+  return fold(`${row.fullName} ${row.email} ${row.branch} ${official}`).includes(fold(search.trim()));
+}
+
 export function trainingPermissions(roles: readonly string[]) {
   const t = staffTier(roles);
   return {

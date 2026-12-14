@@ -538,7 +538,7 @@ export const listPendingSecondFilter = createServerFn({ method: "POST" })
       const schedule = String(cand["schedule"] ?? "");
       const rp = (Array.isArray(a.recruitment_progress) ? a.recruitment_progress[0] : a.recruitment_progress) as { work_modality: string | null } | null;
       const modality = /online/i.test(schedule) ? "online" : normalizeModality(rp?.work_modality) ?? (["SV", "NI", "GT"].includes(a.country_code ?? "") ? "onsite" : "online");
-      return [{ id: a.id, fullName: a.full_name, email: a.email, country: a.country, schedule, branch: String(cand["branch"] ?? "") || (modality === "online" ? "Online" : ""), group: trainingGroupOf(modality, a.country_code) }];
+      return [{ id: a.id, fullName: a.full_name, email: a.email, country: a.country, countryCode: a.country_code, schedule, branch: String(cand["branch"] ?? "") || (modality === "online" ? "Online" : ""), group: trainingGroupOf(modality, a.country_code) }];
     });
     return { rows };
   });

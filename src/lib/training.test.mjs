@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 const expect = (actual) => ({ toBe: (expected) => assert.equal(actual, expected), toEqual: (expected) => assert.deepEqual(actual, expected) });
-import { trainingGroup, trainingPermissions, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval, trainingShift, requisitionShifts, agreementSchedule, requisitionOptions } from "./training.ts";
+import { trainingGroup, trainingPermissions, trainingSearchMatches, approvalBlocked, documentsPercent, requisitionSummary, byNewestApproval, trainingShift, requisitionShifts, agreementSchedule, requisitionOptions } from "./training.ts";
 import { staffTier } from "./roles.ts";
 
 describe("Training Tracker rules", () => {
@@ -21,6 +21,14 @@ describe("Training Tracker rules", () => {
     expect(trainingGroup("onsite", "SV")).toBe("EL SALVADOR");
     expect(trainingGroup("onsite", "NI")).toBe("NICARAGUA");
     expect(trainingGroup("onsite", "GT")).toBe("GUATEMALA");
+  });
+  test("Search accepts official and historical branch spellings, with or without accents", () => {
+    const row = { fullName: "Ana López", email: "ana@example.com", branch: "Las Americas", countryCode: "NI" };
+    expect(trainingSearchMatches("Las Américas", row)).toBe(true);
+    expect(trainingSearchMatches("las americas", row)).toBe(true);
+    expect(trainingSearchMatches("ANA LOPEZ", row)).toBe(true);
+    expect(trainingSearchMatches("Metrocentro Managua", { ...row, branch: "Metrocentro Nicaragua" })).toBe(true);
+    expect(trainingSearchMatches("Santa Ana", row)).toBe(false);
   });
   test("Approval remains blocked until references are done and recommended", () => {
     expect(approvalBlocked("pending")).toBe(true);

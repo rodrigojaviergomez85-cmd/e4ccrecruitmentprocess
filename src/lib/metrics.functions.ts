@@ -1,4 +1,5 @@
 import { creditedRecruiterId } from "./recruiter-quota";
+import { officialBranchName } from "./branches";
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -152,6 +153,11 @@ export const getRecruitmentMetrics = createServerFn({ method: "POST" })
         const managerId = mgr?.decided_by ?? mgr?.manager_id ?? app.assigned_manager_id ?? null;
         const recruiterId = creditedRecruiterId(ev);
         const live = appt && appt.status !== "Canceled";
+        const assignedBranch = (evidence[TRAINING_KEYS.branch] || String(sections["candidate"]?.["branch"] ?? "")).trim();
+        const origin = app.cities?.name || app.city_other || app.city || "";
+        const branch = modality === "online"
+          ? "Online"
+          : officialBranchName(assignedBranch, app.country_code) || officialBranchName(origin, app.country_code) || "Sin registrar";
         return {
           applicationId: app.id,
           candidate: app.full_name,
@@ -159,7 +165,7 @@ export const getRecruitmentMetrics = createServerFn({ method: "POST" })
           country: app.country || "Sin registrar",
           countryCode: app.country_code,
           lob: lobOf(modality, app.country_code),
-          branch: (evidence[TRAINING_KEYS.branch] || "").trim() || app.cities?.name || app.city_other || app.city || "Sin registrar",
+          branch,
           applicationStatus: String(app.status ?? ""),
           source: interviewSource(appt),
           appointmentAt: appt?.starts_at ?? null,

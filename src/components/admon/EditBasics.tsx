@@ -13,7 +13,7 @@ import { updateAdmonBasics, updateAdmonCvLink, type AdmonCandidate } from "@/lib
 export function EditAdmonBasics({ candidate: c, cvOnly = false }: { candidate: AdmonCandidate; cvOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const initial = () => ({ full_name: c.full_name, email: c.email, phone: c.phone, cv_link: c.cv_link, country: c.country, branch: c.branch, position: c.position });
+  const initial = () => ({ full_name: c.full_name, email: c.email, phone: c.phone, cv_link: c.cv_link, country: c.country, branch: c.raw_branch ?? c.branch, position: c.position });
   const [f, setF] = useState(initial);
   const save = useServerFn(updateAdmonBasics);
   const saveCv = useServerFn(updateAdmonCvLink);

@@ -1,14 +1,20 @@
 /** ADMON (administrative/sales) hiring: form definitions shared by UI and server. */
+import { canonicalBranchName } from "./branches";
+
+/** Canonical display identity plus the raw value an unrelated basics edit must preserve. */
+export function withAdmonBranchDisplay<T extends { branch: string }>(candidate: T): T & { raw_branch: string } {
+  return { ...candidate, raw_branch: candidate.branch, branch: canonicalBranchName(candidate.branch) };
+}
+
 export const ADMON_POSITIONS = [
   "AGENTE DE VENTAS", "AGENTE DE ATENCION AL CLIENTE", "GERENTE DE VENTAS", "COORDINADOR ACADEMICO", "RESPONSABLE DE IT", "AUDIOVISUAL",
   "AUXILIAR DE COMPRAS", "AUXILIAR CONTABLE", "MANTENIMIENTO", "TECNICO EN LIMPIEZA", "ASISTENTE ADMINISTRATIVO",
 ] as const;
 export const ADMON_COUNTRIES = ["EL SALVADOR", "NICARAGUA", "GUATEMALA", "ONLINE"] as const;
 export const ADMON_BRANCHES = [
-  "E4CC LAS AMERICAS", "E4CC LAS BRISAS", "E4CC METROCENTRO NICARAGUA", "E4CC MASAYA", "E4CC ZONA 13", "E4CC METRONORTE",
-  "E4CC SAN JOSE PINULA", "E4CC GALERIAS PRIMMA", "E4CC METROCENTRO VILLANUEVA", "E4CC PLAZA MUNDO", "E4CC SAN MARCOS",
-  "E4CC METROSUR", "E4CC SALVADOR DEL MUNDO", "E4CC MERLIOT", "E4CC LOURDES", "E4CC SANTA ANA", "TODAS SV", "TODAS GT",
-  "TODAS NIC", "POSICIÓN REGIONAL",
+  "Las Américas", "Las Brisas", "Metrocentro Managua", "Masaya", "Zona 13", "Metronorte", "San José Pinula", "Galerías Primma",
+  "Metrocentro Villa Nueva", "Plaza Mundo Soyapango", "San Marcos", "Metrosur", "Salvador del Mundo", "Plaza Merliot", "Plaza Lourdes",
+  "Santa Ana", "TODAS SV", "TODAS GT", "TODAS NIC", "POSICIÓN REGIONAL",
 ] as const;
 export const ADMON_EVALUATORS = ["HELLEN GARCIA", "KENNIA VASQUEZ", "MORENA LEMUS"] as const;
 
