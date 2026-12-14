@@ -182,3 +182,8 @@ _t2("Lourdes and Plaza Lourdes are one branch, and the hire takes a spot of thei
   const left = _os(spots, [_hire({ group: "EL SALVADOR", branch: "Lourdes", agreedSchedule: pm })]);
   _e2(left.map((s) => s.id)).toEqual(["am"]);
 });
+
+_t2("a drop out during training or a not certified coach reopens the spot", () => {
+  const spots = [_spot("a"), _spot("b"), _spot("c")];
+  _e2(_os(spots, [_hire(), _hire({ status: "DROP OUT DURING TRAINING" }), _hire({ status: "NOT CERTIFIED" })]).length).toBe(2);
+});

@@ -36,7 +36,7 @@ export function certificationFromStatus(status: string) {
   return status === "CERTIFIED" || status === "NOT CERTIFIED" ? status : "PENDIENTE";
 }
 /** Candidates with these statuses no longer hold a requisition spot (the spot reopens). */
-export const RELEASES_SPOT = ["DROP OUT BEFORE TRAINING", "NO SHOW"];
+export const RELEASES_SPOT = ["DROP OUT BEFORE TRAINING", "NO SHOW", "DROP OUT DURING TRAINING", "NOT CERTIFIED"];
 
 type SpotLite = { group: string; waveStart: string | null; spotType: string; agreedSchedule: string; branch: string; requestDate: string | null };
 type HeldLite = { group: string; waveStart: string | null; status: string; branch?: string | null; hiringDate?: string | null; approvedAt?: string | null; agreedSchedule?: string };
