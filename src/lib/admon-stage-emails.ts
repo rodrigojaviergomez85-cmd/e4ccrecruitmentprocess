@@ -146,9 +146,19 @@ export function groupThirdFilterAgenda<T extends { technical_scheduled_at?: stri
 
 export type NoShowStage = "operations" | "technical";
 type NoShowDates = { operations_scheduled_at?: string | null; operations_no_show_at?: string | null; technical_scheduled_at?: string | null; technical_no_show_at?: string | null };
+/** A no-show mark only counts for the appointment it was recorded on: an appointment set for after the mark is a new, pending one. */
+export function liveNoShowAt(scheduledAt: string | null | undefined, noShowAt: string | null | undefined): string | null {
+  if (!noShowAt) return null;
+  return scheduledAt && new Date(scheduledAt).getTime() > new Date(noShowAt).getTime() ? null : noShowAt;
+}
 /** The appointment and no-show mark of the second (operations) or third (technical) filter. */
 export function stageNoShow(c: NoShowDates, stage: NoShowStage) {
-  return stage === "operations" ? { scheduledAt: c.operations_scheduled_at ?? null, noShowAt: c.operations_no_show_at ?? null } : { scheduledAt: c.technical_scheduled_at ?? null, noShowAt: c.technical_no_show_at ?? null };
+  const scheduledAt = (stage === "operations" ? c.operations_scheduled_at : c.technical_scheduled_at) ?? null;
+  return { scheduledAt, noShowAt: liveNoShowAt(scheduledAt, stage === "operations" ? c.operations_no_show_at : c.technical_no_show_at) };
+}
+/** Drops marks left behind by an earlier appointment, so every list, alert and button reads the same thing. */
+export function withLiveNoShows<T extends NoShowDates>(c: T): T {
+  return { ...c, operations_no_show_at: liveNoShowAt(c.operations_scheduled_at, c.operations_no_show_at), technical_no_show_at: liveNoShowAt(c.technical_scheduled_at, c.technical_no_show_at) };
 }
 /** Same rule for both filters: only once the appointment time has arrived, and only once per appointment. */
 export function canMarkStageNoShow(c: NoShowDates, stage: NoShowStage, nowMs: number) {

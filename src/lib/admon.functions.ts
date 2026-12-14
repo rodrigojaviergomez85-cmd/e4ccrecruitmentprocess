@@ -8,7 +8,7 @@ import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
 import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
-import { canSetAdmonZoom, centralAmericaIso, type AdmonStageEmailRow } from "./admon-stage-emails";
+import { canSetAdmonZoom, centralAmericaIso, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
 
 export async function requireAdmonStaff(userId: string, authDb: SupabaseClient<Database>, fullOnly = false) {
   const [{ data: roles, error: roleError }, { data: profile, error: profileError }] = await Promise.all([
@@ -65,7 +65,7 @@ export const listAdmon = createServerFn({ method: "GET" })
     const techIds = withRole("technical_interviewer");
     const activeStaff = (staff ?? []).filter((s) => s.active !== false).map((s) => ({ id: s.user_id as string, name: s.full_name as string, zoom: (s.admon_zoom_link as string | null) ?? "" }));
     if (error) throw new Error(error.message);
-    const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c));
+    const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter((c) => canSeeAdmonCandidate(access, context.userId, c)).map(withLiveNoShows);
     const visible = new Set(candidates.map((c) => c.id));
     return {
       me: context.userId,

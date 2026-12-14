@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { buildRescheduledEmail, buildNoShowEmail, canMarkStageNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, secondFilterEmailPlan } from "./admon-stage-emails.ts";
+import { buildRescheduledEmail, buildNoShowEmail, canMarkStageNoShow, groupOperationsAgenda, buildSecondFilterEmail, buildThanksEmail, centralAmericaIso, centralAmericaParts, formatSecondFilterWhen, stageEmailBlocked, stageEmailKey, secondFilterEmailPlan, stageNoShow, withLiveNoShows } from "./admon-stage-emails.ts";
 
 const ZOOM = "https://zoom.us/j/94385056876";
 test("second-filter time is typed and shown in Central America time", () => {
@@ -164,4 +164,15 @@ test("no-show email asks the candidate to reply or book a new interview on the a
   expect(third.html).toContain("Patricia Ventura, de nuestra Gerencia de Ventas");
   // Without an agenda link the email still asks for a reply and carries no broken link.
   expect(buildNoShowEmail({ fullName: "Ana", position: "", interviewer: "", scheduledIso: "2026-12-04T17:30:00.000Z", filter: "third" }).html).not.toContain("href=");
+});
+
+test("a no-show stops counting once the candidate has a later appointment, even if the mark was left saved", () => {
+  const stale = { technical_scheduled_at: "2026-12-15T16:30:00.000Z", technical_no_show_at: "2026-12-14T18:01:18.714Z" };
+  expect(stageNoShow(stale, "technical").noShowAt).toBe(null);
+  expect(withLiveNoShows(stale).technical_no_show_at).toBe(null);
+  // The new appointment can itself be marked once its time arrives.
+  expect(canMarkStageNoShow(stale, "technical", new Date("2026-12-15T17:00:00Z").getTime())).toBe(true);
+  const missed = { technical_scheduled_at: "2026-12-10T15:00:00.000Z", technical_no_show_at: "2026-12-14T18:01:18.714Z" };
+  expect(withLiveNoShows(missed).technical_no_show_at).toBe("2026-12-14T18:01:18.714Z");
+  expect(withLiveNoShows({ operations_scheduled_at: null, operations_no_show_at: "2026-12-14T18:00:00Z" }).operations_no_show_at).toBe("2026-12-14T18:00:00Z");
 });

@@ -106,8 +106,11 @@ export const markAdmonNoShow = createServerFn({ method: "POST" }).middleware([re
     if (!current.noShowAt) {
       if (!canMarkStageNoShow(c, data.stage, Date.now())) throw new Error("Solo puedes marcar No show cuando ya llegó la hora de la entrevista.");
       // Conditional on the still-empty mark, so two clicks record one no-show.
-      const { error: saveError } = await db.from("admon_candidates").update({ [third ? "technical_no_show_at" : "operations_no_show_at"]: new Date().toISOString() } as never)
-        .eq("id", data.id).eq("stage", data.stage).is(third ? "technical_no_show_at" : "operations_no_show_at", null);
+      const column = third ? "technical_no_show_at" : "operations_no_show_at";
+      // A mark left by an earlier appointment is replaced; matching the value read keeps two clicks at one no-show.
+      const stale = (third ? c.technical_no_show_at : c.operations_no_show_at) ?? null;
+      const claim = db.from("admon_candidates").update({ [column]: new Date().toISOString() } as never).eq("id", data.id).eq("stage", data.stage);
+      const { error: saveError } = await (stale ? claim.eq(column, stale) : claim.is(column, null));
       if (saveError) throw new Error("No se pudo guardar.");
       const { writeAudit } = await import("./audit.server");
       await writeAudit(db, { actorId: context.userId, actorEmail: email, action: third ? "admon.third_filter.no_show" : "admon.second_filter.no_show", entityType: "admon_candidate", entityId: data.id, newValue: { scheduled_at: current.scheduledAt } });
