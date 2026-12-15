@@ -3,6 +3,7 @@ import type { WeeklyHours } from "./interviews";
 import { admonEmail, admonSlots, formatAgendaTime, whatsappReminderText, type AdmonAgenda } from "./admon-agenda";
 import { emailRowStatus } from "./email-status";
 import { admonWhatsappConfigured, sendEmail, sendAdmonWhatsAppViaMake } from "./notify.server";
+import { canonicalAdmonPosition } from "./admon";
 
 async function db() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -12,7 +13,7 @@ type Db = Awaited<ReturnType<typeof db>>;
 
 function toAgenda(row: Record<string, unknown>): AdmonAgenda {
   return {
-    id: row["id"] as string, slug: row["slug"] as string, title: row["title"] as string, active: row["active"] as boolean,
+    id: row["id"] as string, slug: row["slug"] as string, title: canonicalAdmonPosition(row["title"] as string), active: row["active"] as boolean,
     timezone: row["timezone"] as string, duration_minutes: row["duration_minutes"] as number, capacity: row["capacity"] as number,
     min_notice_hours: row["min_notice_hours"] as number, max_days_ahead: row["max_days_ahead"] as number,
     weekly_hours: (row["weekly_hours"] ?? {}) as WeeklyHours, off_dates: (row["off_dates"] ?? []) as string[], meeting_link: (row["meeting_link"] ?? "") as string,
@@ -85,7 +86,7 @@ export async function dispatchAdmonMessages(bookingId?: string) {
       totals.skipped += 1;
       continue;
     }
-    const info = { fullName: booking.full_name, title: agenda.title, when: formatAgendaTime(booking.starts_at, agenda.timezone), meetingLink: agenda.meeting_link };
+    const info = { fullName: booking.full_name, title: canonicalAdmonPosition(agenda.title), when: formatAgendaTime(booking.starts_at, agenda.timezone), meetingLink: agenda.meeting_link };
     const { data: claimed } = await client.from("admon_booking_messages").update({ attempts: row.attempts + 1 })
       .eq("id", row.id).eq("status", "pending").eq("attempts", row.attempts).select("id");
     if (!claimed?.length) continue;

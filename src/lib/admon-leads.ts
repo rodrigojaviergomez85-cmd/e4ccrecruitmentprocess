@@ -18,6 +18,11 @@ export function safeLink(value: string) {
   try { const url = new URL(value); return url.protocol === "https:" ? url.href : ""; } catch { return ""; }
 }
 
+export function admonLeadSourceKey(lead: { email: string; phone: string; position: string }): string {
+  const identity = lead.email.trim().toLowerCase() || lead.phone.replace(/\D/g, "");
+  return JSON.stringify([identity, canonicalAdmonPosition(lead.position)]);
+}
+
 export function mapAdmonLead(row: string[], sourceRow: number) {
   const g = (i: number) => (row[i] ?? "").trim();
   if (!g(12) || (!g(13) && !g(14))) return null;
@@ -25,8 +30,8 @@ export function mapAdmonLead(row: string[], sourceRow: number) {
   const phone = g(13);
   const sourcePosition = g(23) || g(24) || g(33) || "AGENTE DE VENTAS";
   return {
-    // Keep the original source key so re-importing a sheet row updates it instead of duplicating it.
-    source_key: JSON.stringify([email || phone.replace(/\D/g, ""), sourcePosition]), source_row: sourceRow,
+    // One canonical person+vacancy key updates the same row even if the sheet changes the former position name.
+    source_key: admonLeadSourceKey({ email, phone, position: sourcePosition }), source_row: sourceRow,
     full_name: g(12), email, phone, country: g(22), branch: g(9) || g(10), position: canonicalAdmonPosition(sourcePosition),
     cv_link: safeLink(g(15)) || safeLink(g(11)), video_link: safeLink(g(32)) || safeLink(g(16)), presentation_link: safeLink(g(30)),
     age: g(25), experience_time: g(31) || g(26), experience: g(27),
@@ -34,11 +39,11 @@ export function mapAdmonLead(row: string[], sourceRow: number) {
   };
 }
 
-/** Latest application per email+position, without inventing identities for empty emails. */
-export function deduplicateAdmonLeads<T extends { email: string; source_key: string; position: string; submitted_at: string | null }>(leads: T[]): T[] {
+/** Latest application per canonical person+vacancy; email wins, otherwise the normalized phone is the identity. */
+export function deduplicateAdmonLeads<T extends { email: string; phone: string; source_key: string; position: string; submitted_at: string | null }>(leads: T[]): T[] {
   const unique = new Map<string, T>();
   for (const lead of leads) {
-    const key = lead.email ? `${lead.email.trim().toLowerCase()}|${canonicalAdmonPosition(lead.position)}` : lead.source_key;
+    const key = admonLeadSourceKey(lead);
     const old = unique.get(key);
     if (!old || (lead.submitted_at ?? "") >= (old.submitted_at ?? "")) unique.set(key, lead);
   }

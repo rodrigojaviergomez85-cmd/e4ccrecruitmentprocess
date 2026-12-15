@@ -38,4 +38,8 @@ it("records 200 Accepted as reception only, with no sent timestamp", async () =>
   expect(totals.accepted).toBe(1);
   expect(totals.sent).toBe(0);
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: "accepted", sent_at: null }));
+  const request = vi.mocked(fetch).mock.calls[0];
+  const body = String(request?.[1]?.body);
+  expect(body).toContain("AGENTE DE VENTAS Y ATENCION AL CLIENTE");
+  expect(body).not.toContain("Agente de Atención al Cliente en Español");
 });

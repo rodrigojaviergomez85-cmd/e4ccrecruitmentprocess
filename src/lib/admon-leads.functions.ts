@@ -3,8 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { requireAdmonStaff } from "./admon.functions";
-import { canonicalAdmonPosition, findOpenDuplicate, type AdmonStage } from "./admon";
-import { ADMON_LEADS_GID, ADMON_LEADS_SHEET, cleanLeadSearch, deduplicateAdmonLeads, mapAdmonLead } from "./admon-leads";
+import { ADMON_SALES_SERVICE_POSITION, ADMON_SALES_SERVICE_POSITION_ALIASES, canonicalAdmonPosition, findOpenDuplicate, type AdmonStage } from "./admon";
+import { ADMON_LEADS_GID, ADMON_LEADS_SHEET, cleanLeadSearch, deduplicateAdmonLeads, existingAdmonCandidate, mapAdmonLead } from "./admon-leads";
 import { parseCsv } from "./leads";
 import { writeAudit } from "./audit.server";
 
@@ -42,7 +42,10 @@ export const listAdmonLeads = createServerFn({ method: "POST" })
     const { db } = await requireAdmonStaff(context.userId, context.supabase, true);
     let query = db.from("admon_leads").select("*", { count: "exact" });
     if (data.country) query = query.eq("country", data.country);
-    if (data.position) query = query.eq("position", canonicalAdmonPosition(data.position));
+    if (data.position) {
+      const position = canonicalAdmonPosition(data.position);
+      query = position === ADMON_SALES_SERVICE_POSITION ? query.in("position", [...ADMON_SALES_SERVICE_POSITION_ALIASES]) : query.eq("position", position);
+    }
     if (data.branch) query = query.eq("branch", data.branch);
     if (data.cvFilter === "__empty") query = query.eq("cv_filter", "");
     else if (data.cvFilter) query = query.eq("cv_filter", data.cvFilter);
@@ -83,11 +86,13 @@ export const startAdmonLeadScreening = createServerFn({ method: "POST" })
     const { data: linked } = await db.from("admon_candidates").select("id").eq("source_lead_id", lead.id).maybeSingle();
     if (linked) return { id: linked.id };
     const position = canonicalAdmonPosition(lead.position);
-    let match = db.from("admon_candidates").select("id").eq("position", position);
+    let match = db.from("admon_candidates").select("id, email, phone, position");
     match = lead.email ? match.eq("email", lead.email) : match.eq("phone", lead.phone);
-    const { data: existing, error: matchError } = await match.order("created_at", { ascending: false }).limit(1);
+    const { data: possible, error: matchError } = await match.order("created_at", { ascending: false }).limit(20);
     if (matchError) throw new Error(matchError.message);
-    let id = existing?.[0]?.id;
+    // Match by person first, then compare canonical positions so rejected legacy files are reused too.
+    const existing = existingAdmonCandidate(possible ?? [], lead);
+    let id = existing?.id;
     if (!id) {
       // Same person with a process still open under another position or a mistyped email: reuse it.
       const { data: open } = await db.from("admon_candidates").select("id, email, phone, stage").neq("stage", "rejected").limit(2000);
@@ -107,6 +112,6 @@ export const startAdmonLeadScreening = createServerFn({ method: "POST" })
     }
     const { error: linkError } = await db.from("admon_leads").update({ candidate_id: id }).eq("id", lead.id);
     if (linkError) throw new Error(linkError.message);
-    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.lead.screening", entityType: "admon_candidate", entityId: id, details: { leadId: lead.id, reused: !!existing?.length } });
+    await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.lead.screening", entityType: "admon_candidate", entityId: id, details: { leadId: lead.id, reused: !!existing } });
     return { id };
   });

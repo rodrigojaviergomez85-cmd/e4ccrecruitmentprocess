@@ -39,7 +39,7 @@ export const getAdmonAgendaAdmin = createServerFn({ method: "GET" })
     const row = rows?.[0];
     if (error || !row) throw new Error("No se pudo cargar la agenda ADMON.");
     const agenda: AdmonAgenda = {
-      id: row.id, slug: row.slug, title: row.title, active: row.active, timezone: row.timezone, duration_minutes: row.duration_minutes, capacity: row.capacity,
+      id: row.id, slug: row.slug, title: canonicalAdmonPosition(row.title), active: row.active, timezone: row.timezone, duration_minutes: row.duration_minutes, capacity: row.capacity,
       min_notice_hours: row.min_notice_hours, max_days_ahead: row.max_days_ahead, weekly_hours: (row.weekly_hours ?? {}) as WeeklyHours,
       off_dates: row.off_dates ?? [], meeting_link: row.meeting_link,
     };

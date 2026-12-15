@@ -8,9 +8,13 @@ export function withAdmonBranchDisplay<T extends { branch: string }>(candidate: 
 
 export const ADMON_SALES_SERVICE_POSITION = "AGENTE DE VENTAS Y ATENCION AL CLIENTE";
 const positionKey = (position: string) => position.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().replace(/\s+/g, " ").toUpperCase();
-const SALES_SERVICE_POSITIONS = new Set([
-  "AGENTE DE VENTAS", "AGENTE DE ATENCION AL CLIENTE", "AGENTE DE ATENCION AL CLIENTE EN ESPANOL", ADMON_SALES_SERVICE_POSITION,
-]);
+/** Exact stored forms accepted by database filters; canonicalAdmonPosition also folds case and accents. */
+export const ADMON_SALES_SERVICE_POSITION_ALIASES = [
+  ADMON_SALES_SERVICE_POSITION, "AGENTE DE VENTAS Y ATENCIÓN AL CLIENTE", "Agente de Ventas y Atención al Cliente",
+  "AGENTE DE VENTAS", "Agente de Ventas", "AGENTE DE ATENCION AL CLIENTE", "AGENTE DE ATENCIÓN AL CLIENTE", "Agente de Atención al Cliente",
+  "AGENTE DE ATENCION AL CLIENTE EN ESPANOL", "AGENTE DE ATENCIÓN AL CLIENTE EN ESPAÑOL", "Agente de Atención al Cliente en Español",
+] as const;
+const SALES_SERVICE_POSITIONS = new Set(ADMON_SALES_SERVICE_POSITION_ALIASES.map(positionKey));
 /** Sales and Customer Service are one vacancy, including records and sheet rows saved under either former name. */
 export function canonicalAdmonPosition(position: string): string {
   const trimmed = position.trim();
