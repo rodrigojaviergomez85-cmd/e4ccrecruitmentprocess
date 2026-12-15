@@ -10,7 +10,7 @@ import { MAX_REFERENCES, REFERENCE_CALL_RESULTS } from "@/lib/admon";
 import { referenceProgress } from "@/lib/admon-training";
 import { saveAdmonReferenceCalls, type AdmonCandidate } from "@/lib/admon.functions";
 
-export function AdmonReferenceCalls({ candidate, onSaved }: { candidate: AdmonCandidate; onSaved?: () => void }) {
+export function AdmonReferenceCalls({ candidate, onSaved, editable = true }: { candidate: AdmonCandidate; onSaved?: () => void; editable?: boolean }) {
   const refs = Array.isArray(candidate.screening["references"]) ? candidate.screening["references"] as Record<string, unknown>[] : [];
   const [rows, setRows] = useState(() => refs.map((r, i) => ({ company: String(r["company"] ?? ""), boss: String(r["boss"] ?? ""), phone: String(r["phone"] ?? ""), result: candidate.reference_calls[i]?.result ?? "Pendiente", comment: candidate.reference_calls[i]?.comment ?? "" })));
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ export function AdmonReferenceCalls({ candidate, onSaved }: { candidate: AdmonCa
   }
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">Referencias completas: {progress.done}/{progress.total}</p>
-    <fieldset disabled={busy} className="space-y-4">
+    <fieldset disabled={busy || !editable} className="space-y-4">
       {rows.map((r, i) => <div key={i} className="space-y-3 border-b pb-4">
         <h3 className="text-sm font-semibold">Referencia {i + 1}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -40,8 +40,8 @@ export function AdmonReferenceCalls({ candidate, onSaved }: { candidate: AdmonCa
         </div>
         <label className="block space-y-1 text-sm">Comentarios de la llamada<Textarea aria-label={`Comentarios referencia ${i + 1}`} rows={2} value={r.comment} onChange={(e) => change(i, "comment", e.target.value)} /></label>
       </div>)}
-      {rows.length < MAX_REFERENCES && <Button variant="outline" size="sm" onClick={() => setRows((p) => [...p, { company: "", boss: "", phone: "", result: "Pendiente", comment: "" }])}><Plus /> Agregar referencia</Button>}
-      <div><Button disabled={busy || rows.length === 0} onClick={() => void submit()}>{busy ? <Loader2 className="animate-spin" /> : <Save />} Guardar referencias</Button></div>
+      {editable && rows.length < MAX_REFERENCES && <Button variant="outline" size="sm" onClick={() => setRows((p) => [...p, { company: "", boss: "", phone: "", result: "Pendiente", comment: "" }])}><Plus /> Agregar referencia</Button>}
+      {editable && <div><Button disabled={busy || rows.length === 0} onClick={() => void submit()}>{busy ? <Loader2 className="animate-spin" /> : <Save />} Guardar referencias</Button></div>}
     </fieldset>
   </div>;
 }

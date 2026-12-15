@@ -25,6 +25,7 @@ export function Validations({ ctx }: { ctx: BoardCtx }) {
   const rows = all.filter((x) => filter.has(x.ref.state));
   return (
     <div className="space-y-3">
+      {!ctx.data.canManageOnboarding && <p className="text-sm text-muted-foreground">Vista de consulta: las validaciones las actualizan Reclutamiento y Generalistas.</p>}
       <div className="flex flex-wrap gap-1">
         {QUICK.map((x) => (
           <button key={x.key} type="button" aria-pressed={quick === x.key} onClick={() => setQuick(x.key)}
@@ -56,7 +57,7 @@ export function Validations({ ctx }: { ctx: BoardCtx }) {
       <Dialog open={Boolean(open)} onOpenChange={(v) => { if (!v) setOpen(null); }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader><DialogTitle>Referencias — {open?.full_name}</DialogTitle></DialogHeader>
-          {open && <AdmonReferenceCalls candidate={open} onSaved={() => setOpen(null)} />}
+          {open && <AdmonReferenceCalls candidate={open} editable={ctx.data.canManageOnboarding} onSaved={() => setOpen(null)} />}
         </DialogContent>
       </Dialog>
     </div>

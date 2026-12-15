@@ -2,16 +2,17 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff, type AdmonCandidate } from "./admon.functions";
+import { canManageAdmonOnboarding } from "./admon";
 import { approvedForAdmonTraining, buildAdmonPreparationEmail, polygraphDecisionPatch, validateTrainingStatus, visibleInAdmonTraining } from "./admon-training";
 
 export const listAdmonTraining = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { db, canEditPolygraph } = await requireAdmonStaff(context.userId, context.supabase, true);
+  const { db, canEditPolygraph, access } = await requireAdmonStaff(context.userId, context.supabase);
   const [{ data, error }, { data: emails, error: emailError }] = await Promise.all([
     db.from("admon_candidates").select("*").in("stage", ["hired", "rejected"]).order("technical_at", { ascending: false }),
     db.from("admon_preparation_emails").select("candidate_id, status, requested_at"),
   ]);
   if (error || emailError) throw new Error("No se pudo cargar Onboarding ADMON.");
-  return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(visibleInAdmonTraining), emails: emails ?? [], canEditPolygraph };
+  return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(visibleInAdmonTraining), emails: emails ?? [], canEditPolygraph, canManageOnboarding: canManageAdmonOnboarding(access) };
 });
 
 export const saveAdmonTraining = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

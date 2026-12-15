@@ -130,9 +130,13 @@ export function admonAccess(tier: { isStaff: boolean; isGeneralista?: boolean; i
     canScreen: tier.isOperationsManager,
   };
 }
+/** All ADMON staff can consult onboarding; restricted managers cannot change it. */
+export const canViewAdmonOnboarding = (access: AdmonAccess | null) => access !== null;
+export const canManageAdmonOnboarding = (access: AdmonAccess | null) => access !== null && !access.operationsOnly;
+const onboardingCandidate = (c: AdmonOwners) => c.stage === "hired" || (c.stage === "rejected" && c.polygraph_status === "failed");
 const assignedTo = (c: AdmonOwners, stage: "operations" | "technical") => (stage === "operations" ? c.operations_interviewer : c.technical_interviewer);
 export function canSeeAdmonCandidate(a: AdmonAccess, me: string, c: AdmonOwners) {
-  return !a.operationsOnly || a.seesAll || (a.canScreen && (c.stage === "screening" || c.screening_by === me))
+  return !a.operationsOnly || a.seesAll || (canViewAdmonOnboarding(a) && onboardingCandidate(c)) || (a.canScreen && (c.stage === "screening" || c.screening_by === me))
     || a.myStages.some((s) => assignedTo(c, s) === me);
 }
 export function canEditAdmonStage(a: AdmonAccess, me: string, stage: "screening" | "operations" | "technical", c: AdmonOwners) {

@@ -110,3 +110,5 @@
 - [x] Métricas de Reclutamiento: entrevistas conectadas sin finalizar consultables al pulsar el número; corregidos los retakes de Edison y Marinely que ya tenían decisión y correo. Metronorte quedó con 9 finalizadas y solo Priscilla pendiente, verificado en pantalla sin reenviar correos ni cerrar candidatos.
 - [x] ADMON tercer filtro: A/B/C PLAYER (C no pasa, obligatoria para cerrar) visible en el perfil y listas, y agradecimiento 30 minutos después del «No pasa» de los filtros 2 y 3 (se cancela al reabrir). Probado con un candidato TEST PHASE 2 ya eliminado: correo de prueba aceptado solo a Kennia. El envío real necesita publicar.
 - [x] ADMON: Agente de Ventas y Atención al Cliente unificados en una sola plaza, incluidos expedientes, Leads, agenda y correos nuevos; HDHI y Roleplay disponibles para todas las personas de esa plaza.
+
+- [x] ADMON: gerentes consultan Training y Validaciones y todos los aprobados del tercer filtro, sin nuevos permisos de edición ni correo; 40 pruebas aprobadas y vistas verificadas con sesión propia y simulación de gerente, no con cuentas reales de gerentes.

@@ -80,7 +80,7 @@ function AdmonBoard() {
   const range = periodRange(search.period, now, search.from, search.to);
   const cohort = useMemo(() => (range ? candidates.filter((c) => { const t = new Date(c.created_at).getTime(); return t >= range[0] && t < range[1]; }) : candidates), [candidates, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tabs = TABS.filter((t) => fullStaff || (t.key !== "validaciones" && t.key !== "training"));
+  const tabs = TABS.filter((t) => data?.canViewOnboarding || (t.key !== "validaciones" && t.key !== "training"));
   const tab: TabKey = tabs.find((t) => t.key === search.tab)?.key ?? defaultAdmonTab({ generalistaOnly: Boolean(data?.generalistaOnly) });
   const usesPeriod = tab === "overview" || tab === "candidatos";
   const options = (key: "country" | "branch" | "position") => [...new Set((data?.candidates ?? []).map((c) => c[key]).filter(Boolean))].sort();

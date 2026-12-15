@@ -9,8 +9,8 @@ import { CV_BUCKET, CV_MAX_BYTES, CV_TYPES, canAttachAdmonCv, cvFileProblem, typ
 
 const mime = z.string().refine((v) => Boolean(CV_TYPES[v]), "Usa una foto o un PDF.");
 const cvPath = z.string().min(40).max(120).regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z]{3,4}$/);
-const ownerCols = "stage, screening_by, operations_interviewer, technical_interviewer, cv_files";
-type Row = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null; cv_files: unknown };
+const ownerCols = "stage, screening_by, operations_interviewer, technical_interviewer, polygraph_status, cv_files";
+type Row = { stage: AdmonStage; screening_by: string | null; operations_interviewer: string | null; technical_interviewer: string | null; polygraph_status: string | null; cv_files: unknown };
 const filesOf = (row: Row) => (Array.isArray(row.cv_files) ? (row.cv_files as AdmonCvFile[]) : []);
 
 async function load(userId: string, authDb: Parameters<typeof requireAdmonStaff>[1], id: string, write: boolean) {

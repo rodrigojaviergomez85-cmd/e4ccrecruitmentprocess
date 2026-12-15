@@ -133,3 +133,20 @@ tr("a C PLAYER does not pass; A and B may pass or not; closing needs a classific
   for (const tier of ["A PLAYER", "B PLAYER"]) for (const finish of ["pass", "fail"]) assertR.equal(technicalCloseBlock({ player_tier: tier }, finish), null);
   for (const finish of ["pass", "fail"]) assertR.match(technicalCloseBlock({}, finish), /A PLAYER, B PLAYER o C PLAYER/);
 });
+
+tr("ADMON managers consult all third-filter approvals without new edit rights", async () => {
+  const { canViewAdmonOnboarding, canManageAdmonOnboarding } = await import("./admon.ts");
+  for (const access of [ops, tech, admonAccess({ isStaff: true, isOperationsManager: false, isTechnicalInterviewer: false })]) {
+    assertR.equal(canViewAdmonOnboarding(access), true);
+    assertR.equal(canSeeAdmonCandidate(access, "me", cand({ stage: "hired", operations_interviewer: "other", technical_interviewer: "other" })), true);
+    assertR.equal(canSeeAdmonCandidate(access, "me", cand({ stage: "rejected", polygraph_status: "failed" })), true);
+  }
+  assertR.equal(canManageAdmonOnboarding(ops), false);
+  assertR.equal(canManageAdmonOnboarding(tech), false);
+  assertR.equal(canViewAdmonOnboarding(null), false);
+  assertR.equal(canManageAdmonOnboarding(null), false);
+  assertR.equal(canManageAdmonOnboarding(admonAccess({ isStaff: true, isOperationsManager: false, isTechnicalInterviewer: false })), true);
+  assertR.equal(canSeeAdmonCandidate(ops, "me", cand({ stage: "operations", operations_interviewer: "other" })), false);
+  assertR.equal(canSeeAdmonCandidate(ops, "me", cand({ stage: "rejected" })), false);
+  assertR.equal(canEditAdmonStage(ops, "me", "technical", cand({ stage: "hired", technical_interviewer: "other" })), false);
+});

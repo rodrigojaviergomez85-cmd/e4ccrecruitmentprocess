@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, canonicalAdmonPosition, findOpenDuplicate, nextStage, operationsHiringDetails, technicalCloseBlock, withAdmonBranchDisplay, withAdmonPositionDisplay, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, canViewAdmonOnboarding, canManageAdmonOnboarding, canonicalAdmonPosition, findOpenDuplicate, nextStage, operationsHiringDetails, technicalCloseBlock, withAdmonBranchDisplay, withAdmonPositionDisplay, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { canSetAdmonZoom, centralAmericaIso, thanksSendAfter, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -74,6 +74,8 @@ export const listAdmon = createServerFn({ method: "GET" })
       candidates,
       stageEmails: ((emailRows ?? []) as AdmonStageEmailRow[]).filter((e) => visible.has(e.candidate_id)),
       operationsOnly,
+      canViewOnboarding: canViewAdmonOnboarding(access),
+      canManageOnboarding: canManageAdmonOnboarding(access),
       generalistaOnly,
       canScreen,
       myStages,
