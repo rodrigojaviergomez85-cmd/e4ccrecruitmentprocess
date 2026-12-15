@@ -1,4 +1,5 @@
 /** ADMON candidate emails sent when a stage closes: second-filter approval and thank-you. Pure rules shared by UI and server. */
+import { canonicalAdmonPosition } from "./admon";
 export type AdmonStageEmailKind = "second_filter" | "thanks" | "no_show" | "rescheduled" | "third_filter" | "third_rescheduled" | "third_no_show";
 export type AdmonStageEmailRow = { candidate_id: string; kind: AdmonStageEmailKind; dedupe_key: string; status: string; requested_at: string; send_after?: string | null };
 
@@ -30,7 +31,7 @@ export function formatSecondFilterWhen(iso: string): string {
   const minutes = String(d.getUTCMinutes()).padStart(2, "0");
   return `${DAYS[d.getUTCDay()] ?? ""} ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()] ?? ""} de ${d.getUTCFullYear()}, ${h % 12 === 0 ? 12 : h % 12}:${minutes} ${h < 12 ? "a. m." : "p. m."}`;
 }
-const positionLabel = (p: string) => p.toLowerCase().replace(/(^|\s)(\p{L})(\p{L}{2,})/gu, (_m, s: string, a: string, b: string) => `${s}${a.toUpperCase()}${b}`);
+const positionLabel = (p: string) => canonicalAdmonPosition(p).toLowerCase().replace(/(^|\s)(\p{L})(\p{L}{2,})/gu, (_m, s: string, a: string, b: string) => `${s}${a.toUpperCase()}${b}`);
 
 /** One email per candidate and appointment time: changing the time allows a new email, repeating it does not. */
 export function stageEmailKey(kind: AdmonStageEmailKind, candidateId: string, scheduledIso?: string | null) {

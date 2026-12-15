@@ -53,10 +53,10 @@ export async function requestTrainingNotice(opts: { scope: NoticeScope; subjectI
     const { data: c, error } = await db.from("admon_candidates").select("id, full_name, position, country, branch, stage, technical_decision, operations").eq("id", opts.subjectId).single();
     if (error || !c) throw new Error("Candidato no encontrado.");
     if (c.stage !== "hired" || c.technical_decision !== "Pasa") return { status: "skipped", requested: 0, detail: "El candidato aún no aprueba el tercer filtro." };
-    const { operationsHiringDetails } = await import("./admon");
+    const { canonicalAdmonPosition, operationsHiringDetails } = await import("./admon");
     name = c.full_name;
     recipients = trainingNoticeRecipients({ scope: "admon", country: c.country, generalistas });
-    message = buildTrainingNoticeEmail({ scope: "admon", fullName: c.full_name, position: c.position, country: c.country, branch: c.branch, ...operationsHiringDetails(c.operations), recipients });
+    message = buildTrainingNoticeEmail({ scope: "admon", fullName: c.full_name, position: canonicalAdmonPosition(c.position), country: c.country, branch: c.branch, ...operationsHiringDetails(c.operations), recipients });
   } else {
     const { data: app, error } = await db.from("applications").select("id, full_name, country, status, assigned_manager_id").eq("id", opts.subjectId).single();
     if (error || !app) throw new Error("Candidate not found.");

@@ -1,4 +1,6 @@
-/** Original ADMON sheet values stay verbatim; only identity is normalized. */
+/** Original sheet answers stay verbatim; the two names of the shared Sales/Customer Service vacancy are unified. */
+import { canonicalAdmonPosition } from "./admon";
+
 export const ADMON_LEADS_SHEET = "1L53_tnU0loOgfgcx-Q90-IAdsNB57oUO-OvaJnFKBM8";
 export const ADMON_LEADS_TAB = "LEADS AGENTE DE VENTAS ";
 export const ADMON_LEADS_GID = "690103177";
@@ -21,10 +23,11 @@ export function mapAdmonLead(row: string[], sourceRow: number) {
   if (!g(12) || (!g(13) && !g(14))) return null;
   const email = g(14).toLowerCase();
   const phone = g(13);
-  const position = g(23) || g(24) || g(33) || "AGENTE DE VENTAS";
+  const sourcePosition = g(23) || g(24) || g(33) || "AGENTE DE VENTAS";
   return {
-    source_key: JSON.stringify([email || phone.replace(/\D/g, ""), position]), source_row: sourceRow,
-    full_name: g(12), email, phone, country: g(22), branch: g(9) || g(10), position,
+    // Keep the original source key so re-importing a sheet row updates it instead of duplicating it.
+    source_key: JSON.stringify([email || phone.replace(/\D/g, ""), sourcePosition]), source_row: sourceRow,
+    full_name: g(12), email, phone, country: g(22), branch: g(9) || g(10), position: canonicalAdmonPosition(sourcePosition),
     cv_link: safeLink(g(15)) || safeLink(g(11)), video_link: safeLink(g(32)) || safeLink(g(16)), presentation_link: safeLink(g(30)),
     age: g(25), experience_time: g(31) || g(26), experience: g(27),
     cv_filter: g(1), contact_status: g(3), comments: [g(7), g(38)].filter(Boolean).join("\n"), submitted_at: sheetTimestamp(g(0)),
@@ -35,7 +38,7 @@ export function mapAdmonLead(row: string[], sourceRow: number) {
 export function deduplicateAdmonLeads<T extends { email: string; source_key: string; position: string; submitted_at: string | null }>(leads: T[]): T[] {
   const unique = new Map<string, T>();
   for (const lead of leads) {
-    const key = lead.email ? `${lead.email.trim().toLowerCase()}|${lead.position}` : lead.source_key;
+    const key = lead.email ? `${lead.email.trim().toLowerCase()}|${canonicalAdmonPosition(lead.position)}` : lead.source_key;
     const old = unique.get(key);
     if (!old || (lead.submitted_at ?? "") >= (old.submitted_at ?? "")) unique.set(key, lead);
   }
@@ -43,7 +46,7 @@ export function deduplicateAdmonLeads<T extends { email: string; source_key: str
 }
 
 export function existingAdmonCandidate<T extends { id: string; email: string; phone: string; position: string }>(candidates: T[], lead: { email: string; phone: string; position: string }) {
-  return candidates.find((c) => c.position === lead.position && (
+  return candidates.find((c) => canonicalAdmonPosition(c.position) === canonicalAdmonPosition(lead.position) && (
     lead.email ? c.email.trim().toLowerCase() === lead.email.trim().toLowerCase() : !!lead.phone && c.phone.replace(/\D/g, "") === lead.phone.replace(/\D/g, "")
   ));
 }

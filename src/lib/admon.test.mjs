@@ -1,9 +1,24 @@
 import { test, expect } from "bun:test";
-import { nextStage } from "./admon.ts";
+import { ADMON_SALES_SERVICE_POSITION, SCREENING_SECTIONS, canonicalAdmonPosition, isSalesPosition, nextStage } from "./admon.ts";
 test("screening pass goes to Operations Manager interview", () => expect(nextStage("screening", true)).toBe("operations"));
 test("operations pass goes to technical interview", () => expect(nextStage("operations", true)).toBe("technical"));
 test("technical pass means hired", () => expect(nextStage("technical", true)).toBe("hired"));
 test("any 'no pasa' ends the process", () => { for (const s of ["screening","operations","technical"]) expect(nextStage(s, false)).toBe("rejected"); });
+
+test("Sales and Customer Service are one canonical ADMON vacancy", () => {
+  for (const oldName of ["AGENTE DE VENTAS", "AGENTE DE ATENCION AL CLIENTE", "Agente de Atención al Cliente en Español", ADMON_SALES_SERVICE_POSITION]) {
+    expect(canonicalAdmonPosition(oldName)).toBe(ADMON_SALES_SERVICE_POSITION);
+    expect(isSalesPosition(oldName)).toBe(true);
+  }
+  expect(canonicalAdmonPosition("MANTENIMIENTO")).toBe("MANTENIMIENTO");
+  expect(isSalesPosition("MANTENIMIENTO")).toBe(false);
+});
+test("the unified vacancy always includes HDHI and the sales roleplay", () => {
+  const section = SCREENING_SECTIONS.find((s) => s.salesOnly);
+  expect(section?.title).toBe("HDHI y Roleplay — Ventas y Atención al Cliente");
+  expect(section?.fields.map((f) => f.key)).toEqual(["hdhi_pass", "hdhi_notes", "roleplay", "roleplay_pass"]);
+  expect(isSalesPosition("GERENTE DE VENTAS")).toBe(true);
+});
 
 import { matchesResult } from "./admon.ts";
 import { test as tr } from "node:test";

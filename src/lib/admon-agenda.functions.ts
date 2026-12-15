@@ -6,6 +6,7 @@ import { agendaSettingsInput, bookingInput, formatAgendaTime, whatsappReminderTe
 import type { WeeklyHours } from "./interviews";
 import { writeAudit } from "./audit.server";
 import { bookingScreeningCandidate, bookingScreeningCv } from "./admon-booking-screening";
+import { ADMON_SALES_SERVICE_POSITION, canonicalAdmonPosition } from "./admon";
 
 const slugInput = z.object({ slug: z.string().regex(/^[a-z0-9-]{3,60}$/) });
 
@@ -115,7 +116,7 @@ export const startAdmonBookingScreening = createServerFn({ method: "POST" })
       // The booking UUID is stable: repeated/concurrent clicks on this appointment create one file.
       const { data: created, error: createError } = await db.from("admon_candidates").insert({
         id: booking.id, full_name: lead?.full_name || booking.full_name, email: booking.email, phone: booking.phone,
-        country: lead?.country ?? "", branch: lead?.branch ?? "", position: lead?.position || booking.admon_agendas?.title || "Atención al Cliente",
+        country: lead?.country ?? "", branch: lead?.branch ?? "", position: canonicalAdmonPosition(lead?.position || booking.admon_agendas?.title || ADMON_SALES_SERVICE_POSITION),
         cv_link: bookingScreeningCv("", lead?.cv_link), source_lead_id: lead?.id ?? null, created_by: context.userId,
       }).select("id, cv_link").single();
       if (createError) {

@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { writeAudit } from "./audit.server";
 import { staffTier } from "./roles";
-import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, findOpenDuplicate, nextStage, operationsHiringDetails, technicalCloseBlock, withAdmonBranchDisplay, type AdmonStage } from "./admon";
+import { STAGE_LABELS, admonAccess, admonBookingMatchesCandidate, admonDropoutSendsThanks, canCloseAdmonProcess, canEditAdmonPolygraph, canEditAdmonStage, canReopenAdmonStage, canSeeAdmonCandidate, canonicalAdmonPosition, findOpenDuplicate, nextStage, operationsHiringDetails, technicalCloseBlock, withAdmonBranchDisplay, withAdmonPositionDisplay, type AdmonStage } from "./admon";
 import { admonReferencesInput, mergeAdmonReferences } from "./admon-references";
 import { canSetAdmonZoom, centralAmericaIso, thanksSendAfter, withLiveNoShows, type AdmonStageEmailRow } from "./admon-stage-emails";
 
@@ -67,7 +67,7 @@ export const listAdmon = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
     const candidates = ((data ?? []) as unknown as AdmonCandidate[])
       .filter((c) => canSeeAdmonCandidate(access, context.userId, c))
-      .map((c) => withAdmonBranchDisplay(withLiveNoShows(c)));
+      .map((c) => withAdmonPositionDisplay(withAdmonBranchDisplay(withLiveNoShows(c))));
     const visible = new Set(candidates.map((c) => c.id));
     return {
       me: context.userId,
@@ -91,7 +91,7 @@ const basics = z.object({
   cv_link: z.string().trim().max(500),
   country: z.string().trim().max(40),
   branch: z.string().trim().max(80),
-  position: z.string().trim().min(1, "Elige el puesto").max(80),
+  position: z.string().trim().min(1, "Elige el puesto").max(80).transform(canonicalAdmonPosition),
 });
 
 export const createAdmon = createServerFn({ method: "POST" })

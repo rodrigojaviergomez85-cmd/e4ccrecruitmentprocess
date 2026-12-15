@@ -1,5 +1,5 @@
 /** ADMON hiring board: pure rules behind Overview, Agenda, Pipeline and Candidatos. Screens and tests share them. */
-import { admonBookingMatchesCandidate, admonDropoutStage } from "./admon";
+import { admonBookingMatchesCandidate, admonDropoutStage, canonicalAdmonPosition } from "./admon";
 import type { AdmonCandidate } from "./admon.functions";
 
 export type AdmonSearch = {
@@ -126,7 +126,7 @@ export function buildActivities(candidates: C[], bookings: BookingLite[], nowMs:
     if (c) covered.add(c.id);
     out.push({
       id: `b-${b.id}`, kind: "screening", bookingId: b.id, bookingStatus: b.status, at: b.starts_at, status, ownerId: c?.screening_by ?? null, ...(rebooked ? { rebooked: true } : {}),
-      ...(c ? base(c) : { candidateId: null, name: b.full_name, position: bookingPosition, country: "", branch: "", phone: b.phone, email: b.email }),
+      ...(c ? base(c) : { candidateId: null, name: b.full_name, position: canonicalAdmonPosition(bookingPosition), country: "", branch: "", phone: b.phone, email: b.email }),
     });
   }
   for (const c of candidates) {

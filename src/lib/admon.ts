@@ -6,8 +6,22 @@ export function withAdmonBranchDisplay<T extends { branch: string }>(candidate: 
   return { ...candidate, raw_branch: candidate.branch, branch: canonicalBranchName(candidate.branch) };
 }
 
+export const ADMON_SALES_SERVICE_POSITION = "AGENTE DE VENTAS Y ATENCION AL CLIENTE";
+const positionKey = (position: string) => position.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().replace(/\s+/g, " ").toUpperCase();
+const SALES_SERVICE_POSITIONS = new Set([
+  "AGENTE DE VENTAS", "AGENTE DE ATENCION AL CLIENTE", "AGENTE DE ATENCION AL CLIENTE EN ESPANOL", ADMON_SALES_SERVICE_POSITION,
+]);
+/** Sales and Customer Service are one vacancy, including records and sheet rows saved under either former name. */
+export function canonicalAdmonPosition(position: string): string {
+  const trimmed = position.trim();
+  return SALES_SERVICE_POSITIONS.has(positionKey(trimmed)) ? ADMON_SALES_SERVICE_POSITION : trimmed;
+}
+export function withAdmonPositionDisplay<T extends { position: string }>(candidate: T): T {
+  return { ...candidate, position: canonicalAdmonPosition(candidate.position) };
+}
+
 export const ADMON_POSITIONS = [
-  "AGENTE DE VENTAS", "AGENTE DE ATENCION AL CLIENTE", "GERENTE DE VENTAS", "COORDINADOR ACADEMICO", "RESPONSABLE DE IT", "AUDIOVISUAL",
+  ADMON_SALES_SERVICE_POSITION, "GERENTE DE VENTAS", "COORDINADOR ACADEMICO", "RESPONSABLE DE IT", "AUDIOVISUAL",
   "AUXILIAR DE COMPRAS", "AUXILIAR CONTABLE", "MANTENIMIENTO", "TECNICO EN LIMPIEZA", "ASISTENTE ADMINISTRATIVO",
 ] as const;
 export const ADMON_COUNTRIES = ["EL SALVADOR", "NICARAGUA", "GUATEMALA", "ONLINE"] as const;
@@ -18,7 +32,8 @@ export const ADMON_BRANCHES = [
 ] as const;
 export const ADMON_EVALUATORS = ["HELLEN GARCIA", "KENNIA VASQUEZ", "MORENA LEMUS"] as const;
 
-export const isSalesPosition = (p: string) => p === "AGENTE DE VENTAS" || p === "GERENTE DE VENTAS";
+/** HDHI and sales roleplay apply to the unified Sales/Customer Service vacancy and to Sales Managers. */
+export const isSalesPosition = (p: string) => canonicalAdmonPosition(p) === ADMON_SALES_SERVICE_POSITION || positionKey(p) === "GERENTE DE VENTAS";
 
 export type AdmonStage = "screening" | "operations" | "technical" | "hired" | "rejected";
 export const STAGE_LABELS: Record<AdmonStage, string> = {
@@ -173,7 +188,7 @@ export const SCREENING_SECTIONS: Section[] = [
     ],
   },
   {
-    title: "HDHI — posiciones de venta", salesOnly: true,
+    title: "HDHI y Roleplay — Ventas y Atención al Cliente", salesOnly: true,
     intro: "“Estoy buscando a una superestrella. ¿Por qué deberíamos proceder a la entrevista?” Espera respuesta… “No percibo ese perfil de superestrella.” Si insiste, seguimos adelante.",
     fields: [
       { key: "hdhi_pass", label: "¿Perfil pasa?", type: "yesno" },

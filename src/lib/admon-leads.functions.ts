@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { requireAdmonStaff } from "./admon.functions";
-import { findOpenDuplicate, type AdmonStage } from "./admon";
+import { canonicalAdmonPosition, findOpenDuplicate, type AdmonStage } from "./admon";
 import { ADMON_LEADS_GID, ADMON_LEADS_SHEET, cleanLeadSearch, deduplicateAdmonLeads, mapAdmonLead } from "./admon-leads";
 import { parseCsv } from "./leads";
 import { writeAudit } from "./audit.server";
@@ -42,7 +42,7 @@ export const listAdmonLeads = createServerFn({ method: "POST" })
     const { db } = await requireAdmonStaff(context.userId, context.supabase, true);
     let query = db.from("admon_leads").select("*", { count: "exact" });
     if (data.country) query = query.eq("country", data.country);
-    if (data.position) query = query.eq("position", data.position);
+    if (data.position) query = query.eq("position", canonicalAdmonPosition(data.position));
     if (data.branch) query = query.eq("branch", data.branch);
     if (data.cvFilter === "__empty") query = query.eq("cv_filter", "");
     else if (data.cvFilter) query = query.eq("cv_filter", data.cvFilter);
@@ -55,7 +55,7 @@ export const listAdmonLeads = createServerFn({ method: "POST" })
       db.from("admon_leads").select("imported_at").order("imported_at", { ascending: false }).limit(1),
     ]);
     if (error) throw new Error(error.message);
-    return { rows: rows ?? [], total: count ?? 0, importedAt: last?.[0]?.imported_at ?? null };
+    return { rows: (rows ?? []).map((r) => ({ ...r, position: canonicalAdmonPosition(r.position) })), total: count ?? 0, importedAt: last?.[0]?.imported_at ?? null };
   });
 
 export const admonLeadCatalogs = createServerFn({ method: "GET" })
@@ -66,7 +66,7 @@ export const admonLeadCatalogs = createServerFn({ method: "GET" })
     for (let i = 0; ; i += 1000) {
       const { data, error } = await db.from("admon_leads").select("country, branch, position, cv_filter").order("id").range(i, i + 999);
       if (error) throw new Error(error.message);
-      for (const r of data ?? []) { if (r.country) country.add(r.country); if (r.branch) branch.add(r.branch); if (r.position) position.add(r.position); if (r.cv_filter) cvFilter.add(r.cv_filter); }
+      for (const r of data ?? []) { if (r.country) country.add(r.country); if (r.branch) branch.add(r.branch); if (r.position) position.add(canonicalAdmonPosition(r.position)); if (r.cv_filter) cvFilter.add(r.cv_filter); }
       if (!data || data.length < 1000) break;
     }
     return { country: [...country].sort(), branch: [...branch].sort(), position: [...position].sort(), cvFilter: [...cvFilter].sort() };
@@ -82,7 +82,8 @@ export const startAdmonLeadScreening = createServerFn({ method: "POST" })
     if (lead.candidate_id) return { id: lead.candidate_id };
     const { data: linked } = await db.from("admon_candidates").select("id").eq("source_lead_id", lead.id).maybeSingle();
     if (linked) return { id: linked.id };
-    let match = db.from("admon_candidates").select("id").eq("position", lead.position);
+    const position = canonicalAdmonPosition(lead.position);
+    let match = db.from("admon_candidates").select("id").eq("position", position);
     match = lead.email ? match.eq("email", lead.email) : match.eq("phone", lead.phone);
     const { data: existing, error: matchError } = await match.order("created_at", { ascending: false }).limit(1);
     if (matchError) throw new Error(matchError.message);
@@ -95,7 +96,7 @@ export const startAdmonLeadScreening = createServerFn({ method: "POST" })
     if (!id) {
       const { data: candidate, error: createError } = await db.from("admon_candidates").insert({
         full_name: lead.full_name, email: lead.email, phone: lead.phone, country: lead.country, branch: lead.branch,
-        position: lead.position, cv_link: lead.cv_link, created_by: context.userId, source_lead_id: lead.id,
+        position, cv_link: lead.cv_link, created_by: context.userId, source_lead_id: lead.id,
       }).select("id").single();
       if (createError) {
         if (createError.code !== "23505") throw new Error(createError.message);
