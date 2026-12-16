@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { staffTier } from "./roles";
-import { segmentSeconds, validHandleSeconds } from "./aht-rules";
+import { HEARTBEAT_STALE_SECONDS, segmentSeconds, validHandleSeconds } from "./aht-rules";
 
 const TABLES = { recruitment: "interview_evaluations", manager: "manager_evaluations" } as const;
 
@@ -93,14 +93,36 @@ export const heartbeatInterviewTimer = createServerFn({ method: "POST" })
     if (!ok) return { ok: false };
     // Only the user who acquired this running segment may keep it alive.
     // Heartbeats never claim ownership or change the original AHT attribution.
-    await db
+    const { data: row } = await db
       .from(TABLES[data.kind])
-      .update({ timer_last_seen_at: new Date().toISOString() })
+      .select("timer_started_at, timer_ended_at, timer_last_seen_at, handle_seconds, timer_active_user_id")
+      .eq("id", data.evaluationId)
+      .maybeSingle();
+    if (!row?.timer_started_at || row.timer_ended_at || row.timer_active_user_id !== context.userId) return { ok: false };
+    const now = Date.now();
+    const seen = row.timer_last_seen_at ?? row.timer_started_at;
+    const stale = now - new Date(seen).getTime() > HEARTBEAT_STALE_SECONDS * 1000;
+    const total = (row.handle_seconds ?? 0) + (stale ? segmentSeconds(row.timer_started_at, seen, now) : 0);
+    // Settle the old segment before refreshing its signal; compare both timestamps
+    // so concurrent heartbeats, pauses or finishing cannot revive or double-count it.
+    const update = db
+      .from(TABLES[data.kind])
+      .update({
+        timer_last_seen_at: new Date(now).toISOString(),
+        ...(stale ? { timer_started_at: new Date(now).toISOString(), handle_seconds: total } : {}),
+      })
       .eq("id", data.evaluationId)
       .eq("timer_active_user_id", context.userId)
-      .not("timer_started_at", "is", null)
+      .eq("timer_started_at", row.timer_started_at)
       .is("timer_ended_at", null);
-    return { ok: true };
+    const { data: saved, error } = await (row.timer_last_seen_at
+      ? update.eq("timer_last_seen_at", row.timer_last_seen_at)
+      : update.is("timer_last_seen_at", null))
+      .select("timer_started_at, handle_seconds")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!saved) return { ok: false };
+    return { ok: true, startedAt: saved.timer_started_at, handleSeconds: saved.handle_seconds ?? 0 };
   });
 
 export const getAhtReport = createServerFn({ method: "POST" })

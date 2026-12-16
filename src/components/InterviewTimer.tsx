@@ -49,7 +49,15 @@ export function InterviewTimer(props: {
     const hb =
       id && props.canStart
         ? setInterval(() => {
-            beat({ data: { kind: props.kind, evaluationId: id } }).catch(() => {});
+            beat({ data: { kind: props.kind, evaluationId: id } })
+              .then((r) => {
+                if (!r.ok || !("startedAt" in r) || !startedRef.current) return;
+                startedRef.current = r.startedAt;
+                setStartedAt(r.startedAt);
+                setAccumulated(r.handleSeconds);
+                setNow(Date.now());
+              })
+              .catch(() => {});
           }, 60_000)
         : null;
     return () => {
