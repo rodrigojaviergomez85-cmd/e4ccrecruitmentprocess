@@ -112,3 +112,4 @@
 - [x] ADMON: Agente de Ventas y Atención al Cliente unificados en una sola plaza, incluidos expedientes, Leads, agenda y correos nuevos; HDHI y Roleplay disponibles para todas las personas de esa plaza.
 
 - [x] ADMON: gerentes consultan Training y Validaciones y todos los aprobados del tercer filtro, sin nuevos permisos de edición ni correo; 40 pruebas aprobadas y vistas verificadas con sesión propia y simulación de gerente, no con cuentas reales de gerentes.
+- [x] Cronómetro de entrevistas Recruitment y Manager: continúa en segundo plano/Zoom y corta segmentos abandonados tras 10 minutos sin señal, conservando atribución y pausa al salir.

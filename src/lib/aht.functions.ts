@@ -81,7 +81,7 @@ export const pauseInterviewTimer = createServerFn({ method: "POST" })
     return { paused: true, handleSeconds: total };
   });
 
-/** Heartbeat while the interview page is visible; lets the server cut abandoned timers. */
+/** Heartbeat while the interview page remains open, including background tabs; lets the server cut abandoned timers. */
 export const heartbeatInterviewTimer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>

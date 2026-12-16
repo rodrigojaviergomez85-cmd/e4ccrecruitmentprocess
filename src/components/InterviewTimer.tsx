@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Timer } from "lucide-react";
 
-import { heartbeatInterviewTimer, pauseInterviewTimer, startInterviewTimer } from "@/lib/aht.functions";
+import {
+  heartbeatInterviewTimer,
+  pauseInterviewTimer,
+  startInterviewTimer,
+} from "@/lib/aht.functions";
 
 export function formatDuration(totalSeconds: number) {
   const h = Math.floor(totalSeconds / 3600);
@@ -13,7 +17,7 @@ export function formatDuration(totalSeconds: number) {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Live clock that starts automatically when the interview is opened. It pauses when the page is left or the tab is hidden, resumes on return, and stops for good when the interview is finished. */
+/** Live clock that starts automatically when the interview is opened. Hidden tabs keep running (for example, during Zoom); leaving the page pauses, finishing stops for good, and an abandoned segment stops at its last heartbeat after 10 minutes. */
 export function InterviewTimer(props: {
   kind: "recruitment" | "manager";
   evaluationId: string | null | undefined;
@@ -42,11 +46,12 @@ export function InterviewTimer(props: {
     const t = setInterval(() => setNow(Date.now()), 1000);
     const id = props.evaluationId;
     // Only editors heartbeat; read-only viewers must not claim the interview's time.
-    const hb = id && props.canStart
-      ? setInterval(() => {
-          if (document.visibilityState === "visible") beat({ data: { kind: props.kind, evaluationId: id } }).catch(() => {});
-        }, 60_000)
-      : null;
+    const hb =
+      id && props.canStart
+        ? setInterval(() => {
+            beat({ data: { kind: props.kind, evaluationId: id } }).catch(() => {});
+          }, 60_000)
+        : null;
     return () => {
       clearInterval(t);
       if (hb) clearInterval(hb);
@@ -59,13 +64,13 @@ export function InterviewTimer(props: {
   const startedRef = useRef<string | null>(startedAt);
   startedRef.current = startedAt;
 
-  // Auto-start / resume only while the tab is visible; pause when hidden or leaving.
+  // Auto-start once. Switching tabs or minimizing must not pause a live interview.
   useEffect(() => {
     if (finished || !props.canStart || !props.evaluationId) return;
     const id = props.evaluationId;
     const kind = props.kind;
     const doStart = () => {
-      if (document.visibilityState !== "visible" || startedRef.current || autoStarted.current) return;
+      if (startedRef.current || autoStarted.current) return;
       autoStarted.current = true;
       queue.current = queue.current
         .then(() => start({ data: { kind, evaluationId: id } }))
@@ -89,15 +94,17 @@ export function InterviewTimer(props: {
       }
       startedRef.current = null;
       setStartedAt(null);
-      queue.current = queue.current.then(() => pause({ data: { kind, evaluationId: id } })).catch(() => {});
+      queue.current = queue.current
+        .then(() => pause({ data: { kind, evaluationId: id } }))
+        .catch(() => {});
     };
-    const onVisibility = () => (document.visibilityState === "hidden" ? doPause() : doStart());
+    const onPageShow = () => doStart();
     doStart();
     window.addEventListener("pagehide", doPause);
-    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("pagehide", doPause);
-      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onPageShow);
       doPause();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,7 +117,9 @@ export function InterviewTimer(props: {
       </span>
     );
   }
-  const elapsed = startedAt ? Math.max(0, Math.round((now - new Date(startedAt).getTime()) / 1000)) : 0;
+  const elapsed = startedAt
+    ? Math.max(0, Math.round((now - new Date(startedAt).getTime()) / 1000))
+    : 0;
   const total = accumulated + elapsed;
   if (startedAt || total > 0) {
     return (
