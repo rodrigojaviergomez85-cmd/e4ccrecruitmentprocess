@@ -51,7 +51,6 @@ export function isEligible(teaching: string, callcenter: string) {
 export const STATUS_OPTIONS = [
   "New",
   "Reviewing",
-  "English Approved",
   "Qualified",
   "Ready to schedule",
   "Scheduling opened",
