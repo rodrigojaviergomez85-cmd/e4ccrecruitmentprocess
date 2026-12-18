@@ -23,6 +23,7 @@ import { AdmonThirdFilter } from "@/components/admon/ThirdFilter";
 import { THANKS_DELAY_MINUTES, ZOOM_LINK_RE, canSetAdmonZoom, centralAmericaIso, formatSecondFilterWhen } from "@/lib/admon-stage-emails";
 import { PlayerBadge } from "@/components/admon/board/shared";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
+import { AppointmentZoomField } from "@/components/admon/AppointmentZoomField";
 import { BackToAdmon } from "@/components/admon/BackToAdmon";
 
 export const Route = createFileRoute("/_authenticated/admon/$id")({
@@ -144,9 +145,9 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
   const [sfDate, setSfDate] = useState("");
   const [sfTime, setSfTime] = useState("");
   const [sfZoom, setSfZoom] = useState("");
-  // The chosen Operations Manager has no Zoom saved yet: ask for it here, once.
+  // The chosen manager supplies the default; a typed link applies to this interview.
   const picked = stage === "screening" ? staff.find((s) => s.id === next) : undefined;
-  const askZoom = Boolean(picked) && !picked?.zoom && canSetAdmonZoom({ operationsOnly }, me, next);
+  const askZoom = Boolean(picked) && canSetAdmonZoom({ operationsOnly }, me, next);
   const newZoom = askZoom && ZOOM_LINK_RE.test(sfZoom.trim()) ? sfZoom.trim() : "";
   const [busy, setBusy] = useState<string | null>(null);
   const set = (k: string, v: unknown) => setA((p) => ({ ...p, [k]: v }));
@@ -214,7 +215,7 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
           <Button variant="outline" onClick={() => void run("draft")} disabled={!!busy}>{busy === "draft" ? <Loader2 className="animate-spin" /> : <Save />} Guardar</Button>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {stage !== "technical" && (
-              <select className={cn(selectCls, "w-56")} value={next} onChange={(e) => setNext(e.target.value)} aria-label="Siguiente entrevistador">
+              <select className={cn(selectCls, "w-56")} value={next} onChange={(e) => { setNext(e.target.value); setSfZoom(staff.find((s) => s.id === e.target.value)?.zoom ?? ""); }} aria-label="Siguiente entrevistador">
                 <option value="">{stage === "screening" ? "Gerente de Operaciones…" : "Entrevistador técnico…"}</option>
                 {staff.length === 0 && <option value="" disabled>{stage === "screening" ? "No hay Gerentes de Operaciones creados" : "No hay Entrevistadores Técnicos creados"}</option>}
                 {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -223,7 +224,7 @@ function StageForm({ c, stage, editable, staff, evaluator, me, operationsOnly }:
             {stage === "screening" && <>
               <Input type="date" className="w-40" value={sfDate} onChange={(e) => setSfDate(e.target.value)} aria-label="Fecha del segundo filtro" title="Fecha del segundo filtro" />
               <Input type="time" step={300} className="w-32" value={sfTime} onChange={(e) => setSfTime(e.target.value)} aria-label="Hora del segundo filtro (Centroamérica)" title="Hora del segundo filtro (hora de Centroamérica)" />
-              {askZoom && <Input type="url" inputMode="url" className="w-72" value={sfZoom} onChange={(e) => setSfZoom(e.target.value)} placeholder={`Enlace de Zoom de ${picked?.name ?? ""} (falta)`} aria-label={`Enlace de Zoom de ${picked?.name ?? "el Gerente de Operaciones"}`} title="Este Gerente aún no tiene Zoom guardado; se guardará para sus próximas citas" />}
+              {picked && <div className="w-full max-w-md"><AppointmentZoomField id="screening-next-zoom" name={picked.name} defaultZoom={picked.zoom} value={sfZoom || (!askZoom ? picked.zoom : "")} onChange={setSfZoom} editable={askZoom} /></div>}
             </>}
             <Button variant="outline" className="border-destructive text-destructive" onClick={() => void run("fail")} disabled={!!busy}><X /> No pasa</Button>
             <Button onClick={() => void run("pass")} disabled={!!busy}><Check /> {stage === "technical" ? "Aprobar contratación" : "Pasa"}</Button>

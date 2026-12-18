@@ -202,6 +202,7 @@ export type Database = {
           operations_interviewer: string | null
           operations_no_show_at: string | null
           operations_scheduled_at: string | null
+          operations_zoom_link: string | null
           phone: string
           polygraph_at: string | null
           polygraph_by: string | null
@@ -245,6 +246,7 @@ export type Database = {
           operations_interviewer?: string | null
           operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
+          operations_zoom_link?: string | null
           phone?: string
           polygraph_at?: string | null
           polygraph_by?: string | null
@@ -287,6 +289,7 @@ export type Database = {
           operations_interviewer?: string | null
           operations_no_show_at?: string | null
           operations_scheduled_at?: string | null
+          operations_zoom_link?: string | null
           phone?: string
           polygraph_at?: string | null
           polygraph_by?: string | null

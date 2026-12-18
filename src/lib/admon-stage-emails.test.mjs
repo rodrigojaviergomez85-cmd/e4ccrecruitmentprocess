@@ -193,3 +193,31 @@ test("a waiting thank-you blocks a repeat and is dropped if the interview was re
   expect(scheduledThanksAction({ stage: "rejected", email: "" })).toBe("cancel");
   expect(scheduledThanksAction(null)).toBe("cancel");
 });
+
+import { secondFilterMeetingLink, secondFilterLinkOverride, secondFilterSlot } from "./admon-stage-emails.ts";
+test("second filter defaults to saved Zoom and keeps a per-interview alternate", () => {
+  expect(secondFilterMeetingLink(null, ZOOM)).toBe(ZOOM);
+  expect(secondFilterMeetingLink(" https://zoom.us/j/other ", ZOOM)).toBe("https://zoom.us/j/other");
+});
+test("a changed Zoom at the same time gets one update key and keeps the previous date", () => {
+  const at = "2026-12-21T16:00:00.000Z";
+  const alternate = "https://zoom.us/j/other";
+  expect(secondFilterSlot(at)).toBe(at);
+  expect(secondFilterSlot(at, alternate)).not.toBe(secondFilterSlot(at, ZOOM));
+  const old = { kind: "second_filter", status: "accepted", requested_at: at, dedupe_key: stageEmailKey("second_filter", "candidate", secondFilterSlot(at, ZOOM)) };
+  expect(secondFilterEmailPlan({ newIso: at, appointmentLink: alternate, emails: [old] })).toEqual({ kind: "rescheduled", previousIso: null });
+  expect(secondFilterEmailPlan({ newIso: at, appointmentLink: ZOOM, emails: [old] })).toEqual({ kind: "second_filter", previousIso: null });
+  expect(buildSecondFilterEmail({ fullName: "Test", position: "Ventas", interviewer: "Nati", scheduledIso: at, meetingLink: alternate }).html).toContain(alternate);
+});
+
+test("unchanged default keeps the legacy email claim and link-only update preserves the time", () => {
+  const at = "2026-12-21T16:00:00.000Z";
+  expect(secondFilterLinkOverride(ZOOM, ZOOM)).toBe(null);
+  expect(secondFilterLinkOverride("https://zoom.us/j/other", ZOOM)).toBe("https://zoom.us/j/other");
+  const old = { kind: "second_filter", status: "accepted", requested_at: at, dedupe_key: stageEmailKey("second_filter", "candidate", at) };
+  expect(secondFilterEmailPlan({ newIso: at, appointmentLink: secondFilterLinkOverride(ZOOM, ZOOM), emails: [old] })).toEqual({ kind: "second_filter", previousIso: null });
+  const email = buildRescheduledEmail({ fullName: "Test", position: "Ventas", interviewer: "Nati", scheduledIso: at, previousIso: null, meetingLink: ZOOM });
+  expect(email.subject).toContain("Enlace actualizado");
+  expect(email.html).toContain("la fecha y hora se mantienen");
+  expect(email.html).not.toContain("ya no aplica");
+});

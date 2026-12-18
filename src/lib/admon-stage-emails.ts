@@ -52,6 +52,18 @@ export function scheduledThanksAction(c: { stage: string; email: string | null }
 }
 
 export const ZOOM_LINK_RE = /^https:\/\/\S+$/;
+/** Prefer the appointment's link without changing the interviewer's default. */
+export function secondFilterMeetingLink(appointment: string | null | undefined, saved: string | null | undefined): string {
+  return (appointment ?? "").trim() || (saved ?? "").trim();
+}
+export function secondFilterLinkOverride(typed: string | null | undefined, saved: string | null | undefined): string | null {
+  const link = (typed ?? "").trim();
+  return link && link !== (saved ?? "").trim() ? link : null;
+}
+/** Legacy default appointments keep their key; a custom link can be notified once at the same time. */
+export function secondFilterSlot(iso: string, appointmentLink?: string | null): string {
+  return appointmentLink?.trim() ? `${iso}|${encodeURIComponent(appointmentLink.trim())}` : iso;
+}
 /** A typed Zoom link is saved only for an interviewer who has none; a saved link is never replaced from a scheduling screen. */
 export function zoomLinkToSave(o: { typed?: string | null | undefined; saved?: string | null | undefined; allowed: boolean }): string | null {
   const typed = (o.typed ?? "").trim();
@@ -67,14 +79,15 @@ export function canSetAdmonZoom(a: { operationsOnly: boolean }, me: string, inte
  * Which email a second-filter send requests. Decided by the last date the candidate was actually told,
  * never by the saved date: the approval goes first, a reschedule notice only after it.
  */
-export function secondFilterEmailPlan(o: { newIso: string; emails: Pick<AdmonStageEmailRow, "kind" | "dedupe_key" | "status" | "requested_at">[] }): { kind: "second_filter" | "rescheduled"; previousIso: string | null } {
+export function secondFilterEmailPlan(o: { newIso: string; appointmentLink?: string | null; emails: Pick<AdmonStageEmailRow, "kind" | "dedupe_key" | "status" | "requested_at">[] }): { kind: "second_filter" | "rescheduled"; previousIso: string | null } {
   const told = o.emails
     .filter((e) => (e.kind === "second_filter" || e.kind === "rescheduled") && stageEmailBlocked(e.status))
     .sort((x, y) => y.requested_at.localeCompare(x.requested_at))[0];
   if (!told) return { kind: "second_filter", previousIso: null };
   const toldIso = told.dedupe_key.split(":").slice(2).join(":");
-  if (toldIso === o.newIso) return { kind: told.kind === "rescheduled" ? "rescheduled" : "second_filter", previousIso: null };
-  return { kind: "rescheduled", previousIso: toldIso || null };
+  if (toldIso === secondFilterSlot(o.newIso, o.appointmentLink)) return { kind: told.kind === "rescheduled" ? "rescheduled" : "second_filter", previousIso: null };
+  const previousIso = toldIso.split("|")[0] || null;
+  return { kind: "rescheduled", previousIso: previousIso === o.newIso ? null : previousIso };
 }
 
 /** Candidate-facing text only: never include scores, red flags or internal comments. */
@@ -113,9 +126,10 @@ export function buildNoShowEmail(o: { fullName: string; position: string; interv
 export function buildRescheduledEmail(o: { fullName: string; position: string; interviewer: string; previousIso?: string | null; scheduledIso: string; meetingLink: string }) {
   if (!/^https:\/\/\S+$/.test(o.meetingLink)) throw new Error(`Falta el enlace de Zoom de ${o.interviewer || "el Gerente de Operaciones"}.`);
   const link = escapeHtml(o.meetingLink);
+  const moved = Boolean(o.previousIso && o.previousIso !== o.scheduledIso);
   return {
-    subject: "E4CC — Tu segundo filtro fue reagendado",
-    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>fue reagendado</b>.</p><ul><li><b>Nueva fecha y hora:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir en este nuevo horario, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
+    subject: moved ? "E4CC — Tu segundo filtro fue reagendado" : "E4CC — Enlace actualizado de tu segundo filtro",
+    html: `<h2>Hola, ${escapeHtml(o.fullName)}</h2><p>Te escribimos para avisarte que tu segundo filtro${o.interviewer ? ` con nuestro Gerente de Operaciones, ${escapeHtml(o.interviewer)}` : ""}${o.position ? `, para la plaza de ${escapeHtml(positionLabel(o.position))}` : ""}, <b>${moved ? "fue reagendado" : "tiene un enlace de Zoom actualizado; la fecha y hora se mantienen"}</b>.</p><ul><li><b>${moved ? "Nueva fecha y hora" : "Fecha y hora"}:</b> ${escapeHtml(formatSecondFilterWhen(o.scheduledIso))} (hora de Centroamérica)</li>${moved && o.previousIso ? `<li><b>Fecha anterior (ya no aplica):</b> ${escapeHtml(formatSecondFilterWhen(o.previousIso))}</li>` : ""}<li><b>Enlace de Zoom:</b> <a href="${link}">${link}</a></li></ul><p>Te recomendamos conectarte 5 minutos antes, con cámara encendida y una conexión estable a internet.</p><p>Si no puedes asistir, responde a este correo lo antes posible.</p><p>Saludos,<br>Equipo de Reclutamiento E4CC</p>`,
   };
 }
 

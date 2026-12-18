@@ -1,0 +1,2 @@
+ALTER TABLE public.admon_candidates ADD COLUMN operations_zoom_link text;
+COMMENT ON COLUMN public.admon_candidates.operations_zoom_link IS 'Zoom for this second-filter appointment; null falls back to the interviewer default.';

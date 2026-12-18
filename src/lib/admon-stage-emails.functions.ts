@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff } from "./admon.functions";
 import { canEditAdmonStage, canSeeAdmonCandidate } from "./admon";
-import { canMarkStageNoShow, canSetAdmonZoom, stageNoShow, centralAmericaIso, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
+import { canMarkStageNoShow, canSetAdmonZoom, stageNoShow, centralAmericaIso, secondFilterLinkOverride, secondFilterEmailPlan, thirdFilterEmailPlan } from "./admon-stage-emails";
 
 const zoomLink = z.string().trim().max(300).regex(/^https:\/\/\S+$/, "El enlace de Zoom debe empezar con https://").optional();
 
@@ -14,17 +14,21 @@ export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).midd
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), date: z.string(), time: z.string(), send: z.boolean(), zoomLink }).parse(d))
   .handler(async ({ data, context }) => {
     const { db, email, access } = await requireAdmonStaff(context.userId, context.supabase);
-    const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at`).eq("id", data.id).single();
+    const { data: c, error } = await db.from("admon_candidates").select(`${OWNERS}, operations_scheduled_at, operations_zoom_link`).eq("id", data.id).single();
     if (error || !c || !canSeeAdmonCandidate(access, context.userId, c as never)) throw new Error("Candidato no encontrado.");
     if (c.stage !== "operations") throw new Error("El candidato no está en el segundo filtro.");
     // Screeners schedule; the assigned interviewer may also move their own interview.
     if (!access.canScreen && !canEditAdmonStage(access, context.userId, "operations", c as never)) throw new Error("No tienes permiso para agendar este segundo filtro.");
+    if (data.zoomLink && !canSetAdmonZoom(access, context.userId, c.operations_interviewer)) throw new Error("No tienes permiso para cambiar este enlace.");
+    if (!c.operations_interviewer) throw new Error("Elige quién hará el segundo filtro.");
+    const { data: manager } = await db.from("staff_profiles").select("admon_zoom_link").eq("user_id", c.operations_interviewer).maybeSingle();
+    const appointmentLink = data.zoomLink ? secondFilterLinkOverride(data.zoomLink, manager?.admon_zoom_link) : c.operations_zoom_link;
     const at = centralAmericaIso(data.date, data.time);
     if (data.send && new Date(at).getTime() < Date.now()) throw new Error("La nueva fecha ya pasó; elige una fecha y hora futuras.");
     const previous = c.operations_scheduled_at ? new Date(c.operations_scheduled_at).toISOString() : null;
     // A new appointment time clears a previous no-show so the interview is pending again.
     const moved = !c.operations_scheduled_at || new Date(c.operations_scheduled_at).toISOString() !== at;
-    const { error: saveError } = await db.from("admon_candidates").update({ operations_scheduled_at: at, ...(moved ? { operations_no_show_at: null } : {}) }).eq("id", data.id).eq("stage", "operations");
+    const { error: saveError } = await db.from("admon_candidates").update({ operations_scheduled_at: at, ...(data.zoomLink ? { operations_zoom_link: appointmentLink } : {}), ...(moved ? { operations_no_show_at: null } : {}) }).eq("id", data.id).eq("stage", "operations");
     if (saveError) throw new Error("No se pudo guardar la fecha.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: previous && moved ? "admon.second_filter.reschedule" : "admon.second_filter.schedule", entityType: "admon_candidate", entityId: data.id, oldValue: { at: previous }, newValue: { at } });
@@ -34,7 +38,7 @@ export const scheduleAdmonSecondFilter = createServerFn({ method: "POST" }).midd
     if (!data.send) return { saved: true, email: null };
     const { data: sentRows, error: sentError } = await db.from("admon_stage_emails").select("kind, dedupe_key, status, requested_at").eq("candidate_id", data.id).in("kind", ["second_filter", "rescheduled"]);
     if (sentError) throw new Error("La fecha se guardó, pero no se pudo revisar los correos anteriores; inténtalo de nuevo.");
-    const plan = secondFilterEmailPlan({ newIso: at, emails: (sentRows ?? []) as never });
+    const plan = secondFilterEmailPlan({ newIso: at, appointmentLink, emails: (sentRows ?? []) as never });
     return { saved: true, email: await requestAdmonStageEmail(db, { candidateId: data.id, kind: plan.kind, previousIso: plan.previousIso, actorId: context.userId, actorEmail: email }) };
   });
 

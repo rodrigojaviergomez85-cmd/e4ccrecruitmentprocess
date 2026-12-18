@@ -40,6 +40,7 @@ export type AdmonCandidate = {
   polygraph_by?: string | null;
   cv_files?: import("./admon-cv").AdmonCvFile[] | null;
   operations_scheduled_at?: string | null;
+  operations_zoom_link?: string | null;
   operations_no_show_at?: string | null;
   technical_scheduled_at?: string | null;
   technical_no_show_at?: string | null;
@@ -215,7 +216,7 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     nextInterviewer: z.string().uuid().optional(),
     // Second-filter appointment typed in Central America time; with it, the approval email goes out on "Pasa".
     secondFilter: z.object({ date: z.string(), time: z.string() }).optional(),
-    // Zoom of the chosen Operations Manager, kept only when that manager has none saved.
+    // Link for this second-filter appointment, independent of the manager's default.
     zoomLink: z.string().trim().max(300).regex(/^https:\/\/\S+$/, "El enlace de Zoom debe empezar con https://").optional(),
   }).parse(d))
   .handler(async ({ data, context }) => {
@@ -245,6 +246,13 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
         patch["operations_interviewer"] = data.nextInterviewer;
         patch["operations_scheduled_at"] = data.secondFilter ? centralAmericaIso(data.secondFilter.date, data.secondFilter.time) : null;
         patch["operations_no_show_at"] = null;
+        if (data.zoomLink) {
+          if (!data.nextInterviewer) throw new Error("Elige quién hará el segundo filtro.");
+          if (!canSetAdmonZoom(access, context.userId, data.nextInterviewer)) throw new Error("No tienes permiso para cambiar este enlace.");
+          const { data: manager } = await db.from("staff_profiles").select("admon_zoom_link").eq("user_id", data.nextInterviewer).maybeSingle();
+          const { secondFilterLinkOverride } = await import("./admon-stage-emails");
+          patch["operations_zoom_link"] = secondFilterLinkOverride(data.zoomLink, manager?.admon_zoom_link);
+        } else patch["operations_zoom_link"] = null;
       }
       if (data.finish === "pass" && data.stage === "operations") { patch["technical_interviewer"] = data.nextInterviewer; patch["technical_scheduled_at"] = null; patch["technical_no_show_at"] = null; }
     }
