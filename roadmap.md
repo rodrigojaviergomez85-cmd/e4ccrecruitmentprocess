@@ -113,3 +113,4 @@
 
 - [x] ADMON: gerentes consultan Training y Validaciones y todos los aprobados del tercer filtro, sin nuevos permisos de edición ni correo; 40 pruebas aprobadas y vistas verificadas con sesión propia y simulación de gerente, no con cuentas reales de gerentes.
 - [x] Cronómetro de entrevistas Recruitment y Manager: continúa en segundo plano/Zoom y corta segmentos abandonados tras 10 minutos sin señal, conservando atribución y pausa al salir; reconexión sin revivir el tiempo abandonado, 18 pruebas y contador visible verificados sin modificar entrevistas reales.
+- [x] Panel de "Mis filtros" del segundo filtro: muestra la LOB y el Manager asignado en cada fila, y pasa a inglés

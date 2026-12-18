@@ -8,13 +8,23 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { markSecondFilterNoShow } from "@/lib/manager.functions";
 import { RescheduleSecondFilter } from "@/components/RescheduleSecondFilter";
+import { trainingGroup } from "@/lib/training";
 
-type Row = { id: string; fullName: string; country: string; countryCode?: string | null; modality: string | null; managerId: string | null; agendaAt: string | null };
+type Row = {
+  id: string;
+  fullName: string;
+  country: string;
+  countryCode?: string | null;
+  modality: string | null;
+  managerId: string | null;
+  managerName?: string | null;
+  agendaAt: string | null;
+};
 type Me = { id: string; name: string; isManager: boolean; isAdmin: boolean };
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  return h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening";
 }
 
 export function ManagerMyFilters({ rows, me, canDecide }: { rows: Row[]; me: Me; canDecide: boolean }) {
@@ -33,12 +43,12 @@ export function ManagerMyFilters({ rows, me, canDecide }: { rows: Row[]; me: Me;
       <div>
         <h2 className="text-xl font-bold">{greeting()}{first ? `, ${first}` : ""}</h2>
         <p className="text-sm text-muted-foreground">
-          {me.isManager ? "Estos son tus filtros pendientes para hoy." : "Estos son los filtros pendientes de hoy."}
+          {me.isManager ? "These are your pending second filters for today." : "These are today's pending second filters."}
         </p>
       </div>
-      <MyList title="Hoy" rows={today} canDecide={canDecide} timeOnly />
-      <MyList title="Próximos" rows={upcoming} canDecide={false} />
-      <MyList title="No se presentaron / pendientes de cerrar" rows={missed} canDecide={canDecide} danger />
+      <MyList title="Today" rows={today} canDecide={canDecide} timeOnly />
+      <MyList title="Upcoming" rows={upcoming} canDecide={false} />
+      <MyList title="No-shows / pending close" rows={missed} canDecide={canDecide} danger />
     </section>
   );
 }
@@ -55,14 +65,14 @@ function MyList({ title, rows, canDecide, timeOnly, danger }: { title: string; r
 
   async function send(r: Row) {
     if (choice[r.id] !== "noshow") return;
-    if (!window.confirm(`¿Marcar a ${r.fullName} como No Show y enviarle el correo?`)) return;
+    if (!window.confirm(`Mark ${r.fullName} as No Show and send the email?`)) return;
     setBusy(r.id);
     try {
       await noShow({ data: { applicationId: r.id, appointmentAt: r.agendaAt! } });
-      toast.success(`${r.fullName} marcado como No Show`);
+      toast.success(`${r.fullName} marked as No Show`);
       await qc.invalidateQueries({ queryKey: ["second-filter"] });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo guardar");
+      toast.error(e instanceof Error ? e.message : "Could not save");
     } finally {
       setBusy(null);
     }
@@ -80,25 +90,31 @@ function MyList({ title, rows, canDecide, timeOnly, danger }: { title: string; r
               <div className="min-w-0">
                 <span className="font-medium tabular-nums">{when(r.agendaAt!)}</span>{" "}
                 <span className="font-semibold">{r.fullName}</span>{" "}
-                <span className="text-xs capitalize text-muted-foreground">· {r.modality ?? r.country}</span>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold uppercase text-secondary-foreground">
+                  {trainingGroup(r.modality, r.countryCode ?? null)}
+                </span>{" "}
+                {r.modality === "online" && r.country ? (
+                  <span className="text-xs text-muted-foreground">· {r.country}</span>
+                ) : null}{" "}
+                <span className="text-xs text-muted-foreground">· Manager: {r.managerName || "unassigned"}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <RescheduleSecondFilter row={r} label="Reagendar" />
+                <RescheduleSecondFilter row={r} />
                 {canDecide && (
                   <>
                     <Select value={choice[r.id] ?? ""} onValueChange={(v) => setChoice({ ...choice, [r.id]: v })}>
-                      <SelectTrigger className="h-8 w-32"><SelectValue placeholder="Acción…" /></SelectTrigger>
+                      <SelectTrigger className="h-8 w-32"><SelectValue placeholder="Action…" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="noshow">No Show</SelectItem>
                       </SelectContent>
                     </Select>
                     <Button size="sm" variant="destructive" disabled={choice[r.id] !== "noshow" || busy === r.id} onClick={() => void send(r)}>
-                      Enviar
+                      Send
                     </Button>
                   </>
                 )}
                 <Button asChild size="sm" variant="outline">
-                  <Link to="/second-filter/$applicationId" params={{ applicationId: r.id }}>Abrir evaluación</Link>
+                  <Link to="/second-filter/$applicationId" params={{ applicationId: r.id }}>Open evaluation</Link>
                 </Button>
               </div>
             </div>
