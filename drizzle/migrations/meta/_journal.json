@@ -477,6 +477,13 @@
       "when": 1797622875097,
       "tag": "0067_admon_second_filter_meeting_link",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797628339182,
+      "tag": "0068_coach_waiting_list_details",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,4 @@
+ALTER TABLE public.applications ADD COLUMN waiting_list_details jsonb;
+ALTER TABLE public.applications ADD CONSTRAINT applications_waiting_list_details_object CHECK (waiting_list_details IS NULL OR (jsonb_typeof(waiting_list_details) = 'object' AND octet_length(waiting_list_details::text) <= 6000));
+CREATE INDEX applications_waiting_list_idx ON public.applications(created_at, id) WHERE status = 'Waiting List' AND archived_at IS NULL;
+COMMENT ON COLUMN public.applications.waiting_list_details IS 'Internal waiting-list availability, confirmed location, entry time, and previous pipeline status; does not replace interview outcomes.';

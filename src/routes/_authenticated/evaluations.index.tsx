@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { CoachWaitingList } from "@/components/CoachWaitingList";
+import { CoachWaitingForm } from "@/components/CoachWaitingForm";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,13 +38,20 @@ import {
   getEvaluatorAccess,
   listInterviewAgenda,
   markInterviewNoShow,
-  markInterviewWaitingList,
   searchApplicantsForEvaluation,
   syncCalendlyNow,
 } from "@/lib/evaluations.functions";
 import { DEFAULT_WEIGHTS, EVALUATION_STATUSES } from "@/lib/evaluations";
 
 export const Route = createFileRoute("/_authenticated/evaluations/")({
+  validateSearch: (s: Record<string, unknown>): { tab?: string | undefined; wPage?: number | undefined; wQ?: string | undefined; wCountry?: string | undefined; wBranch?: string | undefined; wAvailability?: string | undefined } => ({
+    tab: typeof s["tab"] === "string" ? s["tab"] : undefined,
+    wPage: Math.max(1, Math.min(100000, Math.trunc(Number(s["wPage"])) || 1)),
+    wQ: typeof s["wQ"] === "string" ? s["wQ"].slice(0, 120) : undefined,
+    wCountry: typeof s["wCountry"] === "string" ? s["wCountry"].slice(0, 2) : undefined,
+    wBranch: typeof s["wBranch"] === "string" ? s["wBranch"].slice(0, 120) : undefined,
+    wAvailability: typeof s["wAvailability"] === "string" ? s["wAvailability"].slice(0, 30) : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Interviews — E4CC" },
@@ -224,7 +234,7 @@ function InterviewsPage() {
   const agendaFn = useServerFn(listInterviewAgenda);
   const syncFn = useServerFn(syncCalendlyNow);
   const noShowFn = useServerFn(markInterviewNoShow);
-  const waitFn = useServerFn(markInterviewWaitingList);
+  const [waitingId, setWaitingId] = useState<string | null>(null);
   const { data: countries = [] } = useCountries();
   const [busyRow, setBusyRow] = useState<string | null>(null);
   const [action, setAction] = useState<Record<string, string>>({});
@@ -286,17 +296,7 @@ function InterviewsPage() {
       return;
     }
     if (a !== "waiting") return;
-    if (!window.confirm(`Move ${r.fullName} to the Waiting List?`)) return;
-    setBusyRow(r.key);
-    try {
-      await waitFn({ data: { applicationId: r.applicationId } });
-      toast.success(`${r.fullName} moved to Waiting List`);
-      await refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save");
-    } finally {
-      setBusyRow(null);
-    }
+    setWaitingId(r.applicationId);
   }
 
   const [search, setSearch] = useState("");
@@ -308,7 +308,9 @@ function InterviewsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
-  const [tab, setTab] = useState("today");
+  const routeSearch = Route.useSearch();
+  const tab = routeSearch.tab ?? "today";
+  const setTab = (tab: string) => void navigate({ to: "/evaluations", search: (prev) => ({ ...prev, tab }), replace: true });
   const [page, setPage] = useState(1);
   const activeFilters = [country, lob, source, status, evaluator].filter((v) => v !== ALL).length + (from ? 1 : 0) + (to ? 1 : 0);
   useEffect(() => setPage(1), [search, country, lob, source, status, evaluator, from, to, tab]);
@@ -399,10 +401,11 @@ function InterviewsPage() {
         : r.evaluationStatus === "In progress" || r.evaluationStatus === "Reopened"
           ? "Continue evaluation"
           : "View evaluation";
-    return (
+    return (<>
+      {canEvaluate && active.key !== "today" && <Button size="sm" variant="outline" className="h-8" onClick={() => setWaitingId(r.applicationId)}>Waiting List</Button>}
       <Button size="sm" className="h-8" variant={label === "View evaluation" ? "outline" : "default"} onClick={() => open(r.applicationId)}>
         {label}
-      </Button>
+      </Button></>
     );
   };
 
@@ -583,6 +586,7 @@ function InterviewsPage() {
                 </button>
               );
             })}
+            {canEvaluate && <button role="tab" aria-selected={tab === "waiting"} onClick={() => setTab("waiting")} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === "waiting" ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>Waiting List</button>}
             <button
               role="tab"
               aria-selected={showRetakes}
@@ -597,7 +601,7 @@ function InterviewsPage() {
           </div>
         </div>
 
-        {showRetakes ? <RetakeAgenda /> : <>
+        {tab === "waiting" && canEvaluate ? <CoachWaitingList /> : showRetakes ? <RetakeAgenda /> : <>
         {active.key === "unscheduled" && canEvaluate && <ManualStart onOpen={open} />}
 
         {isLoading ? (
@@ -685,6 +689,7 @@ function InterviewsPage() {
           </div>
         )}
         </>}
+        <Dialog open={!!waitingId} onOpenChange={(v) => { if (!v) setWaitingId(null); }}><DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>Add to Waiting List</DialogTitle></DialogHeader>{waitingId && <CoachWaitingForm applicationId={waitingId} onSaved={() => { setWaitingId(null); setTab("waiting"); }} />}</DialogContent></Dialog>
       </div>
     </main>
   );

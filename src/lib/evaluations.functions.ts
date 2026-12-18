@@ -4,6 +4,7 @@ import { keepDecision } from "./recruiter-quota";
 import { interviewOrigin, type InterviewOrigin } from "./call-booking";
 import { lobToSync } from "./interview-lob";
 import { z } from "zod";
+import { canEnterWaitingList, latestWaitingEvaluation, readWaitingDetails, waitingAssessment, waitingDefaults, waitingSaveSchema, waitingTimerPause } from "./coach-waiting-list";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
@@ -223,28 +224,94 @@ export const markInterviewNoShow = createServerFn({ method: "POST" })
     return { ok: true, email: sent.status, detail: sent.detail };
   });
 
-/** Quick action from today's interviews: moves the candidate to the Waiting List (no email sent). */
+/** Confirmed waiting details are separate from interview outcomes. No emails are sent. */
 export const markInterviewWaitingList = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => waitingSaveSchema.parse(d))
+  .handler(async ({ context, data }) => {
+    const ctx = await evaluatorContext(context.userId);
+    if (!ctx.isEvaluator) throw new Error("Only interview staff can edit the Waiting List.");
+    const { db } = ctx;
+    const { data: app, error } = await db.from("applications").select("id, status, country_code, source, archived_at, withdrawn_at, waiting_list_details").eq("id", data.applicationId).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!app || !countryAllowed(ctx, app.country_code, app.source) || !countryAllowed(ctx, data.details.countryCode, app.source)) throw new Error("You do not have access to this candidate or country.");
+    if (!canEnterWaitingList(app)) throw new Error("A closed or hired process cannot be moved to the Waiting List.");
+    const { data: country } = await db.from("countries").select("code").eq("code", data.details.countryCode).eq("active", true).maybeSingle();
+    if (!country) throw new Error("Select an active country.");
+    const old = app.status === "Waiting List" ? readWaitingDetails(app.waiting_list_details) : null;
+    const details = { ...data.details, enteredAt: old?.enteredAt ?? new Date().toISOString(), previousStatus: old?.previousStatus ?? (app.status === "Waiting List" ? "Interview" : app.status) };
+    const { data: changed, error: upErr } = await db.from("applications").update({ status: "Waiting List", waiting_list_details: details }).eq("id", app.id).eq("status", app.status).is("archived_at", null).is("withdrawn_at", null).select("id").maybeSingle();
+    if (upErr) throw new Error(upErr.message);
+    if (!changed) throw new Error("The candidate changed. Refresh and try again.");
+    const { data: evaluation } = await db.from("interview_evaluations").select("id, status, timer_started_at, timer_ended_at, timer_last_seen_at, handle_seconds, timer_active_user_id").eq("application_id", app.id).order("attempt_number", { ascending: false }).limit(1).maybeSingle();
+    // Waiting is a pause, not a terminal interview decision. Finished attempts remain untouched.
+    const timerPause = evaluation ? waitingTimerPause(evaluation, Date.now()) : null;
+    if (evaluation?.timer_started_at && timerPause) {
+      let pause = db.from("interview_evaluations").update(timerPause).eq("id", evaluation.id).eq("timer_started_at", evaluation.timer_started_at).is("timer_ended_at", null);
+      pause = evaluation.timer_last_seen_at ? pause.eq("timer_last_seen_at", evaluation.timer_last_seen_at) : pause.is("timer_last_seen_at", null);
+      pause = evaluation.handle_seconds === null ? pause.is("handle_seconds", null) : pause.eq("handle_seconds", evaluation.handle_seconds);
+      const { error: pauseError } = await pause;
+      if (pauseError) throw new Error(pauseError.message);
+    }
+    await writeAudit(db, { actorId: context.userId, action: "application.waiting_list", entityType: "application", entityId: app.id, applicationId: app.id, oldValue: { status: app.status, details: app.waiting_list_details }, newValue: { status: "Waiting List", details } });
+    return { ok: true };
+  });
+
+export const getInterviewWaitingDefaults = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ applicationId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
     const ctx = await evaluatorContext(context.userId);
-    if (!ctx.isEvaluator) throw new Error("Only interview staff can move a candidate to the Waiting List.");
-    const { db } = ctx;
-    const { data: app, error } = await db.from("applications").select("id, status").eq("id", data.applicationId).maybeSingle();
+    if (!ctx.isEvaluator) throw new Error("Interview staff access required.");
+    const { data: app, error } = await ctx.db.from("applications").select("id, full_name, country_code, source, status, waiting_list_details, recruitment_progress(work_modality), interview_evaluations(sections, status, final_result, attempt_number)").eq("id", data.applicationId).maybeSingle();
     if (error) throw new Error(error.message);
-    if (!app) throw new Error("Candidate not found.");
-    const { error: upErr } = await db.from("applications").update({ status: "Waiting List" }).eq("id", app.id);
-    if (upErr) throw new Error(upErr.message);
-    await writeAudit(db, {
-      actorId: context.userId,
-      action: "application.waiting_list",
-      entityType: "application",
-      entityId: app.id,
-      applicationId: app.id,
-      oldValue: { status: app.status },
-      newValue: { status: "Waiting List", source: "queue_quick_action" },
-    });
+    if (!app || !countryAllowed(ctx, app.country_code, app.source)) throw new Error("Candidate not accessible.");
+    const evaluation = latestWaitingEvaluation(app.interview_evaluations);
+    const sections = (evaluation?.sections ?? {}) as Record<string, Record<string, unknown>>;
+    return { fullName: app.full_name, assessment: waitingAssessment(evaluation), details: (app.status === "Waiting List" ? readWaitingDetails(app.waiting_list_details) : null) ?? waitingDefaults(sections["candidate"] ?? {}, app.country_code, one(app.recruitment_progress)?.work_modality ?? null) };
+  });
+
+export const listInterviewWaitingList = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ page: z.number().int().min(1).max(100000).default(1), search: z.string().trim().max(120).default(""), country: z.string().regex(/^([A-Z]{2})?$/).default(""), branch: z.string().max(120).default(""), availability: z.enum(["", "AM", "PM", "Weekends only"]).default("") }).parse(d))
+  .handler(async ({ context, data }) => {
+    const ctx = await evaluatorContext(context.userId);
+    if (!ctx.isEvaluator) throw new Error("Interview staff access required.");
+    let q = ctx.db.from("applications").select("id, full_name, email, country_code, country, source, waiting_list_details, interview_evaluations(status, final_result, attempt_number)", { count: "exact" }).eq("status", "Waiting List").is("archived_at", null);
+    if (ctx.allowedCountries) {
+      const codes = ctx.allowedCountries.join(",");
+      q = q.or(`and(or(country_code.in.(${codes || "ZZ"}),and(country_code.is.null,source.eq.calendly)),or(waiting_list_details->>countryCode.in.(${codes || "ZZ"}),waiting_list_details.is.null))`);
+    }
+    const term = data.search.replace(/[%_,()\\]/g, " ").trim();
+    if (term) {
+      const match = `or(full_name.ilike.%${term}%,email.ilike.%${term}%)`;
+      if (ctx.allowedCountries) {
+        const codes = ctx.allowedCountries.join(",") || "ZZ";
+        q = q.or(`and(or(country_code.in.(${codes}),and(country_code.is.null,source.eq.calendly)),or(waiting_list_details->>countryCode.in.(${codes}),waiting_list_details.is.null),${match})`);
+      } else q = q.or(`full_name.ilike.%${term}%,email.ilike.%${term}%`);
+    }
+    if (data.country) q = q.eq("waiting_list_details->>countryCode", data.country);
+    if (data.branch) q = q.eq("waiting_list_details->>branch", data.branch);
+    if (data.availability) q = q.contains("waiting_list_details", { availability: [data.availability] });
+    const { data: rows, error, count } = await q.order("created_at", { ascending: false }).order("id").range((data.page - 1) * 25, data.page * 25 - 1);
+    if (error) throw new Error(error.message);
+    return { rows: (rows ?? []).map((r) => ({ id: r.id, fullName: r.full_name, email: r.email, country: r.country, countryCode: r.country_code, details: readWaitingDetails(r.waiting_list_details), assessment: waitingAssessment(latestWaitingEvaluation(r.interview_evaluations)) })), total: count ?? 0 };
+  });
+
+export const resumeInterviewWaitingList = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ applicationId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const ctx = await evaluatorContext(context.userId);
+    if (!ctx.isEvaluator) throw new Error("Interview staff access required.");
+    const { data: app } = await ctx.db.from("applications").select("id, country_code, source, status, waiting_list_details, archived_at, withdrawn_at").eq("id", data.applicationId).maybeSingle();
+    const details = readWaitingDetails(app?.waiting_list_details);
+    if (!app || !countryAllowed(ctx, app.country_code, app.source) || (details && !countryAllowed(ctx, details.countryCode, app.source)) || app.status !== "Waiting List" || !canEnterWaitingList(app)) throw new Error("Candidate not accessible in Waiting List.");
+    const status = details?.previousStatus && details.previousStatus !== "Waiting List" ? details.previousStatus : "Interview";
+    const { data: changed, error } = await ctx.db.from("applications").update({ status }).eq("id", app.id).eq("status", "Waiting List").is("archived_at", null).is("withdrawn_at", null).select("id").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!changed) throw new Error("Candidate changed. Refresh and try again.");
+    await writeAudit(ctx.db, { actorId: context.userId, action: "application.waiting_list_resumed", entityType: "application", entityId: app.id, applicationId: app.id, oldValue: { status: app.status }, newValue: { status } });
     return { ok: true };
   });
 

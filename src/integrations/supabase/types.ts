@@ -593,6 +593,7 @@ export type Database = {
           taught_children: boolean | null
           teaching_experience: string
           updated_at: string
+          waiting_list_details: Json | null
           withdrawn_at: string | null
           withdrawn_reason: string | null
           withdrawn_stage: string | null
@@ -637,6 +638,7 @@ export type Database = {
           taught_children?: boolean | null
           teaching_experience: string
           updated_at?: string
+          waiting_list_details?: Json | null
           withdrawn_at?: string | null
           withdrawn_reason?: string | null
           withdrawn_stage?: string | null
@@ -680,6 +682,7 @@ export type Database = {
           taught_children?: boolean | null
           teaching_experience?: string
           updated_at?: string
+          waiting_list_details?: Json | null
           withdrawn_at?: string | null
           withdrawn_reason?: string | null
           withdrawn_stage?: string | null

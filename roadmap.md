@@ -116,3 +116,5 @@
 - [x] Panel de "Mis filtros" del segundo filtro: muestra la LOB y el Manager asignado en cada fila, y pasa a inglés
 
 - [x] ADMON segundo filtro: enlace habitual por defecto y cambio por entrevista, conservado al guardar/reagendar y en el correo.
+
+- [x] Lista de espera Coaches: formulario desde cierre y agenda, país/sucursal precargados, disponibilidad múltiple, distinción aprobados/pendientes y lista filtrable sin correos ni asignación de cupos.

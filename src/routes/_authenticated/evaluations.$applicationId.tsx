@@ -1,3 +1,5 @@
+import { waitingDefaults } from "@/lib/coach-waiting-list";
+import { CoachWaitingForm } from "@/components/CoachWaitingForm";
 import { ReferralNotice } from "@/components/ReferralNotice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RetakeTimeSelect } from "@/components/RetakeTimeSelect";
@@ -177,6 +179,7 @@ function EvaluationForm() {
   const [step, setStep] = useState(0);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [finishOpen, setFinishOpen] = useState(false);
+  const [finishWaiting, setFinishWaiting] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailState, setEmailState] = useState<"idle" | "sent" | "duplicate" | "failed">("idle");
@@ -320,6 +323,7 @@ function EvaluationForm() {
     [isOnline],
   );
 
+  const waitingInitial = useMemo(() => waitingDefaults(sections["candidate"] ?? {}, candidate?.countryCode ?? null, lobRaw), [sections, candidate?.countryCode, lobRaw]);
   const stats = verbStats(verbs);
   const complianceInput = {
     sections: lobRaw
@@ -1715,13 +1719,19 @@ function EvaluationForm() {
           </DialogHeader>
           <div className="space-y-4">
             <Field label="Final result">
-              <Select value={finalResult} onValueChange={setFinalResult}>
+              <Select value={finishWaiting ? "Waiting List" : finalResult} onValueChange={(v) => { setFinishWaiting(v === "Waiting List"); if (v !== "Waiting List") setFinalResult(v); }}>
                 <SelectTrigger><SelectValue placeholder="Select the final result" /></SelectTrigger>
                 <SelectContent>
                   {FINAL_RESULTS.map((result) => <SelectItem key={result} value={result}>{resultLabel(result)}</SelectItem>)}
+                  <SelectItem value="Waiting List">Waiting List</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
+            {finishWaiting ? <CoachWaitingForm applicationId={applicationId} initial={waitingInitial} beforeSave={async () => {
+              if (timer.current) clearTimeout(timer.current);
+              const result = await saveFn({ data: payload(false) });
+              if (!result.ok) throw new Error("Could not save the interview draft");
+            }} onSaved={() => { setFinishOpen(false); void navigate({ to: "/evaluations", search: { tab: "waiting" } }); }} /> : <>
             {finalResult === "Approved for last step" && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Interview comments"><Textarea value={comments} onChange={(e) => setComments(e.target.value)} /></Field>
@@ -1850,12 +1860,13 @@ function EvaluationForm() {
             {missingEarlyFinish(complianceInput).length > 0 && (
               <p className="text-xs text-destructive">Required to finish: {missingEarlyFinish(complianceInput).join(", ")}</p>
             )}
+            </>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFinishOpen(false)}>Cancel</Button>
-            <Button onClick={() => void submit(true)} disabled={missingEarlyFinish(complianceInput).length > 0 || saveState === "saving" || (finalResult === "Approved for last step" && (!str("result", "ff_manager_id") || !str("result", "ff_known") || ffCheck.state === "incomplete"))}>
+            {!finishWaiting && <Button onClick={() => void submit(true)} disabled={missingEarlyFinish(complianceInput).length > 0 || saveState === "saving" || (finalResult === "Approved for last step" && (!str("result", "ff_manager_id") || !str("result", "ff_known") || ffCheck.state === "incomplete"))}>
               Confirm and finish
-            </Button>
+            </Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
