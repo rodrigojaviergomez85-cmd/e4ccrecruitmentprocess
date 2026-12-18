@@ -77,6 +77,9 @@ export function InterviewTimer(props: {
     if (finished || !props.canStart || !props.evaluationId) return;
     const id = props.evaluationId;
     const kind = props.kind;
+    // A reopened interview arrives with its old segment cleared; the local copy is
+    // still the finished one in this render, so trust the saved value or it never restarts.
+    startedRef.current = props.startedAt ?? null;
     const doStart = () => {
       if (startedRef.current || autoStarted.current) return;
       autoStarted.current = true;
