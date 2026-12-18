@@ -29,16 +29,19 @@ export function InterviewTimer(props: {
   const start = useServerFn(startInterviewTimer);
   const pause = useServerFn(pauseInterviewTimer);
   const beat = useServerFn(heartbeatInterviewTimer);
-  const [startedAt, setStartedAt] = useState<string | null>(props.startedAt ?? null);
+  const finished = props.endedAt != null;
+  // A finished interview keeps its last segment start saved; it is not a running segment,
+  // and holding it here would stop the clock from restarting when the interview is reopened.
+  const savedStart = finished ? null : (props.startedAt ?? null);
+  const [startedAt, setStartedAt] = useState<string | null>(savedStart);
   const [accumulated, setAccumulated] = useState<number>(props.handleSeconds ?? 0);
   const [now, setNow] = useState(() => Date.now());
   const autoStarted = useRef(false);
   useEffect(() => {
-    setStartedAt(props.startedAt ?? null);
+    setStartedAt(savedStart);
     setAccumulated(props.handleSeconds ?? 0);
-  }, [props.startedAt, props.handleSeconds]);
+  }, [savedStart, props.handleSeconds]);
 
-  const finished = props.endedAt != null;
   const running = Boolean(startedAt) && !finished;
 
   useEffect(() => {
@@ -77,9 +80,6 @@ export function InterviewTimer(props: {
     if (finished || !props.canStart || !props.evaluationId) return;
     const id = props.evaluationId;
     const kind = props.kind;
-    // A reopened interview arrives with its old segment cleared; the local copy is
-    // still the finished one in this render, so trust the saved value or it never restarts.
-    startedRef.current = props.startedAt ?? null;
     const doStart = () => {
       if (startedRef.current || autoStarted.current) return;
       autoStarted.current = true;
