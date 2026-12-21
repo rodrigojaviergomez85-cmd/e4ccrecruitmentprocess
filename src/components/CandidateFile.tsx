@@ -214,7 +214,9 @@ export function CandidateFile({ applicationId }: { applicationId: string }) {
                         {a.kind === "online" ? "Online" : "Onsite"} agreement{index === 0 ? " · latest" : ""}
                       </p>
                       <p className="text-sm text-muted-foreground">{join([agreementStatusLabel(a), when(a.sent_at ?? a.generated_at ?? a.created_at)])}</p>
-                      {a.error_message && <p className="mt-1 break-words text-sm text-destructive">{a.error_message}</p>}
+                      {a.error_message && (
+                        <p className={`mt-1 break-words text-sm ${a.document_status === "failed" || a.email_status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{a.error_message}</p>
+                      )}
                     </div>
                     {a.url && (
                       <Button asChild size="sm" variant="outline" className="shrink-0">
