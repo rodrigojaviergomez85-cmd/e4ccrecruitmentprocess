@@ -118,3 +118,5 @@
 - [x] ADMON segundo filtro: enlace habitual por defecto y cambio por entrevista, conservado al guardar/reagendar y en el correo.
 
 - [x] Lista de espera Coaches: formulario desde cierre y agenda, país/sucursal precargados, disponibilidad múltiple, distinción aprobados/pendientes y lista filtrable sin correos ni asignación de cupos.
+
+- [x] Expediente Coaches de aprobados: sección «Candidate file» de solo lectura con Interview 1 (Recruitment), Interview 2 (Manager) y el convenio enviado con su PDF.

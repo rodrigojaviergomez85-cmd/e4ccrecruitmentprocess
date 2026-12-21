@@ -276,6 +276,96 @@ export const getCandidate = createServerFn({ method: "POST" })
     };
   });
 
+/** Read-only file of an approved candidate: both interviews and the agreement that was sent. */
+export const getCandidateFile = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { db, allowedCountries, roles } = await staffContext(context.userId);
+    const { data: app, error } = await db
+      .from("applications")
+      .select("id, country_code, source")
+      .eq("id", data.id)
+      .single();
+    if (error) throw new Error(error.message);
+    if (!canAccessCandidate(allowedCountries, roles, app)) {
+      throw new Error("You do not have access to this candidate.");
+    }
+
+    const [interviews, managerEvaluations, agreements, emails] = await Promise.all([
+      db
+        .from("interview_evaluations")
+        .select(
+          "id, attempt_number, status, final_result, interview_date, submitted_at, evaluator_id, decided_by, sections, live_cefr, hiring_bonus, comments, red_flags, not_approved_reasons, not_approved_other, retake_reason, retake_date, handle_seconds, profile_tier, evaluation_jobs(*), evaluation_verbs(verb, correct, position)",
+        )
+        .eq("application_id", data.id)
+        .eq("is_test", false)
+        .order("attempt_number", { ascending: false }),
+      db
+        .from("manager_evaluations")
+        .select(
+          "id, attempt_number, status, final_decision, decision_reason, manager_id, evaluator_id, decided_by, demo_topic, evidence, checks, red_flags, internal_comments, improvement_areas, eligible_again_date, appointment_at, submitted_at, decided_at, handle_seconds, profile_tier",
+        )
+        .eq("application_id", data.id)
+        .order("attempt_number", { ascending: false }),
+      db
+        .from("candidate_agreements")
+        .select("id, kind, data, storage_path, document_status, email_status, error_message, generated_at, sent_at, created_at")
+        .eq("application_id", data.id)
+        .eq("is_test", false)
+        .order("created_at", { ascending: false }),
+      db
+        .from("candidate_emails")
+        .select("id, subject, status, to_email, created_at")
+        .eq("application_id", data.id)
+        .eq("kind", "training_welcome")
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
+    for (const r of [interviews, managerEvaluations, agreements, emails]) {
+      if (r.error) throw new Error(r.error.message);
+    }
+
+    const staffIds = [
+      ...new Set(
+        [
+          ...(interviews.data ?? []).flatMap((i) => [i.evaluator_id, i.decided_by]),
+          ...(managerEvaluations.data ?? []).flatMap((m) => [m.manager_id, m.evaluator_id, m.decided_by]),
+        ].filter((v): v is string => Boolean(v)),
+      ),
+    ];
+    const names: Record<string, string> = {};
+    if (staffIds.length) {
+      const { data: profiles } = await db.from("staff_profiles").select("user_id, full_name, email").in("user_id", staffIds);
+      for (const p of profiles ?? []) names[p.user_id] = p.full_name || p.email || "";
+    }
+
+    // Short-lived link only: agreements stay in the private bucket.
+    const withLinks = await Promise.all(
+      (agreements.data ?? []).map(async ({ storage_path, ...a }) => {
+        let url: string | null = null;
+        if (storage_path) {
+          const { data: signed } = await db.storage.from("agreements").createSignedUrl(storage_path, 600);
+          url = signed?.signedUrl ?? null;
+        }
+        return { ...a, url };
+      }),
+    );
+
+    return {
+      interviews: (interviews.data ?? []).map((i) => ({
+        ...i,
+        evaluatorName: names[i.decided_by ?? i.evaluator_id ?? ""] ?? null,
+      })),
+      managerEvaluations: (managerEvaluations.data ?? []).map((m) => ({
+        ...m,
+        managerName: names[m.decided_by ?? m.manager_id ?? m.evaluator_id ?? ""] ?? null,
+      })),
+      agreements: withLinks,
+      welcomeEmails: emails.data ?? [],
+    };
+  });
+
 const GRAMMAR_STATUSES = [
   "Not started",
   "Link opened",

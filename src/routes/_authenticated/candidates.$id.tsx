@@ -2,6 +2,7 @@ import { emailStatusLabel } from "@/lib/email-status";
 import { readFinalFilter } from "@/lib/evaluations";
 import { ReferralNotice } from "@/components/ReferralNotice";
 import { EditCandidateInfo } from "@/components/EditCandidateInfo";
+import { CandidateFile } from "@/components/CandidateFile";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -237,6 +238,8 @@ function CandidateDetail() {
         {(app as { withdrawn_at?: string | null }).withdrawn_at && (
           <WithdrawnNotice app={app as never} />
         )}
+
+        <CandidateFile applicationId={id} />
 
         {cefrInternalLabel(evaluation?.cefr) && (
           <p className="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm font-semibold text-warning-foreground">
