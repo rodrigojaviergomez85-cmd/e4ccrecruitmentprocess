@@ -120,3 +120,5 @@
 - [x] Lista de espera Coaches: formulario desde cierre y agenda, país/sucursal precargados, disponibilidad múltiple, distinción aprobados/pendientes y lista filtrable sin correos ni asignación de cupos.
 
 - [x] Expediente Coaches de aprobados: sección «Candidate file» de solo lectura con Interview 1 (Recruitment), Interview 2 (Manager) y el convenio enviado con su PDF.
+
+- [x] Training: expediente completo desde el nombre (Interview 1, Interview 2 y Agreement sent); apertura, cierre, reapertura y PDF comprobados con Mirna Ivania sin cambios ni correos reales.

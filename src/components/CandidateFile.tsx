@@ -82,6 +82,13 @@ export function CandidateFile({ applicationId }: { applicationId: string }) {
     // Agreement links are short-lived, so a reopened page always asks for fresh ones.
     staleTime: 5 * 60 * 1000,
   });
+  if (file.isPending) return <p role="status" className="text-sm text-muted-foreground">Loading candidate file…</p>;
+  if (file.isError) return (
+    <div role="alert" className="space-y-2 rounded-2xl border border-border p-4">
+      <p className="text-sm text-destructive">Could not load the candidate file. Please try again.</p>
+      <Button variant="outline" size="sm" onClick={() => void file.refetch()}>Retry candidate file</Button>
+    </div>
+  );
   if (!file.data || !candidateFileVisible(file.data)) return null;
   const { interviews, managerEvaluations, agreements, welcomeEmails } = file.data;
 
