@@ -3,7 +3,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { agendaInput, agendaPrioritiesInput, canUseAgenda } from "./recruiter-agenda";
+import {
+  admonFallbackAgendaEntries,
+  agendaInput,
+  agendaPrioritiesInput,
+  canUseAgenda,
+} from "./recruiter-agenda";
 async function access(db: SupabaseClient<Database>, userId: string) {
   const [{ data: roles, error }, { data: profile }] = await Promise.all([
     db.from("user_roles").select("role").eq("user_id", userId),
@@ -37,13 +42,15 @@ export const getRecruiterAgenda = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const db = context.supabase;
     const { isAdmin } = await access(db, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const lower = `${data.from}T00:00:00-06:00`;
     const upper = new Date(Date.parse(`${data.to}T00:00:00-06:00`) + 86400000).toISOString();
-    const [entries, priorities, staff, settings, appointments] = await Promise.all([
+    const [entries, priorities, staff, settings, appointments, admonDone, admonBookings] = await Promise.all([
       db
         .from("recruiter_agenda")
         .select("*")
         .lt("starts_at", upper)
-        .gt("ends_at", `${data.from}T00:00:00-06:00`)
+        .gt("ends_at", lower)
         .order("starts_at"),
       db
         .from("recruiter_agenda_priorities")
@@ -58,30 +65,62 @@ export const getRecruiterAgenda = createServerFn({ method: "POST" })
         .select(
           "id,starts_at,ends_at,status,calendly_host_name,application_id,applications(full_name),interviewers(full_name)",
         )
-        .gte("starts_at", `${data.from}T00:00:00-06:00`)
+        .gte("starts_at", lower)
         .lt("starts_at", upper)
         .in("status", ["Scheduled", "Confirmed"])
         .order("starts_at"),
+      supabaseAdmin
+        .from("admon_candidates")
+        .select("id,full_name,position,screening_by,screening_at,screening_decision,created_at")
+        .gte("screening_at", lower)
+        .lt("screening_at", upper)
+        .not("screening_by", "is", null)
+        .order("screening_at"),
+      supabaseAdmin
+        .from("admon_bookings")
+        .select("id,starts_at,ends_at,full_name,status")
+        .gte("starts_at", lower)
+        .lt("starts_at", upper)
+        .neq("status", "canceled")
+        .order("starts_at"),
     ]);
     if (entries.error || priorities.error) throw new Error("No se pudo cargar la agenda.");
+    const savedEntries = entries.data ?? [];
+    const mergedEntries = [
+      ...savedEntries,
+      ...admonFallbackAgendaEntries(admonDone.data ?? [], savedEntries),
+    ].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    const coachAppointments = (appointments.data ?? []).map((a) => ({
+      id: a.id,
+      kind: "coach" as const,
+      starts_at: a.starts_at,
+      ends_at: a.ends_at,
+      candidate:
+        (Array.isArray(a.applications) ? a.applications[0] : a.applications)?.full_name ??
+        "Candidato",
+      host:
+        a.calendly_host_name ||
+        (Array.isArray(a.interviewers) ? a.interviewers[0] : a.interviewers)?.full_name ||
+        "Equipo de Reclutamiento",
+      applicationId: a.application_id as string | null,
+    }));
+    const admonAppointments = (admonBookings.data ?? []).map((b) => ({
+      id: `admon-${b.id}`,
+      kind: "admon" as const,
+      starts_at: b.starts_at,
+      ends_at: b.ends_at,
+      candidate: b.full_name,
+      host: "Agenda ADMON",
+      applicationId: null as string | null,
+    }));
     return {
-      entries: entries.data ?? [],
+      entries: mergedEntries,
       priorities: priorities.data ?? [],
       staff: (staff.data ?? []).filter((s) => /morena|kennia/i.test(s.full_name)),
       settings: settings.data,
-      appointments: (appointments.data ?? []).map((a) => ({
-        id: a.id,
-        starts_at: a.starts_at,
-        ends_at: a.ends_at,
-        candidate:
-          (Array.isArray(a.applications) ? a.applications[0] : a.applications)?.full_name ??
-          "Candidato",
-        host:
-          a.calendly_host_name ||
-          (Array.isArray(a.interviewers) ? a.interviewers[0] : a.interviewers)?.full_name ||
-          "Equipo de Reclutamiento",
-        applicationId: a.application_id,
-      })),
+      appointments: [...coachAppointments, ...admonAppointments].sort(
+        (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
+      ),
       isAdmin,
       userId: context.userId,
     };

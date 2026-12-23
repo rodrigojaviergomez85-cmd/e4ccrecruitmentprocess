@@ -19,7 +19,7 @@ export function formatDuration(totalSeconds: number) {
 
 /** Live clock that starts automatically when the interview is opened. Hidden tabs keep running (for example, during Zoom); leaving the page pauses, finishing stops for good, and an abandoned segment stops at its last heartbeat after 10 minutes. */
 export function InterviewTimer(props: {
-  kind: "recruitment" | "manager";
+  kind: "recruitment" | "manager" | "admon";
   evaluationId: string | null | undefined;
   startedAt: string | null | undefined;
   endedAt: string | null | undefined;

@@ -49,6 +49,9 @@ export type AdmonCandidate = {
   dropout_at?: string | null;
   dropout_by?: string | null;
   dropout_note?: string | null;
+  timer_started_at?: string | null;
+  timer_ended_at?: string | null;
+  handle_seconds?: number | null;
 };
 
 export const listAdmon = createServerFn({ method: "GET" })
@@ -258,6 +261,10 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
     }
     const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (data.finish && data.stage === "screening") {
+      const { stopInterviewTimer } = await import("./aht.server");
+      await stopInterviewTimer(db as never, "admon_candidates", data.id);
+    }
     if (data.finish === "pass" && data.stage === "screening" && data.zoomLink) {
       try {
         const { fillMissingAdmonZoom } = await import("./admon-stage-emails.server");
@@ -299,7 +306,12 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
     if (current?.dropout_at) throw new Error("Un proceso cerrado como Dropout no se puede reabrir desde una entrevista.");
     if (!current || !canReopenAdmonStage(access, context.userId, data.stage, current as never)) throw new Error("Solo puedes reabrir tus propias entrevistas.");
     const { error } = await db.from("admon_candidates")
-      .update({ stage: data.stage, [`${data.stage}_decision`]: null, [`${data.stage}_at`]: null } as never).eq("id", data.id);
+      .update({
+        stage: data.stage,
+        [`${data.stage}_decision`]: null,
+        [`${data.stage}_at`]: null,
+        ...(data.stage === "screening" ? { timer_ended_at: null, timer_started_at: null, timer_active_user_id: null } : {}),
+      } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.reopen`, entityType: "admon_candidate", entityId: data.id });
     try {

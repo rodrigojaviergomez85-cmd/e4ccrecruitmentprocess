@@ -484,6 +484,13 @@
       "when": 1797628339182,
       "tag": "0068_coach_waiting_list_details",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798056664914,
+      "tag": "0069_admon_timer_and_bonus_payroll",
+      "breakpoints": true
     }
   ]
 }

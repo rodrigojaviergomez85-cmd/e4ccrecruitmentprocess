@@ -195,6 +195,7 @@ export type Database = {
           dropout_reason: string | null
           email: string
           full_name: string
+          handle_seconds: number | null
           id: string
           operations: NonNullable<Json>
           operations_at: string | null
@@ -221,6 +222,11 @@ export type Database = {
           technical_interviewer: string | null
           technical_no_show_at: string | null
           technical_scheduled_at: string | null
+          timer_active_user_id: string | null
+          timer_ended_at: string | null
+          timer_last_seen_at: string | null
+          timer_owner_id: string | null
+          timer_started_at: string | null
           training_comment: string
           training_status: string
           updated_at: string
@@ -239,6 +245,7 @@ export type Database = {
           dropout_reason?: string | null
           email?: string
           full_name: string
+          handle_seconds?: number | null
           id?: string
           operations?: NonNullable<Json>
           operations_at?: string | null
@@ -265,6 +272,11 @@ export type Database = {
           technical_interviewer?: string | null
           technical_no_show_at?: string | null
           technical_scheduled_at?: string | null
+          timer_active_user_id?: string | null
+          timer_ended_at?: string | null
+          timer_last_seen_at?: string | null
+          timer_owner_id?: string | null
+          timer_started_at?: string | null
           training_comment?: string
           training_status?: string
           updated_at?: string
@@ -282,6 +294,7 @@ export type Database = {
           dropout_reason?: string | null
           email?: string
           full_name?: string
+          handle_seconds?: number | null
           id?: string
           operations?: NonNullable<Json>
           operations_at?: string | null
@@ -308,6 +321,11 @@ export type Database = {
           technical_interviewer?: string | null
           technical_no_show_at?: string | null
           technical_scheduled_at?: string | null
+          timer_active_user_id?: string | null
+          timer_ended_at?: string | null
+          timer_last_seen_at?: string | null
+          timer_owner_id?: string | null
+          timer_started_at?: string | null
           training_comment?: string
           training_status?: string
           updated_at?: string
@@ -868,6 +886,8 @@ export type Database = {
           bonus_key: string
           created_at: string
           installment: number
+          paid_at: string | null
+          reported_at: string | null
           state: string
           updated_at: string
           updated_by: string | null
@@ -878,6 +898,8 @@ export type Database = {
           bonus_key: string
           created_at?: string
           installment: number
+          paid_at?: string | null
+          reported_at?: string | null
           state: string
           updated_at?: string
           updated_by?: string | null
@@ -887,6 +909,8 @@ export type Database = {
           bonus_key?: string
           created_at?: string
           installment?: number
+          paid_at?: string | null
+          reported_at?: string | null
           state?: string
           updated_at?: string
           updated_by?: string | null
@@ -894,6 +918,39 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "bonus_installment_reports_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bonus_removals: {
+        Row: {
+          application_id: string
+          bonus_key: string
+          reason: string
+          removed_at: string
+          removed_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          bonus_key: string
+          reason?: string
+          removed_at?: string
+          removed_by?: string | null
+        }
+        Update: {
+          application_id?: string
+          bonus_key?: string
+          reason?: string
+          removed_at?: string
+          removed_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bonus_removals_application_id_fkey"
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "applications"

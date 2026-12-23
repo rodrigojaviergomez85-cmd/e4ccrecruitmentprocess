@@ -3,7 +3,7 @@ import { segmentSeconds } from "./aht-rules";
 /** Stops a running interview timer when the interview is finished. */
 export async function stopInterviewTimer(
   db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
-  table: "interview_evaluations" | "manager_evaluations",
+  table: "interview_evaluations" | "manager_evaluations" | "admon_candidates",
   id: string,
 ) {
   const { data } = await db

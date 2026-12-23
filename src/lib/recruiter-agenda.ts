@@ -193,3 +193,54 @@ export const groupBookingInput = z.object({
 
 export const canUseAgenda = (roles: string[], active: boolean) =>
   active && (roles.includes("admin") || roles.includes("recruitment"));
+
+export type AdmonCompletedInterview = {
+  id: string;
+  full_name: string;
+  position: string;
+  screening_by: string | null;
+  screening_at: string | null;
+  screening_decision: string | null;
+  created_at: string;
+};
+
+/** Builds read-only agenda rows for completed ADMON screenings that have no timer segments yet. */
+export function admonFallbackAgendaEntries(
+  candidates: AdmonCompletedInterview[],
+  existingEntries: AgendaEntry[],
+): AgendaEntry[] {
+  const timed = new Set<string>();
+  for (const e of existingEntries) {
+    if (e.source_key?.startsWith("admon_candidates:")) {
+      const id = e.source_key.split(":")[1];
+      if (id) timed.add(id);
+    }
+  }
+  const out: AgendaEntry[] = [];
+  for (const c of candidates) {
+    if (!c.screening_by || !c.screening_at || timed.has(c.id)) continue;
+    const endMs = Date.parse(c.screening_at);
+    if (!Number.isFinite(endMs)) continue;
+    const createdMs = Date.parse(c.created_at);
+    const diffMs = endMs - createdMs;
+    const startMs =
+      Number.isFinite(createdMs) && diffMs >= 60_000 && diffMs <= 90 * 60_000
+        ? createdMs
+        : endMs - 15 * 60_000;
+    out.push({
+      id: `admon-screening-${c.id}`,
+      user_id: c.screening_by,
+      title: c.full_name,
+      category: "interview_admon",
+      starts_at: new Date(startMs).toISOString(),
+      ends_at: new Date(endMs).toISOString(),
+      status: "done",
+      target_count: 0,
+      actual_count: 0,
+      connected_count: 0,
+      source_key: `admon_screening:${c.id}`,
+      notes: [c.position, c.screening_decision].filter(Boolean).join(" · "),
+    });
+  }
+  return out;
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff, bonusInstallments, bonusStatusLabel, slideReferrer, isDueAtCutoff, INSTALLMENT_STATE_LABELS } from "./bonuses.ts";
+import { schedule, referralBonusAmount, hiringBonusAmount, nextCutoff, bonusInstallments, bonusStatusLabel, slideReferrer, isDueAtCutoff, INSTALLMENT_STATE_LABELS, formatPayrollName, payrollRowsForCutoff } from "./bonuses.ts";
 
 test("certified on the 10th pays on the 14th: $200 = 50 m1, 50 m3, 100 m6", () => {
   assert.deepEqual(schedule("2026-10-10", 200).map((i) => [i.amount, i.payOn]), [[50, "2026-11-14"], [50, "2027-01-14"], [100, "2027-04-14"]]);
@@ -56,4 +56,28 @@ test("only pending bonuses are owed at a cut-off; late ones stay owed until repo
   assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "reported" }, "2026-12-14"), false);
   assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "not_applicable" }, "2026-12-14"), false);
   assert.equal(isDueAtCutoff({ payOn: "2026-12-28", state: "pending" }, "2026-12-14"), false);
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "paid" }, "2026-12-14"), false);
+  assert.equal(isDueAtCutoff({ payOn: "2026-12-14", state: "pending" }, "2026-12-14", true), false);
+});
+test("formats payroll employee names as Apellidos, Nombres for Vernsanet", () => {
+  assert.equal(formatPayrollName("Carlos Fernando Arroyo Zúñiga"), "Arroyo Zúñiga, Carlos Fernando");
+  assert.equal(formatPayrollName("Laura Lissette Ling González"), "Ling González, Laura Lissette");
+  assert.equal(formatPayrollName("María José de la Cruz Pérez"), "de la Cruz Pérez, María José");
+  assert.equal(formatPayrollName("Carlos Arroyo"), "Arroyo, Carlos");
+});
+test("payroll export for a cut-off includes only active pending or reported installments, excludes removed and paid", () => {
+  const active = {
+    kind: "Hiring bonus", beneficiary: "Eddy Enrique Manzanarez Hurtado", candidate: "Eddy Enrique Manzanarez Hurtado",
+    country: "Nicaragua", modality: "Onsite", trainingStatus: "CERTIFIED", removed: false,
+    installments: bonusInstallments("CERTIFIED", "2026-10-10", 200, { 1: "reported", 2: "paid" }),
+  };
+  const removed = {
+    kind: "Hiring bonus", beneficiary: "Carlos Fernando Arroyo Zúñiga", candidate: "Carlos Fernando Arroyo Zúñiga",
+    country: "El Salvador", modality: "Onsite", trainingStatus: "CERTIFIED", removed: true,
+    installments: bonusInstallments("CERTIFIED", "2026-10-10", 500),
+  };
+  const out = payrollRowsForCutoff([active, removed], "2027-01-14");
+  assert.equal(out.length, 1);
+  assert.equal(out[0].payrollName, "Manzanarez Hurtado, Eddy Enrique");
+  assert.equal(out[0].state, "Reportado a planilla");
 });

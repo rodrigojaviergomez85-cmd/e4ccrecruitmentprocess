@@ -5,23 +5,40 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { staffTier } from "./roles";
 import { HEARTBEAT_STALE_SECONDS, segmentSeconds, validHandleSeconds } from "./aht-rules";
 
-const TABLES = { recruitment: "interview_evaluations", manager: "manager_evaluations" } as const;
+const TABLES = {
+  recruitment: "interview_evaluations",
+  manager: "manager_evaluations",
+  admon: "admon_candidates",
+} as const;
+const TIMER_KINDS = z.enum(["recruitment", "manager", "admon"]);
 
 async function roles(userId: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin.from("user_roles").select("role").eq("user_id", userId);
-  return { db: supabaseAdmin, tier: staffTier((data ?? []).map((r) => r.role as string)) };
+  const list = (data ?? []).map((r) => r.role as string);
+  return {
+    db: supabaseAdmin,
+    tier: staffTier(list),
+    canAdmon: list.some((r) =>
+      ["admin", "recruitment", "manager", "operations_manager", "technical_interviewer"].includes(r),
+    ),
+  };
 }
 
 /** Acquires a paused segment without changing the interview's original attribution. */
 export const startInterviewTimer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ kind: z.enum(["recruitment", "manager"]), evaluationId: z.string().uuid() }).parse(d),
+    z.object({ kind: TIMER_KINDS, evaluationId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { db, tier } = await roles(context.userId);
-    const ok = data.kind === "manager" ? tier.isAdmin || tier.isManager : tier.isAdmin || tier.isRecruitment || tier.isManager;
+    const { db, tier, canAdmon } = await roles(context.userId);
+    const ok =
+      data.kind === "manager"
+        ? tier.isAdmin || tier.isManager
+        : data.kind === "admon"
+          ? tier.isAdmin || tier.isRecruitment || tier.isManager || Boolean(canAdmon)
+          : tier.isAdmin || tier.isRecruitment || tier.isManager;
     if (!ok) throw new Error("You cannot start this interview timer.");
     const now = new Date().toISOString();
     const { data: current } = await db
@@ -56,11 +73,16 @@ export const startInterviewTimer = createServerFn({ method: "POST" })
 export const pauseInterviewTimer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ kind: z.enum(["recruitment", "manager"]), evaluationId: z.string().uuid() }).parse(d),
+    z.object({ kind: TIMER_KINDS, evaluationId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { db, tier } = await roles(context.userId);
-    const ok = data.kind === "manager" ? tier.isAdmin || tier.isManager : tier.isAdmin || tier.isRecruitment || tier.isManager;
+    const { db, tier, canAdmon } = await roles(context.userId);
+    const ok =
+      data.kind === "manager"
+        ? tier.isAdmin || tier.isManager
+        : data.kind === "admon"
+          ? tier.isAdmin || tier.isRecruitment || tier.isManager || Boolean(canAdmon)
+          : tier.isAdmin || tier.isRecruitment || tier.isManager;
     if (!ok) throw new Error("You cannot pause this interview timer.");
     const { data: row } = await db
       .from(TABLES[data.kind])
@@ -85,11 +107,16 @@ export const pauseInterviewTimer = createServerFn({ method: "POST" })
 export const heartbeatInterviewTimer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
-    z.object({ kind: z.enum(["recruitment", "manager"]), evaluationId: z.string().uuid() }).parse(d),
+    z.object({ kind: TIMER_KINDS, evaluationId: z.string().uuid() }).parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { db, tier } = await roles(context.userId);
-    const ok = data.kind === "manager" ? tier.isAdmin || tier.isManager : tier.isAdmin || tier.isRecruitment || tier.isManager;
+    const { db, tier, canAdmon } = await roles(context.userId);
+    const ok =
+      data.kind === "manager"
+        ? tier.isAdmin || tier.isManager
+        : data.kind === "admon"
+          ? tier.isAdmin || tier.isRecruitment || tier.isManager || Boolean(canAdmon)
+          : tier.isAdmin || tier.isRecruitment || tier.isManager;
     if (!ok) return { ok: false };
     // Only the user who acquired this running segment may keep it alive.
     // Heartbeats never claim ownership or change the original AHT attribution.

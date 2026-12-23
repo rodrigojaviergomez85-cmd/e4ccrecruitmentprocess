@@ -25,6 +25,7 @@ import { PlayerBadge } from "@/components/admon/board/shared";
 import { admonQuery, selectCls, stageTone } from "./admon.index";
 import { AppointmentZoomField } from "@/components/admon/AppointmentZoomField";
 import { BackToAdmon } from "@/components/admon/BackToAdmon";
+import { InterviewTimer } from "@/components/InterviewTimer";
 
 export const Route = createFileRoute("/_authenticated/admon/$id")({
   head: () => ({
@@ -72,7 +73,19 @@ function AdmonDetail() {
             <p className="mt-1 text-sm">{[c.email, c.phone].filter(Boolean).join(" · ")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{c.dropout_at ? "Dropout" : STAGE_LABELS[c.stage]}</span>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {(current === "screening" || c.timer_ended_at != null || (c.handle_seconds ?? 0) > 0) && (
+                <InterviewTimer
+                  kind="admon"
+                  evaluationId={c.id}
+                  startedAt={c.timer_started_at}
+                  endedAt={c.timer_ended_at}
+                  handleSeconds={c.handle_seconds}
+                  canStart={current === "screening" && canEditAdmonStage(data, data.me, "screening", c)}
+                />
+              )}
+              <span className={cn("rounded-full px-3 py-1 text-xs font-medium", stageTone[c.stage])}>{c.dropout_at ? "Dropout" : STAGE_LABELS[c.stage]}</span>
+            </div>
             <PlayerBadge technical={c.technical} className="px-3 py-1" />
             {c.cv_link && <a href={c.cv_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary underline">Ver CV <ExternalLink className="h-3.5 w-3.5" /></a>}
             {(!data.operationsOnly || (data.canScreen && c.stage === "screening")) && <EditAdmonBasics candidate={c} />}

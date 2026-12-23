@@ -289,7 +289,11 @@ function AgendaPage() {
                                       : entry.status === "canceled"
                                         ? "Cancelado"
                                         : "Planeado"}
-                                    {entry.source_key ? " · Cronómetro" : ""}
+                                    {entry.source_key?.startsWith("admon_screening:")
+                                      ? " · Entrevista ADMON"
+                                      : entry.source_key
+                                        ? " · Cronómetro"
+                                        : ""}
                                   </p>
                                   {entry.target_count > 0 || entry.actual_count > 0 ? (
                                     <p className="mt-1 text-xs">
@@ -386,13 +390,19 @@ function AgendaPage() {
                 <ul className="mt-3 max-h-96 space-y-3 overflow-y-auto">
                   {data.appointments.map((appointment) => (
                     <li key={appointment.id} className="text-sm">
-                      <Link
-                        className="font-medium text-primary hover:underline"
-                        to="/evaluations/$applicationId"
-                        params={{ applicationId: appointment.applicationId }}
-                      >
-                        {time(appointment.starts_at)} · {appointment.candidate}
-                      </Link>
+                      {appointment.kind === "coach" && appointment.applicationId ? (
+                        <Link
+                          className="font-medium text-primary hover:underline"
+                          to="/evaluations/$applicationId"
+                          params={{ applicationId: appointment.applicationId }}
+                        >
+                          {time(appointment.starts_at)} · {appointment.candidate}
+                        </Link>
+                      ) : (
+                        <Link className="font-medium text-primary hover:underline" to="/admon">
+                          {time(appointment.starts_at)} · {appointment.candidate}
+                        </Link>
+                      )}
                       <p className="text-xs text-muted-foreground">{appointment.host}</p>
                     </li>
                   ))}

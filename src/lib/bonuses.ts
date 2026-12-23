@@ -55,24 +55,103 @@ export const BONUS_LOST_STATUSES = ["NO SHOW", "DROP OUT BEFORE TRAINING", "DROP
 /** Statuses the Bonos screen may set; certification stays with the Trainer in Training. */
 export const BONUS_EDITABLE_STATUSES = ["RECLUTADO", "IN TRAINING", "NO SHOW", "DROP OUT BEFORE TRAINING", "DROP OUT DURING TRAINING"] as const;
 
-/** What Recruitment did with one installment: still owed, already reported for payment, or cancelled because the coach was deactivated. */
-export const INSTALLMENT_STATES = ["pending", "reported", "not_applicable"] as const;
+/** What Recruitment did with one installment: still owed, reported to payroll, paid, or cancelled because the coach was deactivated. */
+export const INSTALLMENT_STATES = ["pending", "reported", "paid", "not_applicable"] as const;
 export type InstallmentState = (typeof INSTALLMENT_STATES)[number];
 export const INSTALLMENT_STATE_LABELS: Record<InstallmentState, string> = {
   pending: "Pendiente",
-  reported: "Reportado",
+  reported: "Reportado a planilla",
+  paid: "Pagado",
   not_applicable: "No aplica — coach desactivado",
 };
 
+export type InstallmentReport = {
+  state: InstallmentState;
+  reportedAt?: string | null;
+  paidAt?: string | null;
+};
+
 /** Payments exist only once the candidate is CERTIFIED and the real certification date is known; each one carries its number (bono 1–3) and report state. */
-export function bonusInstallments(status: string, certifiedOn: string | null | undefined, amount: number, states: Record<number, InstallmentState> = {}) {
+export function bonusInstallments(
+  status: string,
+  certifiedOn: string | null | undefined,
+  amount: number,
+  states: Record<number, InstallmentState | InstallmentReport> = {},
+) {
   if (status !== "CERTIFIED" || !certifiedOn) return [];
-  return schedule(certifiedOn, amount).map((i, n) => ({ ...i, number: n + 1, state: states[n + 1] ?? ("pending" as InstallmentState) }));
+  return schedule(certifiedOn, amount).map((i, n) => {
+    const raw = states[n + 1];
+    const rep: InstallmentReport =
+      typeof raw === "string" ? { state: raw } : (raw ?? { state: "pending" });
+    return {
+      ...i,
+      number: n + 1,
+      state: rep.state,
+      reportedAt: rep.reportedAt ?? null,
+      paidAt: rep.paidAt ?? null,
+    };
+  });
 }
 
 /** An installment is owed at a cut-off while it is still pending and its pay date has arrived (late ones stay owed until reported). */
-export function isDueAtCutoff(i: { payOn: string; state: InstallmentState }, cutoff: string): boolean {
-  return i.state === "pending" && i.payOn <= cutoff;
+export function isDueAtCutoff(
+  i: { payOn: string; state: InstallmentState },
+  cutoff: string,
+  removed = false,
+): boolean {
+  return !removed && i.state === "pending" && i.payOn <= cutoff;
+}
+
+const SURNAME_PARTICLES = new Set(["de", "del", "la", "las", "los", "y", "san", "santa"]);
+
+/** Formats "Nombre(s) Apellido(s)" as "Apellidos, Nombres" for Vernsanet payroll matching. */
+export function formatPayrollName(fullName: string): string {
+  const words = fullName.trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
+  if (words.length <= 1) return words[0] ?? "";
+  if (words.length === 2) return `${words[1]}, ${words[0]}`;
+  let idx = words.length;
+  let surnames = 0;
+  while (idx > 1 && surnames < 2) {
+    idx -= 1;
+    while (idx > 1 && SURNAME_PARTICLES.has(words[idx - 1]!.toLowerCase())) idx -= 1;
+    surnames += 1;
+  }
+  return `${words.slice(idx).join(" ")}, ${words.slice(0, idx).join(" ")}`;
+}
+
+export type PayrollBonusInput = {
+  kind: BonusKind;
+  beneficiary: string;
+  candidate: string;
+  country: string;
+  modality: string;
+  trainingStatus: string;
+  removed?: boolean;
+  installments: { number: number; month: number; amount: number; payOn: string; state: InstallmentState }[];
+};
+
+/** Active certified installments ready for payroll at or before a cut-off (pending or reported, never paid/removed). */
+export function payrollRowsForCutoff(rows: PayrollBonusInput[], cutoff: string) {
+  return rows
+    .filter((r) => !r.removed && r.trainingStatus === "CERTIFIED" && !BONUS_LOST_STATUSES.includes(r.trainingStatus))
+    .flatMap((r) =>
+      r.installments
+        .filter((i) => i.payOn <= cutoff && (i.state === "pending" || i.state === "reported"))
+        .map((i) => ({
+          payrollName: formatPayrollName(r.beneficiary),
+          fullName: r.beneficiary,
+          kind: r.kind,
+          candidate: r.candidate,
+          country: r.country,
+          modality: r.modality,
+          installment: i.number,
+          month: i.month,
+          amount: i.amount,
+          payOn: i.payOn,
+          cutoff,
+          state: INSTALLMENT_STATE_LABELS[i.state],
+        })),
+    );
 }
 
 export function bonusStatusLabel(status: string): string {
