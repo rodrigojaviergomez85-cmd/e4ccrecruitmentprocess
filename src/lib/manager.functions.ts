@@ -633,6 +633,12 @@ export const saveManagerEvaluation = createServerFn({ method: "POST" })
           }
         : {}),
     };
+    // Save time before locking the interview so a timer failure remains retryable.
+    if (data.submit) {
+      const { stopInterviewTimer } = await import("./aht.server");
+      await stopInterviewTimer(ctx.db as never, "manager_evaluations", current.id);
+    }
+
     // Conditional update: only one request can move an open evaluation to Submitted.
     let upd = ctx.db.from("manager_evaluations").update(patch).eq("id", current.id);
     upd = current.submitted_at ? upd.eq("status", "Reopened") : upd.is("submitted_at", null);
@@ -641,10 +647,6 @@ export const saveManagerEvaluation = createServerFn({ method: "POST" })
     if (!updated?.length) {
       if (data.submit) return { ok: true as const, missing: [] as string[], email: null, duplicate: true };
       throw new Error("This evaluation was finished and is locked.");
-    }
-    if (data.submit) {
-      const { stopInterviewTimer } = await import("./aht.server");
-      await stopInterviewTimer(ctx.db as never, "manager_evaluations", current.id);
     }
 
     const audit = (action: string, oldValue: unknown, newValue: unknown) =>

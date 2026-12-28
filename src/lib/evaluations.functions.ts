@@ -772,6 +772,12 @@ export const saveEvaluation = createServerFn({ method: "POST" })
       if (problem) return { ok: false as const, missing: [problem] };
     }
 
+    // Save time before locking the interview so a timer failure remains retryable.
+    if (data.submit) {
+      const { stopInterviewTimer } = await import("./aht.server");
+      await stopInterviewTimer(db as never, "interview_evaluations", data.evaluationId);
+    }
+
     const total = totalScore(data.categoryScores, weights);
     const compliance = complianceScore(complianceInput);
 
@@ -837,10 +843,6 @@ export const saveEvaluation = createServerFn({ method: "POST" })
         await db.from("applications").update({ assigned_manager_id: managerId }).eq("id", current.application_id);
         await db.from("manager_evaluations").update({ manager_id: managerId }).eq("application_id", current.application_id).is("submitted_at", null);
       }
-    }
-    if (data.submit) {
-      const { stopInterviewTimer } = await import("./aht.server");
-      await stopInterviewTimer(db as never, "interview_evaluations", data.evaluationId);
     }
 
     await db.from("evaluation_verbs").delete().eq("evaluation_id", data.evaluationId);

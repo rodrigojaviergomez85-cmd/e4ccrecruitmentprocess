@@ -259,12 +259,14 @@ export const saveAdmonStage = createServerFn({ method: "POST" })
       }
       if (data.finish === "pass" && data.stage === "operations") { patch["technical_interviewer"] = data.nextInterviewer; patch["technical_scheduled_at"] = null; patch["technical_no_show_at"] = null; }
     }
-    const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
-    if (error) throw new Error(error.message);
+    // Save time before locking the interview so a timer failure remains retryable.
     if (data.finish && data.stage === "screening") {
       const { stopInterviewTimer } = await import("./aht.server");
       await stopInterviewTimer(db as never, "admon_candidates", data.id);
     }
+
+    const { error } = await db.from("admon_candidates").update(patch as never).eq("id", data.id);
+    if (error) throw new Error(error.message);
     if (data.finish === "pass" && data.stage === "screening" && data.zoomLink) {
       try {
         const { fillMissingAdmonZoom } = await import("./admon-stage-emails.server");

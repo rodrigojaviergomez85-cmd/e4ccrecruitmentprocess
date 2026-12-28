@@ -95,6 +95,10 @@ for (const kind of ["recruitment", "manager", "admon"]) {
       assert.equal(row.handle_seconds, 360);
       assert.equal(row.timer_owner_id, "A");
       assert.equal(row.timer_active_user_id, null);
+      if (finish) {
+        await stopInterviewTimer(db, timerTable(kind), row.id);
+        assert.equal(row.handle_seconds, 360, "retry must not count the finished segment twice");
+      }
     });
   }
   test(`${kind}: visiting a running interview cannot steal control, heartbeat or pause it`, async () => {
