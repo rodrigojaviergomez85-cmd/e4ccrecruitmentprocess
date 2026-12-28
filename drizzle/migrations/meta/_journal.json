@@ -498,6 +498,13 @@
       "when": 1798489372392,
       "tag": "0070_fix_agenda_timer_test_field",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798490482741,
+      "tag": "0071_manager_requisitions",
+      "breakpoints": true
     }
   ]
 }

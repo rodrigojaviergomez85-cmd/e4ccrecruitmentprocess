@@ -1819,6 +1819,82 @@ export type Database = {
           },
         ]
       }
+      manager_requisitions: {
+        Row: {
+          area: string
+          branch: string
+          comments: string
+          contract_type: string
+          country_code: string
+          created_at: string
+          created_by: string | null
+          currency: string
+          deadline: string | null
+          id: string
+          lob_group: string
+          location: string
+          priority: string
+          reason: string
+          salary: number | null
+          shift: string
+          spots: number
+          status: string
+          training_branch: string
+          training_schedule: string
+          updated_at: string
+          work_schedule: string
+        }
+        ComputedFields: never
+        Insert: {
+          area?: string
+          branch?: string
+          comments?: string
+          contract_type?: string
+          country_code: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          deadline?: string | null
+          id?: string
+          lob_group?: string
+          location?: string
+          priority?: string
+          reason?: string
+          salary?: number | null
+          shift?: string
+          spots?: number
+          status?: string
+          training_branch?: string
+          training_schedule?: string
+          updated_at?: string
+          work_schedule?: string
+        }
+        Update: {
+          area?: string
+          branch?: string
+          comments?: string
+          contract_type?: string
+          country_code?: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          deadline?: string | null
+          id?: string
+          lob_group?: string
+          location?: string
+          priority?: string
+          reason?: string
+          salary?: number | null
+          shift?: string
+          spots?: number
+          status?: string
+          training_branch?: string
+          training_schedule?: string
+          updated_at?: string
+          work_schedule?: string
+        }
+        Relationships: []
+      }
       native_booking_notifications: {
         Row: {
           appointment_id: string

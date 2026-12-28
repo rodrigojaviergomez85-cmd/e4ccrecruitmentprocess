@@ -13,7 +13,7 @@ import { getStaffContext } from "@/lib/staff.functions";
 /** Restricted accounts stay inside their own areas: Training Tracker, ADMON, or both (Generalistas). */
 export function restrictedPathAllowed(a: { isTrainerOnly: boolean; isAdmonOnly: boolean; hasAdmon: boolean }, pathname: string) {
   if (!a.isTrainerOnly && !a.isAdmonOnly) return true;
-  return (a.isTrainerOnly && pathname === "/training") || (a.hasAdmon && pathname.startsWith("/admon"));
+  return (a.isTrainerOnly && pathname === "/training") || (a.hasAdmon && (pathname.startsWith("/admon") || pathname === "/requisitions"));
 }
 
 /**

@@ -27,6 +27,7 @@ import { Route as AuthenticatedExportInterviewsRouteImport } from './routes/_aut
 import { Route as AuthenticatedInterviewsRouteImport } from './routes/_authenticated/interviews'
 import { Route as AuthenticatedLeadsRouteImport } from './routes/_authenticated/leads'
 import { Route as AuthenticatedReferralsRouteImport } from './routes/_authenticated/referrals'
+import { Route as AuthenticatedRequisitionsRouteImport } from './routes/_authenticated/requisitions'
 import { Route as AuthenticatedScorecardRouteImport } from './routes/_authenticated/scorecard'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated/staff'
@@ -145,6 +146,12 @@ const AuthenticatedReferralsRoute = AuthenticatedReferralsRouteImport.update({
   path: '/referrals',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRequisitionsRoute =
+  AuthenticatedRequisitionsRouteImport.update({
+    id: '/requisitions',
+    path: '/requisitions',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedScorecardRoute = AuthenticatedScorecardRouteImport.update({
   id: '/scorecard',
   path: '/scorecard',
@@ -311,6 +318,7 @@ export interface FileRoutesByFullPath {
   '/interviews': typeof AuthenticatedInterviewsRoute
   '/leads': typeof AuthenticatedLeadsRoute
   '/referrals': typeof AuthenticatedReferralsRoute
+  '/requisitions': typeof AuthenticatedRequisitionsRoute
   '/scorecard': typeof AuthenticatedScorecardRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
@@ -357,6 +365,7 @@ export interface FileRoutesByTo {
   '/interviews': typeof AuthenticatedInterviewsRoute
   '/leads': typeof AuthenticatedLeadsRoute
   '/referrals': typeof AuthenticatedReferralsRoute
+  '/requisitions': typeof AuthenticatedRequisitionsRoute
   '/scorecard': typeof AuthenticatedScorecardRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
@@ -405,6 +414,7 @@ export interface FileRoutesById {
   '/_authenticated/interviews': typeof AuthenticatedInterviewsRoute
   '/_authenticated/leads': typeof AuthenticatedLeadsRoute
   '/_authenticated/referrals': typeof AuthenticatedReferralsRoute
+  '/_authenticated/requisitions': typeof AuthenticatedRequisitionsRoute
   '/_authenticated/scorecard': typeof AuthenticatedScorecardRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/staff': typeof AuthenticatedStaffRoute
@@ -453,6 +463,7 @@ export interface FileRouteTypes {
     | '/interviews'
     | '/leads'
     | '/referrals'
+    | '/requisitions'
     | '/scorecard'
     | '/settings'
     | '/staff'
@@ -499,6 +510,7 @@ export interface FileRouteTypes {
     | '/interviews'
     | '/leads'
     | '/referrals'
+    | '/requisitions'
     | '/scorecard'
     | '/settings'
     | '/staff'
@@ -546,6 +558,7 @@ export interface FileRouteTypes {
     | '/_authenticated/interviews'
     | '/_authenticated/leads'
     | '/_authenticated/referrals'
+    | '/_authenticated/requisitions'
     | '/_authenticated/scorecard'
     | '/_authenticated/settings'
     | '/_authenticated/staff'
@@ -726,6 +739,13 @@ declare module '@tanstack/react-router' {
       path: '/referrals'
       fullPath: '/referrals'
       preLoaderRoute: typeof AuthenticatedReferralsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/requisitions': {
+      id: '/_authenticated/requisitions'
+      path: '/requisitions'
+      fullPath: '/requisitions'
+      preLoaderRoute: typeof AuthenticatedRequisitionsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/scorecard': {
@@ -928,6 +948,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInterviewsRoute: typeof AuthenticatedInterviewsRoute
   AuthenticatedLeadsRoute: typeof AuthenticatedLeadsRoute
   AuthenticatedReferralsRoute: typeof AuthenticatedReferralsRoute
+  AuthenticatedRequisitionsRoute: typeof AuthenticatedRequisitionsRoute
   AuthenticatedScorecardRoute: typeof AuthenticatedScorecardRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
@@ -953,6 +974,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInterviewsRoute: AuthenticatedInterviewsRoute,
   AuthenticatedLeadsRoute: AuthenticatedLeadsRoute,
   AuthenticatedReferralsRoute: AuthenticatedReferralsRoute,
+  AuthenticatedRequisitionsRoute: AuthenticatedRequisitionsRoute,
   AuthenticatedScorecardRoute: AuthenticatedScorecardRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedStaffRoute: AuthenticatedStaffRoute,

@@ -17,6 +17,7 @@ import {
   Download,
   BadgeDollarSign,
   Briefcase,
+  ListChecks,
 } from "lucide-react";
 
 import { BrandMark } from "@/components/BrandMark";
@@ -44,7 +45,7 @@ type StaffNavigationAccess = {
 
 type NavItem = {
   label: string;
-  to: "/agenda" | "/dashboard" | "/admon" | "/second-filter" | "/evaluations" | "/export-interviews" | "/scorecard" | "/training" | "/referrals" | "/bonuses" | "/leads" | "/settings" | "/staff";
+  to: "/agenda" | "/dashboard" | "/requisitions" | "/admon" | "/second-filter" | "/evaluations" | "/export-interviews" | "/scorecard" | "/training" | "/referrals" | "/bonuses" | "/leads" | "/settings" | "/staff";
   icon: typeof ClipboardList;
   active: (pathname: string) => boolean;
   show: (access: StaffNavigationAccess) => boolean;
@@ -97,6 +98,13 @@ const ITEMS: NavItem[] = [
     icon: UsersRound,
     active: (path) => path === "/training",
     show: (access) => fullStaff(access) || access.isTrainerOnly,
+  },
+  {
+    label: "Requisiciones",
+    to: "/requisitions",
+    icon: ListChecks,
+    active: (path) => path === "/requisitions",
+    show: (access) => !access.isTrainerOnly,
   },
   {
     label: "Leads",
