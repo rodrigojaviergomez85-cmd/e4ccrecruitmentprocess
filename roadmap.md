@@ -124,3 +124,7 @@
 - [x] Training: expediente completo desde el nombre (Interview 1, Interview 2 y Agreement sent); apertura, cierre, reapertura y PDF comprobados con Mirna Ivania sin cambios ni correos reales.
 - [x] Mi Agenda: entrevistas ADMON realizadas visibles en sus horas y sumadas al tiempo invertido, citas de ADMON en «Citas del equipo», y cronómetro en Screening ADMON.
 - [x] Bonos por pagar: opción «Removido (inactivo)» por bono (reversible, funciona sin fecha), estados por cuota Pendiente → Reportado a planilla → Pagado con fechas, y descarga de planilla por corte 14/28 con nombre «Apellidos, Nombres» para Vernsanet.
+
+- [ ] Requisiciones de gerentes: cupos por país/sucursal, jornada, salario, lugar y Training, plaza fija/temporal y selección durante evaluación. Espera confirmación de área: Coaches, ADMON o ambos.
+- [ ] Chelton: confirmar reapertura para Waiting List; ahora tiene Not Approved y resultado Not approved guardado, no cambiarlo sin confirmación.
+- [x] Ocultar botón Edit with Lovable.
