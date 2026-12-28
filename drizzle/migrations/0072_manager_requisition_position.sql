@@ -1,0 +1,3 @@
+ALTER TABLE public.manager_requisitions ADD COLUMN position text;
+ALTER TABLE public.manager_requisitions ADD CONSTRAINT manager_requisitions_position_length CHECK (position IS NULL OR length(btrim(position)) BETWEEN 1 AND 200);
+COMMENT ON COLUMN public.manager_requisitions.position IS 'Specific job title selected by the manager; NULL for historical requisitions pending classification. Published in the read-only vacancy feed.';

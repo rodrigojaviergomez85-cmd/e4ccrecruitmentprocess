@@ -135,3 +135,5 @@
 - [x] Project monitoring: corregir guardado del cronómetro Manager/ADMON; prueba del trigger real con datos temporales revertidos, exclusión Coaches TEST y 31 pruebas aprobadas.
 
 - [x] Requisiciones ADMON: sin dirección ni país; LOB determina sucursales y Horario de trabajo permite FULL TIME / PART TIME / WEEKENDS. Selección comprobada en pantalla sin guardar registros.
+
+- [x] API vacantes: horarios fijos Online y posición específica ADMON; API y opciones en pantalla verificados, clasificación histórica manual sin inventar plazas.

@@ -15,6 +15,7 @@ import {
   canManageManagerRequisitions,
   managerRequisitionProblem,
   requisitionCountry,
+  requisitionPositionSchema,
   sortManagerRequisitions,
 } from "./requisitions";
 import { staffTier } from "./roles";
@@ -41,6 +42,7 @@ async function ctxFor(userId: string, userDb: { from: typeof import("@/integrati
 export type ManagerRequisitionRow = {
   id: string;
   area: string;
+  position: string | null;
   countryCode: string;
   lobGroup: string;
   branch: string;
@@ -81,6 +83,7 @@ export const listManagerRequisitions = createServerFn({ method: "POST" })
     const rows: ManagerRequisitionRow[] = (data ?? []).map((r) => ({
       id: r.id,
       area: r.area,
+      position: r.position,
       countryCode: r.country_code,
       lobGroup: r.lob_group,
       branch: r.branch,
@@ -105,7 +108,10 @@ export const listManagerRequisitions = createServerFn({ method: "POST" })
     return { rows: sortManagerRequisitions(rows), canManage: canManageManagerRequisitions(ctx.tier) };
   });
 
+const positionInput = requisitionPositionSchema;
+
 const requisitionInput = z.object({
+  position: positionInput,
   lobGroup: z.enum(REQUISITION_LOB_GROUPS),
   countryCode: z.string().max(8),
   branch: z.string().max(200),
@@ -135,6 +141,7 @@ export const createManagerRequisition = createServerFn({ method: "POST" })
     if (problem) throw new Error(problem);
     const { error } = await ctx.db.from("manager_requisitions").insert({
       area: "admon",
+      position: data.position,
       country_code: country,
       lob_group: data.lobGroup,
       branch: data.branch.trim(),
@@ -211,5 +218,21 @@ export const deleteManagerRequisition = createServerFn({ method: "POST" })
       entityId: data.id,
       oldValue: row,
     });
+    return { ok: true };
+  });
+
+/** Historical requisitions can be classified without recreating them or changing their conditions. */
+export const setManagerRequisitionPosition = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), position: positionInput }).parse(d))
+  .handler(async ({ context, data }) => {
+    const ctx = await ctxFor(context.userId, context.supabase);
+    if (!canManageManagerRequisitions(ctx.tier)) throw new Error("Solo los gerentes pueden cambiar la posición.");
+    const { data: row, error: readError } = await ctx.db.from("manager_requisitions").select("id, position").eq("id", data.id).maybeSingle();
+    if (readError) throw new Error(readError.message);
+    if (!row) throw new Error("Esa requisición ya no existe.");
+    const { error } = await ctx.db.from("manager_requisitions").update({ position: data.position }).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await writeAudit(ctx.db as never, { actorId: context.userId, actorEmail: ctx.email, action: "manager_requisition.position_changed", entityType: "manager_requisition", entityId: data.id, oldValue: { position: row.position }, newValue: { position: data.position } });
     return { ok: true };
   });

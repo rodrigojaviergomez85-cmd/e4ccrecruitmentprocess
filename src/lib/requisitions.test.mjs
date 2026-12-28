@@ -7,6 +7,7 @@ import {
   managerRequisitionProblem,
   requisitionBranches,
   requisitionCountry,
+  requisitionPositionSchema,
   requisitionTrainingSchedule,
   sortManagerRequisitions,
 } from "./requisitions.ts";
@@ -22,6 +23,12 @@ const complete = {
 };
 
 describe("Manager requisitions rules", () => {
+  test("a specific position is required and custom job titles are accepted", () => {
+    assert.equal(requisitionPositionSchema.safeParse("   ").success, false);
+    assert.equal(requisitionPositionSchema.safeParse("x".repeat(201)).success, false);
+    assert.equal(requisitionPositionSchema.parse(" Mantenimiento "), "Mantenimiento");
+    assert.equal(requisitionPositionSchema.parse("Gerente de sucursal"), "Gerente de sucursal");
+  });
   test("managers and admins create requisitions, recruitment and generalistas only read them", () => {
     assert.equal(canManageManagerRequisitions(staffTier(["manager"])), false);
     assert.equal(canManageManagerRequisitions(staffTier(["admin"])), true);

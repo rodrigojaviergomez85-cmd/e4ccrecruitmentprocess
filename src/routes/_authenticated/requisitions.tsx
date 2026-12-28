@@ -20,6 +20,7 @@ import {
   deleteManagerRequisition,
   listManagerRequisitions,
   setManagerRequisitionStatus,
+  setManagerRequisitionPosition,
   type ManagerRequisitionRow,
 } from "@/lib/requisitions.functions";
 import {
@@ -28,6 +29,7 @@ import {
   REQUISITION_CURRENCIES,
   REQUISITION_LOB_GROUPS,
   REQUISITION_PRIORITIES,
+  REQUISITION_POSITIONS,
   REQUISITION_REASONS,
   REQUISITION_SHIFTS,
   REQUISITION_WORK_SCHEDULES,
@@ -52,6 +54,8 @@ export const Route = createFileRoute("/_authenticated/requisitions")({
 });
 
 const emptyForm = {
+  position: "",
+  otherPosition: "",
   lobGroup: "NICARAGUA" as RequisitionLobGroup,
   countryCode: "NI",
   branch: "",
@@ -129,7 +133,7 @@ function RequisitionsPage() {
     return rows.filter((r) => {
       if (lobFilter !== "all" && r.lobGroup !== lobFilter) return false;
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      return !t || `${r.branch} ${r.lobGroup} ${r.trainingBranch} ${r.comments}`.toLowerCase().includes(t);
+      return !t || `${r.position ?? ""} ${r.branch} ${r.lobGroup} ${r.trainingBranch} ${r.comments}`.toLowerCase().includes(t);
     });
   }, [rows, lobFilter, statusFilter, q]);
 
@@ -158,6 +162,7 @@ function RequisitionsPage() {
     try {
       await create({
         data: {
+          position: form.position === "OTHER" ? form.otherPosition : form.position,
           lobGroup: form.lobGroup,
           countryCode: form.countryCode,
           branch: form.branch,
@@ -221,6 +226,8 @@ function RequisitionsPage() {
           <Plus className="h-4 w-4 text-primary" /> Nueva requisición
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Picker label="Posición" value={form.position} options={[...REQUISITION_POSITIONS.map((value) => ({ value, label: value })), { value: "OTHER", label: "Otra posición" }]} onChange={(v) => set("position", v)} />
+          {form.position === "OTHER" && <Field label="Nombre de la posición"><Input value={form.otherPosition} maxLength={200} onChange={(e) => set("otherPosition", e.target.value)} /></Field>}
           <Picker
             label="LOB"
             value={form.lobGroup}
@@ -363,6 +370,7 @@ function RequisitionsPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
+                <th className="p-3">Posición</th>
                 <th className="p-3">LOB / Sucursal</th>
                 <th className="p-3">Jornada</th>
                 <th className="p-3">Salario</th>
@@ -378,6 +386,7 @@ function RequisitionsPage() {
             <tbody className="divide-y">
               {visible.map((r) => (
                 <tr key={r.id} className={r.status === "CERRADA" ? "bg-muted/30 text-muted-foreground" : "align-top"}>
+                  <td className="p-3"><PositionEditor row={r} canManage={canManage} /></td>
                   <td className="p-3">
                     <span className="font-medium">{r.branch}</span>
                     <p className="text-xs text-muted-foreground">
@@ -423,4 +432,25 @@ function RequisitionsPage() {
       </div>
     </main>
   );
+}
+
+function PositionEditor({ row, canManage }: { row: ManagerRequisitionRow; canManage: boolean }) {
+  const save = useServerFn(setManagerRequisitionPosition);
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [position, setPosition] = useState(row.position ?? "");
+  const [saving, setSaving] = useState(false);
+  async function submitPosition() {
+    setSaving(true);
+    try {
+      await save({ data: { id: row.id, position } });
+      await qc.invalidateQueries({ queryKey: ["manager-requisitions"] });
+      setEditing(false);
+      toast.success("Posición guardada");
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setSaving(false); }
+  }
+  return <div className="min-w-40 space-y-2">
+    {editing ? <><Input aria-label={`Posición de ${row.branch}`} value={position} maxLength={200} onChange={(e) => setPosition(e.target.value)} /><Button size="sm" disabled={saving || !position.trim()} onClick={() => void submitPosition()}>Guardar posición</Button><Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>Cancelar</Button></> : <><p>{row.position || "Sin especificar"}</p>{canManage && <Button size="sm" variant="outline" onClick={() => { setPosition(row.position ?? ""); setEditing(true); }}>Cambiar posición</Button>}</>}
+  </div>;
 }

@@ -131,7 +131,7 @@ export async function readVacancies(filters: VacancyFilters, requestUrl: string)
     const rows = await readAll<ManagerRequisitionRecord>((from, to) =>
       db
         .from("manager_requisitions")
-        .select("id, lob_group, branch, shift, work_schedule, salary, currency, training_branch, training_schedule, contract_type, spots, priority, deadline, reason, status")
+        .select("id, position, lob_group, branch, shift, work_schedule, salary, currency, training_branch, training_schedule, contract_type, spots, priority, deadline, reason, status")
         .eq("status", "ABIERTA")
         .order("created_at")
         .order("id")

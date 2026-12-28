@@ -505,6 +505,13 @@
       "when": 1798490482741,
       "tag": "0071_manager_requisitions",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798498475337,
+      "tag": "0072_manager_requisition_position",
+      "breakpoints": true
     }
   ]
 }

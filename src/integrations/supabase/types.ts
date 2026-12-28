@@ -1833,6 +1833,7 @@ export type Database = {
           id: string
           lob_group: string
           location: string
+          position: string | null
           priority: string
           reason: string
           salary: number | null
@@ -1858,6 +1859,7 @@ export type Database = {
           id?: string
           lob_group?: string
           location?: string
+          position?: string | null
           priority?: string
           reason?: string
           salary?: number | null
@@ -1882,6 +1884,7 @@ export type Database = {
           id?: string
           lob_group?: string
           location?: string
+          position?: string | null
           priority?: string
           reason?: string
           salary?: number | null

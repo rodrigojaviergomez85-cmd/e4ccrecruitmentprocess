@@ -3,6 +3,7 @@
  * Recruitment fills it. Pure rules only — no database access — so the screen,
  * the server function and the tests all check the same conditions.
  */
+import { z } from "zod";
 import { ONSITE_BRANCHES } from "./branches";
 import { TIME_OPTIONS, fmt12 } from "./schedule";
 
@@ -32,6 +33,10 @@ export const COUNTRY_LABELS: Record<string, string> = {
   MX: "México",
   CO: "Colombia",
 };
+
+export const requisitionPositionSchema = z.string().trim().min(1, "Indica la posición.").max(200);
+
+export const REQUISITION_POSITIONS = ["AGENTE DE VENTAS Y ATENCION AL CLIENTE", "Gerente", "Mantenimiento"] as const;
 
 export const REQUISITION_SHIFTS = ["FULL TIME", "PART TIME"] as const;
 export const REQUISITION_WORK_SCHEDULES = ["Jornada AM", "Jornada PM", "Horarios Rotativos"] as const;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ONLINE_FIXED } from "./agreements/constants";
 
 import { canonicalBranchName } from "./branches";
 import { REQUISITION_LOB_GROUPS } from "./requisitions";
@@ -39,6 +40,7 @@ export function parseVacancyQuery(params: URLSearchParams): VacancyFilters | nul
 
 export type ManagerRequisitionRecord = {
   id: string;
+  position: string | null;
   lob_group: string;
   branch: string;
   shift: string;
@@ -58,6 +60,7 @@ export type ManagerRequisitionRecord = {
 export type AdmonVacancy = {
   id: string;
   area: "admon";
+  position: string | null;
   lob: string;
   branch: string;
   spots: number;
@@ -78,6 +81,7 @@ export function admonVacancy(row: ManagerRequisitionRecord): AdmonVacancy {
   return {
     id: row.id,
     area: "admon",
+    position: row.position?.trim() || null,
     lob: row.lob_group,
     branch: row.branch,
     spots: row.spots,
@@ -107,6 +111,8 @@ export type CoachSpotRecord = {
 export type CoachVacancy = {
   id: string;
   area: "coaches";
+  position: "Coaches";
+  trainingSchedule: string | null;
   lob: string;
   branch: string;
   spots: number;
@@ -122,13 +128,15 @@ export function coachVacancy(spot: CoachSpotRecord, requestUrl: string): CoachVa
   return {
     id: spot.id,
     area: "coaches",
+    position: "Coaches",
+    trainingSchedule: spot.group === "ONLINE" ? ONLINE_FIXED.training : null,
     lob: spot.group,
     branch: spot.branch,
     spots: 1,
     spotType: spot.spotType,
     waveStart: spot.waveStart,
     requestDate: spot.requestDate,
-    workSchedule: spot.agreedSchedule,
+    workSchedule: spot.group === "ONLINE" ? ONLINE_FIXED.classes : spot.agreedSchedule,
     applicationUrl: new URL(COACHES_APPLICATION_PATH, requestUrl).toString(),
   };
 }

@@ -11,6 +11,7 @@ import {
 
 const managerRow = {
   id: "req-admon-1",
+  position: "AGENTE DE VENTAS Y ATENCION AL CLIENTE",
   lob_group: "NICARAGUA",
   branch: "Las Américas",
   shift: "FULL TIME",
@@ -30,6 +31,23 @@ const managerRow = {
 };
 
 describe("Respond.io vacancy API", () => {
+  test("ADMON preserves specific and custom positions without guessing historical titles", () => {
+    for (const position of ["Gerente", "Mantenimiento", "Gerente de sucursal", "Atención al Cliente", "Agente de ventas"]) assert.equal(admonVacancy({ ...managerRow, position }).position, position);
+    assert.equal(admonVacancy({ ...managerRow, position: null }).position, null);
+  });
+  test("Online vacancies use the fixed class and training hours even when the saved hours are empty", () => {
+    for (const agreedSchedule of ["", "   ", "Lunes a viernes: 6:30 PM–9:35 PM"]) {
+      const vacancy = coachVacancy({ id: "online", group: "ONLINE", branch: "Online", waveStart: null, requestDate: null, spotType: "NEEDED", agreedSchedule }, "https://e4ccrecruitmentprocess.lovable.app");
+      assert.equal(vacancy.workSchedule, "Lunes a viernes, 6:30–9:35 p. m. (UTC-6)");
+      assert.equal(vacancy.trainingSchedule, "Lunes a viernes, 5:00–9:00 p. m. (UTC-6)");
+      assert.equal(vacancy.position, "Coaches");
+    }
+  });
+  test("Onsite vacancies retain the requisition hours and do not invent Training hours", () => {
+    const vacancy = coachVacancy({ id: "onsite", group: "NICARAGUA", branch: "Masaya", waveStart: null, requestDate: null, spotType: "NEEDED", agreedSchedule: "7:00 AM–11:10 AM" }, "https://e4ccrecruitmentprocess.lovable.app");
+    assert.equal(vacancy.workSchedule, "7:00 AM–11:10 AM");
+    assert.equal(vacancy.trainingSchedule, null);
+  });
   test("query filters are normalized and unsupported values are rejected", () => {
     assert.deepEqual(parseVacancyQuery(new URLSearchParams("area=admon&lob=nicaragua&branch=las%20americas")), {
       area: "admon",
@@ -44,6 +62,7 @@ describe("Respond.io vacancy API", () => {
     const vacancy = admonVacancy(managerRow);
     assert.equal(vacancy.applicationUrl, ADMON_APPLICATION_URL);
     assert.equal(vacancy.spots, 4);
+    assert.equal(vacancy.position, managerRow.position);
     assert.deepEqual(vacancy.salary, { amount: 600, currency: "USD" });
     assert.equal("comments" in vacancy, false);
     assert.equal("createdBy" in vacancy, false);
