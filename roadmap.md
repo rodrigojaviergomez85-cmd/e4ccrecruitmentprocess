@@ -128,6 +128,7 @@
 - [x] Requisiciones de ADMON: los gerentes de Operaciones y de Ventas las suben desde la pantalla Requisiciones con país, sucursal, lugar, jornada, salario, plaza fija/temporal, cupos, prioridad, fecha límite, motivo y Training; Reclutamiento las consulta. Crear, cerrar y eliminar comprobados en pantalla con una requisición de prueba ya eliminada.
 - [ ] Requisiciones: mostrar las condiciones del gerente durante la evaluación para que Reclutamiento las elija al llenar un cupo.
 - [x] Requisiciones ADMON: «Horario de Training» se elige con listas de inicio y fin (7:00 AM–10:00 PM, cada 5 minutos); 6 pruebas y selección en pantalla verificadas sin guardar registros.
+- [x] API Respond.io: `GET /api/public/vacancies` con token, requisiciones ADMON y cupos Coaches; ADMON solo devuelve Google Forms. Verificado con 4 requisiciones ADMON y 29 cupos Coaches, 52 pruebas.
 - [ ] Chelton: confirmar reapertura para Waiting List; ahora tiene Not Approved y resultado Not approved guardado, no cambiarlo sin confirmación.
 - [x] Ocultar botón Edit with Lovable.
 

@@ -50,6 +50,7 @@ import { Route as AuthenticatedEvaluationsApplicationIdRouteImport } from './rou
 import { Route as AuthenticatedSecondFilterIndexRouteImport } from './routes/_authenticated/second-filter.index'
 import { Route as AuthenticatedSecondFilterApplicationIdRouteImport } from './routes/_authenticated/second-filter.$applicationId'
 import { Route as ApiPublicSpeedTestRouteImport } from './routes/api/public/speed-test'
+import { Route as ApiPublicVacanciesRouteImport } from './routes/api/public/vacancies'
 import { Route as ApiPublicCronAdmonAgendaRouteImport } from './routes/api/public/cron/admon-agenda'
 import { Route as ApiPublicCronRemindersRouteImport } from './routes/api/public/cron/reminders'
 import { Route as ApiPublicSheetsInterviewsRouteImport } from './routes/api/public/sheets/interviews'
@@ -270,6 +271,11 @@ const ApiPublicSpeedTestRoute = ApiPublicSpeedTestRouteImport.update({
   path: '/api/public/speed-test',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicVacanciesRoute = ApiPublicVacanciesRouteImport.update({
+  id: '/api/public/vacancies',
+  path: '/api/public/vacancies',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicCronAdmonAgendaRoute =
   ApiPublicCronAdmonAgendaRouteImport.update({
     id: '/api/public/cron/admon-agenda',
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/evaluations/$applicationId': typeof AuthenticatedEvaluationsApplicationIdRoute
   '/second-filter/$applicationId': typeof AuthenticatedSecondFilterApplicationIdRoute
   '/api/public/speed-test': typeof ApiPublicSpeedTestRoute
+  '/api/public/vacancies': typeof ApiPublicVacanciesRoute
   '/admon/': typeof AuthenticatedAdmonIndexRoute
   '/evaluations/': typeof AuthenticatedEvaluationsIndexRoute
   '/second-filter/': typeof AuthenticatedSecondFilterIndexRoute
@@ -385,6 +392,7 @@ export interface FileRoutesByTo {
   '/evaluations/$applicationId': typeof AuthenticatedEvaluationsApplicationIdRoute
   '/second-filter/$applicationId': typeof AuthenticatedSecondFilterApplicationIdRoute
   '/api/public/speed-test': typeof ApiPublicSpeedTestRoute
+  '/api/public/vacancies': typeof ApiPublicVacanciesRoute
   '/admon': typeof AuthenticatedAdmonIndexRoute
   '/evaluations': typeof AuthenticatedEvaluationsIndexRoute
   '/second-filter': typeof AuthenticatedSecondFilterIndexRoute
@@ -434,6 +442,7 @@ export interface FileRoutesById {
   '/_authenticated/evaluations/$applicationId': typeof AuthenticatedEvaluationsApplicationIdRoute
   '/_authenticated/second-filter/$applicationId': typeof AuthenticatedSecondFilterApplicationIdRoute
   '/api/public/speed-test': typeof ApiPublicSpeedTestRoute
+  '/api/public/vacancies': typeof ApiPublicVacanciesRoute
   '/_authenticated/admon/': typeof AuthenticatedAdmonIndexRoute
   '/_authenticated/evaluations/': typeof AuthenticatedEvaluationsIndexRoute
   '/_authenticated/second-filter/': typeof AuthenticatedSecondFilterIndexRoute
@@ -483,6 +492,7 @@ export interface FileRouteTypes {
     | '/evaluations/$applicationId'
     | '/second-filter/$applicationId'
     | '/api/public/speed-test'
+    | '/api/public/vacancies'
     | '/admon/'
     | '/evaluations/'
     | '/second-filter/'
@@ -530,6 +540,7 @@ export interface FileRouteTypes {
     | '/evaluations/$applicationId'
     | '/second-filter/$applicationId'
     | '/api/public/speed-test'
+    | '/api/public/vacancies'
     | '/admon'
     | '/evaluations'
     | '/second-filter'
@@ -578,6 +589,7 @@ export interface FileRouteTypes {
     | '/_authenticated/evaluations/$applicationId'
     | '/_authenticated/second-filter/$applicationId'
     | '/api/public/speed-test'
+    | '/api/public/vacancies'
     | '/_authenticated/admon/'
     | '/_authenticated/evaluations/'
     | '/_authenticated/second-filter/'
@@ -606,6 +618,7 @@ export interface RootRouteChildren {
   RespondTokenRoute: typeof RespondTokenRoute
   ScheduleTokenRoute: typeof ScheduleTokenRoute
   ApiPublicSpeedTestRoute: typeof ApiPublicSpeedTestRoute
+  ApiPublicVacanciesRoute: typeof ApiPublicVacanciesRoute
   ApiPublicCronAdmonAgendaRoute: typeof ApiPublicCronAdmonAgendaRoute
   ApiPublicCronRemindersRoute: typeof ApiPublicCronRemindersRoute
   ApiPublicSheetsInterviewsRoute: typeof ApiPublicSheetsInterviewsRoute
@@ -902,6 +915,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicSpeedTestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/vacancies': {
+      id: '/api/public/vacancies'
+      path: '/api/public/vacancies'
+      fullPath: '/api/public/vacancies'
+      preLoaderRoute: typeof ApiPublicVacanciesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/admon-agenda': {
       id: '/api/public/cron/admon-agenda'
       path: '/api/public/cron/admon-agenda'
@@ -1025,6 +1045,7 @@ const rootRouteChildren: RootRouteChildren = {
   RespondTokenRoute: RespondTokenRoute,
   ScheduleTokenRoute: ScheduleTokenRoute,
   ApiPublicSpeedTestRoute: ApiPublicSpeedTestRoute,
+  ApiPublicVacanciesRoute: ApiPublicVacanciesRoute,
   ApiPublicCronAdmonAgendaRoute: ApiPublicCronAdmonAgendaRoute,
   ApiPublicCronRemindersRoute: ApiPublicCronRemindersRoute,
   ApiPublicSheetsInterviewsRoute: ApiPublicSheetsInterviewsRoute,
