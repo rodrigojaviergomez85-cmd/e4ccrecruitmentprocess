@@ -17,7 +17,7 @@ function setup(kind) {
   const row = { id: "interview", timer_owner_id: null, timer_active_user_id: null, timer_started_at: null, timer_ended_at: null, timer_last_seen_at: null, handle_seconds: 0 };
   const db = {
     from(table) {
-      assert.equal(table, kind === "manager" ? "manager_evaluations" : "interview_evaluations");
+      assert.equal(table, kind === "admon" ? "admon_candidates" : kind === "manager" ? "manager_evaluations" : "interview_evaluations");
       const filters = [];
       let values;
       const query = {
@@ -50,7 +50,8 @@ function setup(kind) {
   return { row, db, call, ageSegment };
 }
 
-for (const kind of ["recruitment", "manager"]) {
+const timerTable = (kind) => kind === "admon" ? "admon_candidates" : kind === "manager" ? "manager_evaluations" : "interview_evaluations";
+for (const kind of ["recruitment", "manager", "admon"]) {
   test(`${kind}: returning after ten minutes settles the abandoned gap exactly once`, async () => {
     const { row, db, call, ageSegment } = setup(kind);
     await call("startInterviewTimer", "A");
@@ -66,7 +67,7 @@ for (const kind of ["recruitment", "manager"]) {
     assert.equal(result.startedAt, row.timer_started_at);
     assert.equal(row.timer_owner_id, "A");
     assert.equal(row.timer_active_user_id, "B");
-    await stopInterviewTimer(db, kind === "manager" ? "manager_evaluations" : "interview_evaluations", row.id);
+    await stopInterviewTimer(db, timerTable(kind), row.id);
     assert.equal(row.handle_seconds, 420);
   });
   test(`${kind}: a heartbeat within ten minutes keeps the uninterrupted segment`, async () => {
@@ -89,7 +90,7 @@ for (const kind of ["recruitment", "manager"]) {
       await call("startInterviewTimer", "B");
       ageSegment(240);
       await call("heartbeatInterviewTimer", "B");
-      if (finish) await stopInterviewTimer(db, kind === "manager" ? "manager_evaluations" : "interview_evaluations", row.id);
+      if (finish) await stopInterviewTimer(db, timerTable(kind), row.id);
       else await call("pauseInterviewTimer", "B");
       assert.equal(row.handle_seconds, 360);
       assert.equal(row.timer_owner_id, "A");
@@ -124,4 +125,15 @@ for (const kind of ["recruitment", "manager"]) {
     assert.equal(result.startedAt, null);
     assert.equal(row.timer_started_at, null);
   });
+
+  for (const failRead of [false, true]) {
+    test(`${kind}: finish reports a ${failRead ? "read" : "save"} failure instead of silently succeeding`, async () => {
+      const query = {
+        select() { return this; }, eq() { return this; }, is() { return this; }, update() { return this; },
+        async maybeSingle() { return { data: { timer_started_at: new Date().toISOString(), handle_seconds: 120, timer_ended_at: null }, error: failRead ? { message: "read failed" } : null }; },
+        then(resolve, reject) { return Promise.resolve({ error: { message: "save failed" } }).then(resolve, reject); },
+      };
+      await assert.rejects(stopInterviewTimer({ from: () => query }, timerTable(kind), "interview"), failRead ? /Could not read/ : /Could not save/);
+    });
+  }
 }

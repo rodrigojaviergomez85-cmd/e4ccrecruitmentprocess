@@ -128,3 +128,5 @@
 - [ ] Requisiciones de gerentes: cupos por país/sucursal, jornada, salario, lugar y Training, plaza fija/temporal y selección durante evaluación. Espera confirmación de área: Coaches, ADMON o ambos.
 - [ ] Chelton: confirmar reapertura para Waiting List; ahora tiene Not Approved y resultado Not approved guardado, no cambiarlo sin confirmación.
 - [x] Ocultar botón Edit with Lovable.
+
+- [x] Project monitoring: corregir guardado del cronómetro Manager/ADMON; prueba del trigger real con datos temporales revertidos, exclusión Coaches TEST y 31 pruebas aprobadas.
