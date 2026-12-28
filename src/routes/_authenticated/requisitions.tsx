@@ -23,7 +23,6 @@ import {
   type ManagerRequisitionRow,
 } from "@/lib/requisitions.functions";
 import {
-  COUNTRY_LABELS,
   LOB_GROUP_COUNTRY,
   REQUISITION_CONTRACT_TYPES,
   REQUISITION_CURRENCIES,
@@ -32,7 +31,6 @@ import {
   REQUISITION_REASONS,
   REQUISITION_SHIFTS,
   requisitionBranches,
-  requisitionCountry,
   type RequisitionLobGroup,
 } from "@/lib/requisitions";
 
@@ -40,9 +38,9 @@ export const Route = createFileRoute("/_authenticated/requisitions")({
   head: () => ({
     meta: [
       { title: "E4CC — Requisiciones de gerentes" },
-      { name: "description", content: "Los gerentes registran cupos con país, sucursal, jornada, salario, plaza y Training." },
+      { name: "description", content: "Los gerentes registran cupos con LOB, sucursal, jornada, salario, plaza y Training." },
       { property: "og:title", content: "E4CC — Requisiciones de gerentes" },
-      { property: "og:description", content: "Cupos abiertos por país, sucursal, jornada, salario y tipo de plaza." },
+      { property: "og:description", content: "Cupos abiertos por LOB, sucursal, jornada, salario y tipo de plaza." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -54,7 +52,6 @@ const emptyForm = {
   lobGroup: "NICARAGUA" as RequisitionLobGroup,
   countryCode: "NI",
   branch: "",
-  location: "",
   shift: "FULL TIME",
   workSchedule: "",
   salary: "",
@@ -115,23 +112,22 @@ function RequisitionsPage() {
 
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [countryFilter, setCountryFilter] = useState("all");
+  const [lobFilter, setLobFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("ABIERTA");
   const [q, setQ] = useState("");
 
   const rows = data?.rows ?? [];
   const canManage = data?.canManage ?? false;
   const branches = requisitionBranches(form.lobGroup, form.countryCode);
-  const country = requisitionCountry(form.lobGroup, form.countryCode);
 
   const visible = useMemo(() => {
     const t = q.trim().toLowerCase();
     return rows.filter((r) => {
-      if (countryFilter !== "all" && r.countryCode !== countryFilter) return false;
+      if (lobFilter !== "all" && r.lobGroup !== lobFilter) return false;
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      return !t || `${r.branch} ${r.location} ${r.trainingBranch} ${r.comments}`.toLowerCase().includes(t);
+      return !t || `${r.branch} ${r.lobGroup} ${r.trainingBranch} ${r.comments}`.toLowerCase().includes(t);
     });
-  }, [rows, countryFilter, statusFilter, q]);
+  }, [rows, lobFilter, statusFilter, q]);
 
   const openCount = rows.filter((r) => r.status === "ABIERTA").length;
   const spotCount = rows.filter((r) => r.status === "ABIERTA").reduce((s, r) => s + r.spots, 0);
@@ -152,7 +148,7 @@ function RequisitionsPage() {
           lobGroup: form.lobGroup,
           countryCode: form.countryCode,
           branch: form.branch,
-          location: form.location,
+          location: "",
           shift: form.shift,
           workSchedule: form.workSchedule,
           salary: form.salary.trim() === "" ? null : Number(form.salary),
@@ -219,29 +215,23 @@ function RequisitionsPage() {
             onChange={(v) => pickLob(v as RequisitionLobGroup)}
           />
           <Picker
-            label="País"
-            value={country}
-            options={Object.entries(COUNTRY_LABELS).map(([value, label]) => ({ value, label }))}
-            onChange={(v) => setForm((f) => ({ ...f, countryCode: v, branch: "" }))}
-          />
-          <Picker
             label="Sucursal de trabajo"
             value={form.branch}
             options={branches.map((b) => ({ value: b, label: b }))}
             onChange={(v) => set("branch", v)}
           />
-          <Field label="Lugar o dirección">
-            <Input value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Ej. Carretera a Masaya km 12" />
-          </Field>
           <Picker
             label="Jornada"
             value={form.shift}
             options={REQUISITION_SHIFTS.map((s) => ({ value: s, label: s }))}
             onChange={(v) => set("shift", v)}
           />
-          <Field label="Horario de trabajo">
-            <Input value={form.workSchedule} onChange={(e) => set("workSchedule", e.target.value)} placeholder="Ej. 8:00 a 17:00" />
-          </Field>
+          <Picker
+            label="Horario de trabajo"
+            value={form.workSchedule}
+            options={["FULL TIME", "PART TIME", "WEEKENDS"].map((value) => ({ value, label: value }))}
+            onChange={(v) => set("workSchedule", v)}
+          />
           <div className="grid grid-cols-2 gap-2">
             <Field label="Salario">
               <Input type="number" min="0" step="0.01" value={form.salary} onChange={(e) => set("salary", e.target.value)} placeholder="0.00" />
@@ -308,10 +298,10 @@ function RequisitionsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <Picker
-            label="País"
-            value={countryFilter}
-            options={[{ value: "all", label: "Todos" }, ...Object.entries(COUNTRY_LABELS).map(([value, label]) => ({ value, label }))]}
-            onChange={setCountryFilter}
+            label="LOB"
+            value={lobFilter}
+            options={[{ value: "all", label: "Todas" }, ...REQUISITION_LOB_GROUPS.map((value) => ({ value, label: value }))]}
+            onChange={setLobFilter}
           />
           <Picker
             label="Estado"
@@ -320,7 +310,7 @@ function RequisitionsPage() {
             onChange={setStatusFilter}
           />
           <Field label="Buscar">
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sucursal, lugar, comentario" className="w-56" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sucursal, LOB, comentario" className="w-56" />
           </Field>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -339,8 +329,7 @@ function RequisitionsPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
-                <th className="p-3">País / Sucursal</th>
-                <th className="p-3">Lugar</th>
+                <th className="p-3">LOB / Sucursal</th>
                 <th className="p-3">Jornada</th>
                 <th className="p-3">Salario</th>
                 <th className="p-3">Plaza</th>
@@ -358,10 +347,9 @@ function RequisitionsPage() {
                   <td className="p-3">
                     <span className="font-medium">{r.branch}</span>
                     <p className="text-xs text-muted-foreground">
-                      {COUNTRY_LABELS[r.countryCode] ?? r.countryCode} · {r.lobGroup}
+                      {r.lobGroup}
                     </p>
                   </td>
-                  <td className="p-3">{r.location || "—"}</td>
                   <td className="p-3 whitespace-nowrap">
                     {r.shift}
                     {r.workSchedule && <p className="text-xs text-muted-foreground">{r.workSchedule}</p>}
