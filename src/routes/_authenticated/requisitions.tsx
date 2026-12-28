@@ -30,6 +30,7 @@ import {
   REQUISITION_PRIORITIES,
   REQUISITION_REASONS,
   REQUISITION_SHIFTS,
+  REQUISITION_WORK_SCHEDULES,
   requisitionBranches,
   type RequisitionLobGroup,
 } from "@/lib/requisitions";
@@ -229,7 +230,7 @@ function RequisitionsPage() {
           <Picker
             label="Horario de trabajo"
             value={form.workSchedule}
-            options={["FULL TIME", "PART TIME", "WEEKENDS"].map((value) => ({ value, label: value }))}
+            options={REQUISITION_WORK_SCHEDULES.map((value) => ({ value, label: value }))}
             onChange={(v) => set("workSchedule", v)}
           />
           <div className="grid grid-cols-2 gap-2">

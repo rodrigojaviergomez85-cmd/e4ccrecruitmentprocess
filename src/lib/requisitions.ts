@@ -33,6 +33,7 @@ export const COUNTRY_LABELS: Record<string, string> = {
 };
 
 export const REQUISITION_SHIFTS = ["FULL TIME", "PART TIME"] as const;
+export const REQUISITION_WORK_SCHEDULES = ["Jornada AM", "Jornada PM", "Horarios Rotativos"] as const;
 export const REQUISITION_CONTRACT_TYPES = ["PLAZA FIJA", "TEMPORAL"] as const;
 export const REQUISITION_PRIORITIES = ["ALTA", "MEDIA", "BAJA"] as const;
 export const REQUISITION_REASONS = ["REEMPLAZO", "CRECIMIENTO", "NUEVA PLAZA"] as const;
