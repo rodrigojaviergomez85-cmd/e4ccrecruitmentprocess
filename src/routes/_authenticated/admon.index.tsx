@@ -35,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/admon/")({
   head: () => ({
     meta: [
       { title: "E4CC — Contratación ADMON" },
-      { name: "description", content: "Gestión regional de contratación ADMON: overview, agenda, pipeline, validaciones, Training y candidatos." },
+      { name: "description", content: "Gestión regional de contratación ADMON: overview, agenda, pipeline, validaciones, Training, candidatos y requisiciones." },
       { property: "og:title", content: "E4CC — Contratación ADMON" },
       { property: "og:description", content: "Proceso de contratación ADMON en un solo lugar." },
       { property: "og:type", content: "website" },
@@ -112,13 +112,16 @@ function AdmonBoard() {
         )}
       </header>
 
-      <nav aria-label="Secciones de Contratación ADMON" className="flex gap-1 overflow-x-auto border-b">
+      <nav aria-label="Secciones de Contratación ADMON" className="flex flex-wrap gap-1 border-b">
         {tabs.map((t) => (
           <button key={t.key} type="button" aria-current={tab === t.key ? "page" : undefined} onClick={() => set({ tab: t.key, page: undefined, f: undefined, q: undefined, sort: undefined })}
             className={cn("-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors", tab === t.key ? "border-primary text-navy" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {t.label}
           </button>
         ))}
+        <Link to="/requisitions" className="-mb-px shrink-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          Requisiciones
+        </Link>
       </nav>
 
       {fullStaff && data && <NoShowBanner alerts={noShowAlerts(data.candidates)} names={names} now={now}
