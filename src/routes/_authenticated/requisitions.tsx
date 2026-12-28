@@ -32,8 +32,10 @@ import {
   REQUISITION_SHIFTS,
   REQUISITION_WORK_SCHEDULES,
   requisitionBranches,
+  requisitionTrainingSchedule,
   type RequisitionLobGroup,
 } from "@/lib/requisitions";
+import { TIME_OPTIONS, fmt12 } from "@/lib/schedule";
 
 export const Route = createFileRoute("/_authenticated/requisitions")({
   head: () => ({
@@ -58,7 +60,8 @@ const emptyForm = {
   salary: "",
   currency: "USD",
   trainingBranch: "",
-  trainingSchedule: "",
+  trainingStart: "",
+  trainingEnd: "",
   contractType: "PLAZA FIJA",
   spots: "1",
   priority: "MEDIA",
@@ -141,7 +144,16 @@ function RequisitionsPage() {
     setForm((f) => ({ ...f, lobGroup: group, countryCode: LOB_GROUP_COUNTRY[group] ?? f.countryCode, branch: "" }));
   }
 
+  function pickTrainingStart(start: string) {
+    setForm((f) => ({ ...f, trainingStart: start, trainingEnd: f.trainingEnd > start ? f.trainingEnd : "" }));
+  }
+
   async function submit() {
+    const trainingSchedule = requisitionTrainingSchedule(form.trainingStart, form.trainingEnd);
+    if (trainingSchedule === null) {
+      toast.error("Selecciona inicio y fin de Training; la hora de fin debe ser posterior al inicio.");
+      return;
+    }
     setSaving(true);
     try {
       await create({
@@ -155,7 +167,7 @@ function RequisitionsPage() {
           salary: form.salary.trim() === "" ? null : Number(form.salary),
           currency: form.currency,
           trainingBranch: form.trainingBranch,
-          trainingSchedule: form.trainingSchedule,
+          trainingSchedule,
           contractType: form.contractType,
           spots: Number(form.spots),
           priority: form.priority,
@@ -251,7 +263,28 @@ function RequisitionsPage() {
             onChange={(v) => set("trainingBranch", v)}
           />
           <Field label="Horario de Training">
-            <Input value={form.trainingSchedule} onChange={(e) => set("trainingSchedule", e.target.value)} placeholder="Ej. 9:00 a 13:00" />
+            <div className="grid grid-cols-2 gap-2">
+              <Select value={form.trainingStart} onValueChange={pickTrainingStart}>
+                <SelectTrigger aria-label="Hora de inicio de Training">
+                  <SelectValue placeholder="Inicio" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIME_OPTIONS.map((t) => (
+                    <SelectItem key={t} value={t}>{fmt12(t)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={form.trainingEnd} onValueChange={(v) => set("trainingEnd", v)}>
+                <SelectTrigger aria-label="Hora de fin de Training">
+                  <SelectValue placeholder="Fin" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIME_OPTIONS.filter((t) => !form.trainingStart || t > form.trainingStart).map((t) => (
+                    <SelectItem key={t} value={t}>{fmt12(t)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </Field>
           <Picker
             label="Tipo de plaza"

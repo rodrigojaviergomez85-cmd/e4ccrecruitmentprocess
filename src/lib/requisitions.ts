@@ -4,6 +4,7 @@
  * the server function and the tests all check the same conditions.
  */
 import { ONSITE_BRANCHES } from "./branches";
+import { TIME_OPTIONS, fmt12 } from "./schedule";
 
 export const REQUISITION_AREAS = ["coaches", "admon"] as const;
 export type RequisitionArea = (typeof REQUISITION_AREAS)[number];
@@ -58,6 +59,13 @@ export function requisitionCountry(lobGroup: string, countryCode: string) {
 export function requisitionBranches(lobGroup: string, countryCode: string): string[] {
   if (lobGroup === "ONLINE") return ["Online"];
   return ONSITE_BRANCHES[requisitionCountry(lobGroup, countryCode)] ?? [];
+}
+
+/** Training hours are picked from the shared time lists; an empty pair means not specified. */
+export function requisitionTrainingSchedule(start: string, end: string): string | null {
+  if (!start && !end) return "";
+  if (!TIME_OPTIONS.includes(start) || !TIME_OPTIONS.includes(end) || end <= start) return null;
+  return `${fmt12(start)} - ${fmt12(end)}`;
 }
 
 const PRIORITY_RANK: Record<string, number> = { ALTA: 0, MEDIA: 1, BAJA: 2 };

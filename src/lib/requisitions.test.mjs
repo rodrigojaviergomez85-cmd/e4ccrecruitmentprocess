@@ -7,6 +7,7 @@ import {
   managerRequisitionProblem,
   requisitionBranches,
   requisitionCountry,
+  requisitionTrainingSchedule,
   sortManagerRequisitions,
 } from "./requisitions.ts";
 
@@ -53,6 +54,14 @@ describe("Manager requisitions rules", () => {
     assert.equal(managerRequisitionProblem({ ...complete, spots: 2.5 }), "Pon al menos un cupo.");
     assert.equal(managerRequisitionProblem({ ...complete, currency: "EUR" }), "Elige la moneda del salario.");
     assert.equal(managerRequisitionProblem({ ...complete, branch: "  " }), "Elige la sucursal de trabajo.");
+  });
+
+  test("Training hours come from selected start and end times", () => {
+    assert.equal(requisitionTrainingSchedule("", ""), "");
+    assert.equal(requisitionTrainingSchedule("08:00", "17:00"), "8:00 AM - 5:00 PM");
+    assert.equal(requisitionTrainingSchedule("08:00", ""), null);
+    assert.equal(requisitionTrainingSchedule("17:00", "08:00"), null);
+    assert.equal(requisitionTrainingSchedule("25:00", "17:00"), null);
   });
 
   test("open requisitions come first, then priority, then the closest deadline", () => {
