@@ -71,6 +71,18 @@ export function schedulingUrl(token: string): string {
   return `${baseUrl()}/schedule/${token}`;
 }
 
+/** A confirmation link only for candidates whose existing scheduling page can self-manage. */
+export async function preparationRescheduleUrl(applicationId: string): Promise<string | null> {
+  try {
+    const ctx = await candidateContext(applicationId);
+    if (!ctx.eligible) return null;
+    return schedulingUrl(await issueSchedulingToken(applicationId));
+  } catch (error) {
+    console.error("Could not create the interview reschedule link.", error);
+    return null;
+  }
+}
+
 /** Resolves a raw token to its application, or throws. Reveals nothing else. */
 export async function resolveToken(token: string) {
   const client = await db();
@@ -624,6 +636,7 @@ async function notifyNativePreparation(appointmentId: string) {
     timezone: details.candidate_timezone,
     modality: progress?.work_modality === "onsite" ? "onsite" : "online",
     resumeUploaded: Boolean(progress?.resume_path),
+    rescheduleUrl: await preparationRescheduleUrl(details.application_id),
   });
   const claim = await client
     .from("native_booking_notifications")

@@ -401,12 +401,15 @@ async function applyBookingEffects(db: any, p: { applicationId: string; appointm
           new Intl.DateTimeFormat("en-US", { timeZone: p.invitee.timezone ?? "UTC", ...o }).format(new Date(p.event.start_time));
         const { buildPreparationEmail } = await import("./candidate-emails");
         const { sendEmail } = await import("./notify.server");
+        const { preparationRescheduleUrl } = await import("./scheduling.server");
+        const rescheduleUrl = await preparationRescheduleUrl(p.applicationId);
         const message = buildPreparationEmail({
           fullName: candidate.full_name,
           interviewDate: formatter({ weekday: "long", year: "numeric", month: "long", day: "numeric" }),
           interviewTime: formatter({ hour: "numeric", minute: "2-digit" }),
           timezone: p.invitee.timezone ?? "UTC",
           modality: progress?.work_modality === "onsite" ? "onsite" : "online",
+          rescheduleUrl,
         });
         const delivery = await sendEmail({ to: candidate.email, ...message, candidateName: candidate.full_name, result: "preparation" });
         await db.from("candidate_emails").insert({

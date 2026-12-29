@@ -535,12 +535,15 @@ export const resendPreparationEmail = createServerFn({ method: "POST" })
         new Date(appointment.starts_at),
       );
     const { buildPreparationEmail } = await import("./candidate-emails");
+    const { preparationRescheduleUrl } = await import("./scheduling.server");
+    const rescheduleUrl = await preparationRescheduleUrl(data.applicationId);
     const message = buildPreparationEmail({
       fullName: app.full_name,
       interviewDate: format({ weekday: "long", year: "numeric", month: "long", day: "numeric" }),
       interviewTime: format({ hour: "numeric", minute: "2-digit" }),
       timezone,
       modality: progress?.work_modality === "onsite" ? "onsite" : "online",
+      rescheduleUrl,
     });
     const { sendEmail } = await import("./notify.server");
     const delivery = await sendEmail({ to: app.email, ...message });

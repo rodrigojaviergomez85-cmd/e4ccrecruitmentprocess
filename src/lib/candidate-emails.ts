@@ -14,8 +14,16 @@ export function buildPreparationEmail(input: {
   modality: "online" | "onsite";
   /** False for candidates booked by phone, who never uploaded a resume. */
   resumeUploaded?: boolean;
+  /** Personal manage link; phone-call bookings instead reply to the email. */
+  rescheduleUrl?: string | null;
 }) {
   const firstName = input.fullName.trim().split(/\s+/)[0] || input.fullName.trim();
+  const reschedule = section(
+    "Need to Reschedule?",
+    input.rescheduleUrl
+      ? `<p>If you need another time, open your personal link, cancel the current interview, and choose a new available time:</p><p><a href="${escapeHtml(input.rescheduleUrl)}">Reschedule your interview</a></p>`
+      : `<p>If you need another time, please reply to this email as soon as possible. Our Recruitment Team will help you choose a new available time.</p>`,
+  );
   const sampleClassUrl =
     input.modality === "online" ? RETAKE_LINKS.sampleClassOnline : RETAKE_LINKS.sampleClassOnsite;
   const subject = "Your E4CC Interview Is Confirmed — Preparation Steps";
@@ -29,6 +37,7 @@ export function buildPreparationEmail(input: {
         <li><strong>Timezone:</strong> ${escapeHtml(input.timezone)}</li>
         <li><strong>Zoom Link:</strong> <a href="${RETAKE_LINKS.zoom}">${RETAKE_LINKS.zoom}</a></li>
       </ul><p>Please connect five to ten minutes before your scheduled time.</p>`)}
+      ${reschedule}
       ${section("Steps to Complete Before Your Interview", `
         <p><strong>1. Device Requirement</strong><br/>You must attend using a laptop or desktop computer with a working camera and microphone. Mobile phones are not allowed.</p>
         <p><strong>2. Complete the Grammar Test</strong><br/>Please complete the mandatory 12-minute Grammar Test before your interview:<br/><a href="${RETAKE_LINKS.grammarTest}">${RETAKE_LINKS.grammarTest}</a><br/>If you receive a TestGorilla email, please also check your Spam or Junk folder.</p>
