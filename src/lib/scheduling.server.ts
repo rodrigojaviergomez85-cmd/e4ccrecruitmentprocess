@@ -1,6 +1,9 @@
 import { BOOKING_WINDOW_HOURS, reminderSchedule, withinBookingWindow } from "./booking-rules";
 import { CALL_BOOKING_NOTE } from "./call-booking";
 import { reminderRowStatus } from "./email-status";
+import { GRAMMAR_PAGE_PATH } from "./grammar";
+import { claimPreparationDelivery, deliverPreparationOnce } from "./preparation-delivery.server";
+import type { SendResult } from "./notify.server";
 /** Server-only scheduling core: settings, slots, tokens, booking, notifications. */
 import {
   ACTIVE_APPOINTMENT_STATUSES,
@@ -605,20 +608,10 @@ export async function assertBookingReady(applicationId: string) {
   return ctx;
 }
 
-async function notifyNativePreparation(appointmentId: string) {
+export async function notifyNativePreparation(appointmentId: string): Promise<SendResult> {
   const client = await db();
   const details = await appointmentDetails(appointmentId);
-  if (!details?.application) return;
-  const { data: last } = await client
-    .from("candidate_emails")
-    .select("status")
-    .eq("application_id", details.application_id)
-    .eq("kind", "preparation")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { alreadyRequested } = await import("./email-status");
-  if (alreadyRequested(last?.status)) return;
+  if (!details?.application) return { ok: false, status: "skipped", detail: "Interview not found." };
   const { data: progress } = await client
     .from("recruitment_progress")
     .select("work_modality, resume_path")
@@ -637,37 +630,39 @@ async function notifyNativePreparation(appointmentId: string) {
     modality: progress?.work_modality === "onsite" ? "onsite" : "online",
     resumeUploaded: Boolean(progress?.resume_path),
     rescheduleUrl: await preparationRescheduleUrl(details.application_id),
+    grammarUrl: `${baseUrl()}${GRAMMAR_PAGE_PATH}`,
+    meetingLink: details.meeting_link,
   });
-  const claim = await client
-    .from("native_booking_notifications")
-    .insert({ appointment_id: appointmentId });
-  if (claim.error) return;
-  const delivery = await sendEmail({
-    to: details.application.email,
-    ...message,
-    candidateName: details.application.full_name,
-    result: "preparation",
+  const delivery = await deliverPreparationOnce({
+    appointmentId,
+    claim: (id) => claimPreparationDelivery(client, id),
+    send: () => sendEmail({
+      to: details.application!.email,
+      ...message,
+      candidateName: details.application!.full_name,
+      result: "preparation",
+    }),
+    record: async (result) => {
+      const { error: claimError } = await client.from("native_booking_notifications")
+        .update({ status: result.status }).eq("appointment_id", appointmentId);
+      if (claimError) throw new Error("Could not record interview confirmation status.");
+      const { error: logError } = await client.from("candidate_emails").insert({
+        application_id: details.application_id,
+        kind: "preparation",
+        to_email: details.application!.email,
+        subject: message.subject,
+        body: message.html,
+        status: result.status,
+        http_status: result.httpStatus ?? null,
+        response_message: result.detail,
+        error_message: result.ok ? null : result.detail,
+      });
+      if (logError) throw new Error("Could not record interview confirmation email.");
+    },
   });
-  await client
-    .from("native_booking_notifications")
-    .update({ status: delivery.status })
-    .eq("appointment_id", appointmentId);
-  await client
-    .from("candidate_emails")
-    .insert({
-      application_id: details.application_id,
-      kind: "preparation",
-      to_email: details.application.email,
-      subject: message.subject,
-      body: message.html,
-      status:
-        delivery.status === "accepted"
-          ? "accepted"
-          : delivery.status === "sent"
-            ? "sent"
-            : "failed",
-      http_status: delivery.httpStatus ?? null,
-      response_message: delivery.detail,
-      error_message: delivery.ok ? null : delivery.detail,
-    });
+  if (delivery) return delivery;
+  const { data: existing } = await client.from("native_booking_notifications")
+    .select("status").eq("appointment_id", appointmentId).maybeSingle();
+  const status = existing?.status === "sent" ? "sent" : existing?.status === "accepted" ? "accepted" : "skipped";
+  return { ok: status !== "skipped", status, detail: "Already requested for this interview; not sent again.", httpStatus: null };
 }

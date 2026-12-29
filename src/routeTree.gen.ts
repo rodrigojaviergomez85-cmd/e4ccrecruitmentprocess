@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as ApplyRouteImport } from './routes/apply'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ChangePasswordRouteImport } from './routes/change-password'
+import { Route as GrammarRouteImport } from './routes/grammar'
 import { Route as InterviewConfirmedRouteImport } from './routes/interview-confirmed'
 import { Route as MisReferidosRouteImport } from './routes/mis-referidos'
 import { Route as ReferirRouteImport } from './routes/referir'
@@ -79,6 +80,11 @@ const AuthRoute = AuthRouteImport.update({
 const ChangePasswordRoute = ChangePasswordRouteImport.update({
   id: '/change-password',
   path: '/change-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GrammarRoute = GrammarRouteImport.update({
+  id: '/grammar',
+  path: '/grammar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InterviewConfirmedRoute = InterviewConfirmedRouteImport.update({
@@ -311,6 +317,7 @@ export interface FileRoutesByFullPath {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRouteWithChildren
   '/change-password': typeof ChangePasswordRoute
+  '/grammar': typeof GrammarRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
   '/referir': typeof ReferirRoute
@@ -359,6 +366,7 @@ export interface FileRoutesByTo {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRouteWithChildren
   '/change-password': typeof ChangePasswordRoute
+  '/grammar': typeof GrammarRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
   '/referir': typeof ReferirRoute
@@ -409,6 +417,7 @@ export interface FileRoutesById {
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRouteWithChildren
   '/change-password': typeof ChangePasswordRoute
+  '/grammar': typeof GrammarRoute
   '/interview-confirmed': typeof InterviewConfirmedRoute
   '/mis-referidos': typeof MisReferidosRoute
   '/referir': typeof ReferirRoute
@@ -459,6 +468,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/change-password'
+    | '/grammar'
     | '/interview-confirmed'
     | '/mis-referidos'
     | '/referir'
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/change-password'
+    | '/grammar'
     | '/interview-confirmed'
     | '/mis-referidos'
     | '/referir'
@@ -556,6 +567,7 @@ export interface FileRouteTypes {
     | '/apply'
     | '/auth'
     | '/change-password'
+    | '/grammar'
     | '/interview-confirmed'
     | '/mis-referidos'
     | '/referir'
@@ -606,6 +618,7 @@ export interface RootRouteChildren {
   ApplyRoute: typeof ApplyRoute
   AuthRoute: typeof AuthRouteWithChildren
   ChangePasswordRoute: typeof ChangePasswordRoute
+  GrammarRoute: typeof GrammarRoute
   InterviewConfirmedRoute: typeof InterviewConfirmedRoute
   MisReferidosRoute: typeof MisReferidosRoute
   ReferirRoute: typeof ReferirRoute
@@ -661,6 +674,13 @@ declare module '@tanstack/react-router' {
       path: '/change-password'
       fullPath: '/change-password'
       preLoaderRoute: typeof ChangePasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/grammar': {
+      id: '/grammar'
+      path: '/grammar'
+      fullPath: '/grammar'
+      preLoaderRoute: typeof GrammarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/interview-confirmed': {
@@ -1033,6 +1053,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApplyRoute: ApplyRoute,
   AuthRoute: AuthRouteWithChildren,
   ChangePasswordRoute: ChangePasswordRoute,
+  GrammarRoute: GrammarRoute,
   InterviewConfirmedRoute: InterviewConfirmedRoute,
   MisReferidosRoute: MisReferidosRoute,
   ReferirRoute: ReferirRoute,

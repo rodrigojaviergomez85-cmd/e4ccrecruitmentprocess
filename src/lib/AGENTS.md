@@ -34,3 +34,5 @@
 - ADMON managers consult Training and Validations through `canViewAdmonOnboarding`; hired candidates and failed-polygraph history are visible in shared candidate access, while `canManageAdmonOnboarding` gates editing controls and writes retain `requireAdmonStaff(..., true)`. Why: visibility must not grant managers new editing or email powers.
 
 - Manager requisitions (`/requisitions`) are ADMON-only: `canManageManagerRequisitions` (admin, operations_manager, technical_interviewer) gates create/close/delete in `requisitions.functions.ts` over a service_role-only table, and `restrictedPathAllowed` lets ADMON-only accounts open that one path. Why: only ADMON managers state their own cupos, and Recruitment must read the same conditions without editing them.
+
+- Coaches preparation confirmations share `notifyNativePreparation` and an atomic appointment-keyed claim in `native_booking_notifications`; only failed/skipped rows can be reclaimed, never requesting/accepted/sent. Why: a new appointment must not be blocked by an old email, and booking, Calendly and retry paths must not send duplicates.

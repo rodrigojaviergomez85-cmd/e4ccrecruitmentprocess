@@ -5,6 +5,7 @@ export const CALENDLY_SCHEDULE_URL = "https://calendly.com/teachingjobs4callcent
 export type FollowUpKind = "retake" | "not_approved" | "approved" | "final_filter";
 import type { FinalFilterDetails } from "./evaluations";
 import { formatRetakeSlot, normalizeRetakeTime } from "./retake-agenda";
+import { GRAMMAR_PAGE_PATH } from "./grammar";
 
 export function buildPreparationEmail(input: {
   fullName: string;
@@ -16,7 +17,12 @@ export function buildPreparationEmail(input: {
   resumeUploaded?: boolean;
   /** Personal manage link; phone-call bookings instead reply to the email. */
   rescheduleUrl?: string | null;
+  /** Absolute URL for email readers; callers use the app’s configured origin. */
+  grammarUrl?: string;
+  meetingLink?: string | null;
 }) {
+  const grammarUrl = input.grammarUrl ?? `https://e4ccrecruitmentprocess.lovable.app${GRAMMAR_PAGE_PATH}`;
+  const zoom = input.meetingLink?.startsWith("https://") ? input.meetingLink : RETAKE_LINKS.zoom;
   const firstName = input.fullName.trim().split(/\s+/)[0] || input.fullName.trim();
   const reschedule = section(
     "Need to Reschedule?",
@@ -30,20 +36,20 @@ export function buildPreparationEmail(input: {
   const html = `
     <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2937;line-height:1.55">
       <p>Dear ${escapeHtml(firstName)},</p>
-      <p>Your LIVE ZOOM INTERVIEW with the E4CC Recruitment Team has been successfully scheduled.</p>
+      <p>Thank you for applying! Your LIVE ZOOM INTERVIEW with the E4CC Recruitment Team has been scheduled for the date and time below.</p>
       ${section("Interview Details", `<ul>
         <li><strong>Date:</strong> ${escapeHtml(input.interviewDate)}</li>
         <li><strong>Time:</strong> ${escapeHtml(input.interviewTime)}</li>
         <li><strong>Timezone:</strong> ${escapeHtml(input.timezone)}</li>
-        <li><strong>Zoom Link:</strong> <a href="${RETAKE_LINKS.zoom}">${RETAKE_LINKS.zoom}</a></li>
+        <li><strong>Zoom Link:</strong> <a href="${escapeHtml(zoom)}">Join your Zoom interview</a></li>
       </ul><p>Please connect five to ten minutes before your scheduled time.</p>`)}
       ${reschedule}
       ${section("Steps to Complete Before Your Interview", `
-        <p><strong>1. Device Requirement</strong><br/>You must attend using a laptop or desktop computer with a working camera and microphone. Mobile phones are not allowed.</p>
-        <p><strong>2. Complete the Grammar Test</strong><br/>Please complete the mandatory 12-minute Grammar Test before your interview:<br/><a href="${RETAKE_LINKS.grammarTest}">${RETAKE_LINKS.grammarTest}</a><br/>If you receive a TestGorilla email, please also check your Spam or Junk folder.</p>
-        <p><strong>3. Review Grammar Tenses</strong><br/>Review the E4CC grammar material before your interview:<br/><a href="${RETAKE_LINKS.grammarTopicsGettingStarted}">${RETAKE_LINKS.grammarTopicsGettingStarted}</a><br/>During your interview, you may be asked to explain grammar tenses and verbs as if you were teaching a class.</p>
-        <p><strong>4. Prepare a Sample Class</strong><br/><a href="${sampleClassUrl}">${input.modality === "online" ? "Online" : "Onsite"} Candidate Preparation Video</a><br/>Please be ready to teach a short sample class during your interview.</p>
-        <p><strong>5. Resume and References</strong><br/>${input.resumeUploaded === false ? "Please have your updated resume ready to share" : "Please make sure your uploaded resume is updated"} and have valid work references available for your recent positions.</p>
+        <p><strong>1. Device Requirement</strong><br/>Join using a laptop or desktop computer with a working camera and microphone. Mobile phones are not allowed.</p>
+        <p><strong>2. Take Your Grammar Test</strong><br/>Remember to complete the mandatory <a href="${RETAKE_LINKS.grammarTest}">Grammar Test</a> before your interview (approximately 12 minutes). Check your Spam or Junk folder for any TestGorilla email.</p>
+        <p><strong>3. Review Grammar</strong><br/>Please <a href="${escapeHtml(grammarUrl)}">click here to review E4CC Grammar Tenses</a>. Practice explaining tenses and verbs clearly, as if teaching a class.</p>
+        <p><strong>4. Prepare a Sample Class</strong><br/>Watch the <a href="${sampleClassUrl}">${input.modality === "online" ? "Online" : "Onsite"} preparation video</a> and get ready to teach a short sample class.</p>
+        <p>${input.resumeUploaded === false ? "Have your updated resume ready to share" : "Make sure your uploaded resume is updated"}, along with valid work references.</p>
       `)}
       <p>We look forward to meeting you!</p>
       <p>Best regards,<br/>E4CC Recruitment Team</p>
