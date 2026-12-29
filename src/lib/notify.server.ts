@@ -8,8 +8,12 @@ export type SendResult = {
   httpStatus?: number | null;
 };
 
+/** Temporary safety gate for TEST PHASE 3; remove only after both recipients confirm delivery. */
+const TRAINING_NOTICE_SINGLE_EMAIL_TEMPORARILY_DISABLED = true;
+
 /** One email with copies needs the Make scenario to map "cc"; until that is confirmed (TRAINING_NOTICE_SINGLE_EMAIL_READY=true) each person gets their own email so nobody is dropped. */
 export function singleEmailWithCopiesReady(): boolean {
+  if (TRAINING_NOTICE_SINGLE_EMAIL_TEMPORARILY_DISABLED) return false;
   return !process.env["MAKE_RECRUITMENT_WEBHOOK_URL"] || process.env["TRAINING_NOTICE_SINGLE_EMAIL_READY"] === "true";
 }
 
