@@ -20,6 +20,7 @@ import {
   setStaffCountries,
   upsertCountry,
 } from "@/lib/admin.functions";
+import { testNomi4Connection, type Nomi4ConnectionTestResult } from "@/lib/nomi4.functions";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -48,6 +49,7 @@ function SettingsPage() {
   const createCity = useServerFn(addCity);
   const toggleCity = useServerFn(setCityActive);
   const saveStaffCountries = useServerFn(setStaffCountries);
+  const runNomi4Test = useServerFn(testNomi4Connection);
 
   const countriesQuery = useQuery({ queryKey: ["admin-countries"], queryFn: () => loadCountries() });
   const staffQuery = useQuery({ queryKey: ["admin-staff-countries"], queryFn: () => loadStaff() });
@@ -55,6 +57,8 @@ function SettingsPage() {
   const [newCountry, setNewCountry] = useState({ code: "", name: "", dial_code: "", flag: "" });
   const [newCity, setNewCity] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [nomi4Result, setNomi4Result] = useState<Nomi4ConnectionTestResult | null>(null);
+  const [nomi4RequestError, setNomi4RequestError] = useState<string | null>(null);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["admin-countries"] });
@@ -82,6 +86,22 @@ function SettingsPage() {
     },
     onError: (error: unknown) =>
       toast.error(error instanceof Error ? error.message : "Could not save country"),
+  });
+
+  const nomi4Mutation = useMutation({
+    mutationFn: () => runNomi4Test(),
+    onMutate: () => {
+      setNomi4RequestError(null);
+    },
+    onSuccess: (result) => {
+      setNomi4Result(result);
+    },
+    onError: (error: unknown) => {
+      setNomi4Result(null);
+      setNomi4RequestError(
+        error instanceof Error ? error.message : "No se pudo probar la conexión con Nóminas.",
+      );
+    },
   });
 
   const isError = countriesQuery.error ?? staffQuery.error;
@@ -277,6 +297,96 @@ function SettingsPage() {
               </div>
             </div>
           ))}
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Conexión con Nóminas</h2>
+              <p className="text-sm text-muted-foreground">
+                Verifica la conexión de solo lectura con los catálogos de Nóminas (Nomi4).
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => nomi4Mutation.mutate()}
+              disabled={nomi4Mutation.isPending}
+            >
+              {nomi4Mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Probar conexión
+            </Button>
+          </div>
+
+          {nomi4RequestError && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              <span>{nomi4RequestError}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => nomi4Mutation.mutate()}
+                disabled={nomi4Mutation.isPending}
+              >
+                Reintentar
+              </Button>
+            </div>
+          )}
+
+          {nomi4Result && !nomi4Result.connected && (
+            <div
+              className={
+                nomi4Result.configured
+                  ? "flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                  : "rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground"
+              }
+            >
+              <span>{nomi4Result.message}</span>
+              {nomi4Result.configured && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => nomi4Mutation.mutate()}
+                  disabled={nomi4Mutation.isPending}
+                >
+                  Reintentar
+                </Button>
+              )}
+            </div>
+          )}
+
+          {nomi4Result?.connected && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-medium text-foreground">Conectado</span>
+                <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+                  {nomi4Result.ambiente === "QA" ? "Pruebas (QA)" : "Producción"}
+                </span>
+                <span className="text-muted-foreground">
+                  · {nomi4Result.totalPaises} {nomi4Result.totalPaises === 1 ? "país" : "países"}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {nomi4Result.paises.map((pais) => (
+                  <div key={pais.nombre} className="rounded-xl border border-border p-3">
+                    <p className="text-sm font-medium">
+                      {pais.nombre}{" "}
+                      {pais.simboloMoneda && (
+                        <span className="text-muted-foreground">({pais.simboloMoneda})</span>
+                      )}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {pais.conceptosBono.length > 0
+                        ? pais.conceptosBono.join(" · ")
+                        : "Sin conceptos de bono"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </main>
