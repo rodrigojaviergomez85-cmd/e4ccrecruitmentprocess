@@ -1,16 +1,29 @@
 import { test, expect } from "bun:test";
 import { operationsHiringDetails } from "./admon.ts";
-import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, noticeSchedule, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
+import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, noticeSchedule, singleNoticeEnvelope, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
 
 const generalistas = ["rrhh@e4ccglobal.com", "rh.nicaragua@e4ccglobal.com", "Hellen.Garcia@e4ccglobal.com"];
 const fixed = ["glenda.cortez@e4ccglobal.com", "morena.lemus@e4ccglobal.com", "kennia.vasquez@e4ccglobal.com"];
 
 test("ADMON El Salvador and Nicaragua copy Christian Orellana; Guatemala copies Steven Cruz", () => {
-  expect(admonCountryCc("EL SALVADOR")).toBe("christian.orellana@e4ccglobal.com");
-  expect(admonCountryCc("Nicaragua")).toBe("christian.orellana@e4ccglobal.com");
-  expect(admonCountryCc("GUATEMALA")).toBe("steven.cruz@e4ccglobal.com");
-  expect(admonCountryCc("")).toBe(null);
-  expect(admonCountryCc("HONDURAS")).toBe(null);
+  expect(admonCountryCc("EL SALVADOR")).toEqual(["christian.orellana@e4ccglobal.com"]);
+  expect(admonCountryCc("Nicaragua")).toEqual(["christian.orellana@e4ccglobal.com"]);
+  expect(admonCountryCc("GUATEMALA")).toEqual(["steven.cruz@e4ccglobal.com"]);
+  expect(admonCountryCc("")).toEqual([]);
+  expect(admonCountryCc("HONDURAS")).toEqual([]);
+});
+
+test("ADMON Online copies Natali Baños and Jonathan Martinez, not the country leads", () => {
+  const r = trainingNoticeRecipients({ scope: "admon", country: "Online", generalistas });
+  expect(r.cc).toEqual([...fixed, "natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglobal.com"]);
+  expect(trainingNoticeRecipients({ scope: "coach", country: "Online", generalistas }).cc).toEqual(fixed);
+});
+
+test("the single email sends to Generalistas with everyone else copied, and always has a recipient", () => {
+  const r = trainingNoticeRecipients({ scope: "admon", country: "ONLINE", generalistas });
+  const people = [...r.to.map((email) => ({ email, role: "to" })), ...r.cc.map((email) => ({ email, role: "cc" }))];
+  expect(singleNoticeEnvelope(people)).toEqual(r);
+  expect(singleNoticeEnvelope([{ email: "Steven.Cruz@e4ccglobal.com", role: "cc" }])).toEqual({ to: ["steven.cruz@e4ccglobal.com"], cc: [] });
 });
 
 test("ADMON notice goes to every Generalista with Glenda, Morena, Kennia and the country lead copied", () => {

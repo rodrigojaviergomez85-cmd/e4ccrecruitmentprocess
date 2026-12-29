@@ -138,3 +138,4 @@
 
 - [x] API vacantes: horarios fijos Online y posición específica ADMON; API y opciones en pantalla verificados, clasificación histórica manual sin inventar plazas.
 - [x] Requisiciones ADMON: asignar la posición vacía; las cuatro abiertas quedaron Agente de Ventas y Atención al Cliente, guardado desde la pantalla y comprobado en la base.
+- [ ] Aviso de pase a Training en un solo correo con copias: el código está listo y apagado; espera que el escenario de Make acepte el campo de copia (o la decisión de Kenia en la tarjeta «Copias en Make») para activarlo. ADMON Online ya copia a Natali Baños y Jonathan Martinez.

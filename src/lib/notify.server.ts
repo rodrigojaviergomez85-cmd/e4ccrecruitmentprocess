@@ -8,6 +8,11 @@ export type SendResult = {
   httpStatus?: number | null;
 };
 
+/** One email with copies needs the Make scenario to map "cc"; until that is confirmed (TRAINING_NOTICE_SINGLE_EMAIL_READY=true) each person gets their own email so nobody is dropped. */
+export function singleEmailWithCopiesReady(): boolean {
+  return !process.env["MAKE_RECRUITMENT_WEBHOOK_URL"] || process.env["TRAINING_NOTICE_SINGLE_EMAIL_READY"] === "true";
+}
+
 export function emailConfigured(): boolean {
   return Boolean(process.env["MAKE_RECRUITMENT_WEBHOOK_URL"] ?? process.env["RESEND_API_KEY"]);
 }
@@ -22,7 +27,8 @@ export function whatsappConfigured(): boolean {
  * returned to the browser. Resend stays as a fallback when Make is not set.
  */
 async function sendViaMake(opts: {
-  to: string;
+  to: string | string[];
+  cc?: string[];
   subject: string;
   html: string;
   candidateName?: string;
@@ -36,7 +42,9 @@ async function sendViaMake(opts: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        to: opts.to,
+        // Several recipients travel as "a; b" plus arrays; the scenario must map cc for copies to be delivered.
+        to: Array.isArray(opts.to) ? opts.to.join("; ") : opts.to,
+        ...(Array.isArray(opts.to) || opts.cc?.length ? { cc: (opts.cc ?? []).join("; "), to_list: Array.isArray(opts.to) ? opts.to : [opts.to], cc_list: opts.cc ?? [] } : {}),
         candidate_name: opts.candidateName ?? "",
         result: opts.result ?? "notification",
         subject: opts.subject,
@@ -63,7 +71,8 @@ async function sendViaMake(opts: {
 }
 
 export async function sendEmail(opts: {
-  to: string;
+  to: string | string[];
+  cc?: string[];
   subject: string;
   html: string;
   candidateName?: string;
@@ -81,7 +90,7 @@ export async function sendEmail(opts: {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [opts.to], subject: opts.subject, html: opts.html }),
+      body: JSON.stringify({ from, to: Array.isArray(opts.to) ? opts.to : [opts.to], ...(opts.cc?.length ? { cc: opts.cc } : {}), subject: opts.subject, html: opts.html }),
     });
     const text = (await res.text()).slice(0, 500);
     if (!res.ok) return { ok: false, status: "failed", detail: `email ${res.status}: ${text}` };

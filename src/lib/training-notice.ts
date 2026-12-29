@@ -6,16 +6,18 @@ export type NoticeScope = "coach" | "admon";
 export const NOTICE_ALWAYS_CC = ["glenda.cortez@e4ccglobal.com", "morena.lemus@e4ccglobal.com", "kennia.vasquez@e4ccglobal.com"] as const;
 const ADMON_SV_NI = "christian.orellana@e4ccglobal.com";
 const ADMON_GT = "steven.cruz@e4ccglobal.com";
+const ADMON_ONLINE = ["natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglobal.com"];
 
 const fold = (v: string | null | undefined) => (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
 const clean = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 
-/** ADMON copies the Operations lead of the country: El Salvador and Nicaragua, or Guatemala; other countries add nobody. */
-export function admonCountryCc(country: string | null | undefined): string | null {
+/** ADMON copies the Operations lead of the country: El Salvador and Nicaragua, or Guatemala; Online copies Natali Baños and Jonathan Martinez; other countries add nobody. */
+export function admonCountryCc(country: string | null | undefined): string[] {
   const c = fold(country);
-  if (c === "EL SALVADOR" || c === "SV" || c === "NICARAGUA" || c === "NI") return ADMON_SV_NI;
-  if (c === "GUATEMALA" || c === "GT") return ADMON_GT;
-  return null;
+  if (c === "EL SALVADOR" || c === "SV" || c === "NICARAGUA" || c === "NI") return [ADMON_SV_NI];
+  if (c === "GUATEMALA" || c === "GT") return [ADMON_GT];
+  if (c === "ONLINE") return ADMON_ONLINE;
+  return [];
 }
 
 export type NoticeRecipients = { to: string[]; cc: string[] };
@@ -23,9 +25,16 @@ export type NoticeRecipients = { to: string[]; cc: string[] };
 /** Generalistas receive it; the fixed copies plus the country lead (ADMON) or the candidate's Country Manager (Coaches) are copied. Nobody appears twice. */
 export function trainingNoticeRecipients(o: { scope: NoticeScope; country: string | null | undefined; generalistas: (string | null | undefined)[]; managerEmail?: string | null | undefined }): NoticeRecipients {
   const to = [...new Set(o.generalistas.map(clean).filter(Boolean))];
-  const extra = o.scope === "admon" ? admonCountryCc(o.country) : clean(o.managerEmail);
-  const cc = [...new Set([...NOTICE_ALWAYS_CC, extra].map(clean).filter(Boolean))].filter((e) => !to.includes(e));
+  const extra = o.scope === "admon" ? admonCountryCc(o.country) : [o.managerEmail];
+  const cc = [...new Set([...NOTICE_ALWAYS_CC, ...extra].map(clean).filter(Boolean))].filter((e) => !to.includes(e));
   return { to, cc };
+}
+
+/** One email for everyone still owed the notice: Generalistas in "to", the rest copied; with no Generalista left, the copied people become "to" so the email always has a recipient. */
+export function singleNoticeEnvelope(people: { email: string; role: string }[]): NoticeRecipients {
+  const to = people.filter((p) => p.role === "to").map((p) => clean(p.email));
+  const cc = people.filter((p) => p.role !== "to").map((p) => clean(p.email));
+  return to.length ? { to, cc } : { to: cc, cc: [] };
 }
 
 export function trainingNoticeKey(scope: NoticeScope, subjectId: string, email: string) {
