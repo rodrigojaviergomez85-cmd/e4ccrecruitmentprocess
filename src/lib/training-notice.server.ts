@@ -1,5 +1,5 @@
 /** Server-only: sends the internal "passed to Training" notice once per person and candidate. */
-import { buildTrainingNoticeEmail, noticeSchedule, singleNoticeEnvelope, trainingNoticeKey, trainingNoticeRecipients, type NoticeRecipients, type NoticeScope } from "./training-notice";
+import { admonNoticePlace, buildTrainingNoticeEmail, noticeSchedule, singleNoticeEnvelope, trainingNoticeKey, trainingNoticeRecipients, type NoticeRecipients, type NoticeScope } from "./training-notice";
 
 export type TrainingNoticeResult = { status: "accepted" | "partial" | "failed" | "blocked" | "skipped"; requested: number; detail: string };
 
@@ -57,13 +57,16 @@ export async function requestTrainingNotice(opts: { scope: NoticeScope; subjectI
   let message: { subject: string; html: string };
   let name: string;
   if (opts.scope === "admon") {
-    const { data: c, error } = await db.from("admon_candidates").select("id, full_name, position, country, branch, stage, technical_decision, operations").eq("id", opts.subjectId).single();
+    const { data: c, error } = await db.from("admon_candidates").select("id, full_name, position, country, branch, stage, technical_decision, operations, operations_interviewer").eq("id", opts.subjectId).single();
     if (error || !c) throw new Error("Candidato no encontrado.");
     if (c.stage !== "hired" || c.technical_decision !== "Pasa") return { status: "skipped", requested: 0, detail: "El candidato aún no aprueba el tercer filtro." };
+    const { data: opsStaff } = c.operations_interviewer ? await db.from("staff_profiles").select("email, active").eq("user_id", c.operations_interviewer).maybeSingle() : { data: null };
+    const opsEmail = opsStaff?.active === false ? null : (opsStaff?.email ?? null);
     const { canonicalAdmonPosition, operationsHiringDetails } = await import("./admon");
+    const place = admonNoticePlace({ country: c.country, branch: c.branch, interviewerEmail: opsEmail });
     name = c.full_name;
-    recipients = trainingNoticeRecipients({ scope: "admon", country: c.country, generalistas });
-    message = buildTrainingNoticeEmail({ scope: "admon", fullName: c.full_name, position: canonicalAdmonPosition(c.position), country: c.country, branch: c.branch, ...operationsHiringDetails(c.operations), recipients });
+    recipients = trainingNoticeRecipients({ scope: "admon", country: c.country, branch: c.branch, generalistas, managerEmail: opsEmail });
+    message = buildTrainingNoticeEmail({ scope: "admon", fullName: c.full_name, position: canonicalAdmonPosition(c.position), lob: place.lob, country: place.country, branch: c.branch, ...operationsHiringDetails(c.operations), recipients });
   } else {
     const { data: app, error } = await db.from("applications").select("id, full_name, country, status, assigned_manager_id").eq("id", opts.subjectId).single();
     if (error || !app) throw new Error("Candidate not found.");

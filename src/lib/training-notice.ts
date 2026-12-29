@@ -11,21 +11,37 @@ const ADMON_ONLINE = ["natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglob
 const fold = (v: string | null | undefined) => (v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
 const clean = (v: string | null | undefined) => (v ?? "").trim().toLowerCase();
 
-/** ADMON copies the Operations lead of the country: El Salvador and Nicaragua, or Guatemala; Online copies Natali Baños and Jonathan Martinez; other countries add nobody. */
-export function admonCountryCc(country: string | null | undefined): string[] {
+/** An ADMON candidate is Online when country or branch says Online, or when Natali Baños or Jonathan Martinez evaluated the second filter. */
+export function isAdmonOnline(o: { country?: string | null | undefined; branch?: string | null | undefined; interviewerEmail?: string | null | undefined }): boolean {
+  if (fold(o.country) === "ONLINE" || fold(o.branch) === "ONLINE") return true;
+  const email = clean(o.interviewerEmail);
+  return Boolean(email && ADMON_ONLINE.includes(email));
+}
+
+/** Derives the LOB and country shown in the ADMON notice so Online candidates always show LOB = ONLINE without repeating ONLINE as country. */
+export function admonNoticePlace(o: { country?: string | null | undefined; branch?: string | null | undefined; interviewerEmail?: string | null | undefined }): { lob: string; country: string } {
+  const rawCountry = (o.country ?? "").trim();
+  if (isAdmonOnline(o)) return { lob: "ONLINE", country: fold(rawCountry) === "ONLINE" ? "" : rawCountry };
+  return { lob: rawCountry, country: rawCountry };
+}
+
+/** ADMON copies Natali Baños and Jonathan Martinez for Online (by country, branch or interviewer), or the Operations lead for El Salvador/Nicaragua or Guatemala. */
+export function admonCountryCc(country: string | null | undefined, extra?: { branch?: string | null | undefined; interviewerEmail?: string | null | undefined }): string[] {
+  if (isAdmonOnline({ country, branch: extra?.branch, interviewerEmail: extra?.interviewerEmail })) return ADMON_ONLINE;
   const c = fold(country);
   if (c === "EL SALVADOR" || c === "SV" || c === "NICARAGUA" || c === "NI") return [ADMON_SV_NI];
   if (c === "GUATEMALA" || c === "GT") return [ADMON_GT];
-  if (c === "ONLINE") return ADMON_ONLINE;
+  const email = clean(extra?.interviewerEmail);
+  if (email === ADMON_SV_NI || email === ADMON_GT) return [email];
   return [];
 }
 
 export type NoticeRecipients = { to: string[]; cc: string[] };
 
 /** Generalistas receive it; the fixed copies plus the country lead (ADMON) or the candidate's Country Manager (Coaches) are copied. Nobody appears twice. */
-export function trainingNoticeRecipients(o: { scope: NoticeScope; country: string | null | undefined; generalistas: (string | null | undefined)[]; managerEmail?: string | null | undefined }): NoticeRecipients {
+export function trainingNoticeRecipients(o: { scope: NoticeScope; country: string | null | undefined; branch?: string | null | undefined; generalistas: (string | null | undefined)[]; managerEmail?: string | null | undefined }): NoticeRecipients {
   const to = [...new Set(o.generalistas.map(clean).filter(Boolean))];
-  const extra = o.scope === "admon" ? admonCountryCc(o.country) : [o.managerEmail];
+  const extra = o.scope === "admon" ? admonCountryCc(o.country, { branch: o.branch, interviewerEmail: o.managerEmail }) : [o.managerEmail];
   const cc = [...new Set([...NOTICE_ALWAYS_CC, ...extra].map(clean).filter(Boolean))].filter((e) => !to.includes(e));
   return { to, cc };
 }
@@ -99,6 +115,7 @@ export function buildTrainingNoticeEmail(o: TrainingNoticeDetails) {
     : [
         ["Nombre completo", o.fullName],
         ["Puesto", o.position ?? ""],
+        ["LOB", o.lob ?? ""],
         ["País", o.country],
         ["Sucursal", o.branch],
         ["Tipo de plaza", o.contractType ?? ""],
@@ -107,7 +124,9 @@ export function buildTrainingNoticeEmail(o: TrainingNoticeDetails) {
         ["Otros detalles", o.details ?? ""],
       ];
   const prefix = o.testLabel ? `${o.testLabel} — ` : "";
-  const place = [area, o.country].filter(Boolean).join(" · ");
+  const place = o.scope === "admon"
+    ? [area, o.lob, o.country && fold(o.country) !== fold(o.lob) ? o.country : ""].filter(Boolean).join(" · ")
+    : [area, o.country].filter(Boolean).join(" · ");
   const list = (label: string, emails: string[]) => (emails.length ? `<p style="margin:0 0 4px;color:#555;font-size:12px"><strong>${label}:</strong> ${emails.map(escapeHtml).join(", ")}</p>` : "");
   return {
     // ADMON still has the polygraph ahead, so its notice never says the candidate is already in Training.

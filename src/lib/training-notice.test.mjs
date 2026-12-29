@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { operationsHiringDetails } from "./admon.ts";
-import { admonCountryCc, buildTrainingNoticeEmail, noticeDate, noticeSchedule, singleNoticeEnvelope, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
+import { admonCountryCc, admonNoticePlace, buildTrainingNoticeEmail, noticeDate, noticeSchedule, singleNoticeEnvelope, trainingNoticeBlocked, trainingNoticeKey, trainingNoticeRecipients } from "./training-notice.ts";
 
 const generalistas = ["rrhh@e4ccglobal.com", "rh.nicaragua@e4ccglobal.com", "Hellen.Garcia@e4ccglobal.com"];
 const fixed = ["glenda.cortez@e4ccglobal.com", "morena.lemus@e4ccglobal.com", "kennia.vasquez@e4ccglobal.com"];
@@ -17,6 +17,31 @@ test("ADMON Online copies Natali Baños and Jonathan Martinez, not the country l
   const r = trainingNoticeRecipients({ scope: "admon", country: "Online", generalistas });
   expect(r.cc).toEqual([...fixed, "natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglobal.com"]);
   expect(trainingNoticeRecipients({ scope: "coach", country: "Online", generalistas }).cc).toEqual(fixed);
+});
+
+test("ADMON approved by Natali Baños or Jonathan Martinez copies both and sets LOB to ONLINE even when country is blank or onsite", () => {
+  const blank = trainingNoticeRecipients({ scope: "admon", country: "", branch: "", generalistas, managerEmail: "Natali.Banos@e4ccglobal.com" });
+  expect(blank.cc).toEqual([...fixed, "natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglobal.com"]);
+  const blankPlace = admonNoticePlace({ country: "", branch: "", interviewerEmail: "natali.banos@e4ccglobal.com" });
+  expect(blankPlace).toEqual({ lob: "ONLINE", country: "" });
+  const blankMail = buildTrainingNoticeEmail({ scope: "admon", fullName: "Irma Díaz", position: "AGENTE DE VENTAS Y ATENCION AL CLIENTE", ...blankPlace, branch: "", recipients: blank });
+  expect(blankMail.subject).toBe("E4CC — Listo(a) para polígrafo: Irma Díaz (ADMON · ONLINE)");
+  expect(blankMail.html).toContain(">LOB<");
+  expect(blankMail.html).toContain("<strong>ONLINE</strong>");
+  expect(blankMail.html).toContain("natali.banos@e4ccglobal.com");
+  expect(blankMail.html).toContain("jonathan.martinez@e4ccglobal.com");
+
+  const withCountry = trainingNoticeRecipients({ scope: "admon", country: "EL SALVADOR", branch: "", generalistas, managerEmail: "jonathan.martinez@e4ccglobal.com" });
+  expect(withCountry.cc).toEqual([...fixed, "natali.banos@e4ccglobal.com", "jonathan.martinez@e4ccglobal.com"]);
+  const withCountryPlace = admonNoticePlace({ country: "EL SALVADOR", branch: "", interviewerEmail: "jonathan.martinez@e4ccglobal.com" });
+  expect(withCountryPlace).toEqual({ lob: "ONLINE", country: "EL SALVADOR" });
+  const withCountryMail = buildTrainingNoticeEmail({ scope: "admon", fullName: "Irma Díaz", position: "AGENTE DE VENTAS Y ATENCION AL CLIENTE", ...withCountryPlace, branch: "", recipients: withCountry });
+  expect(withCountryMail.subject).toBe("E4CC — Listo(a) para polígrafo: Irma Díaz (ADMON · ONLINE · EL SALVADOR)");
+  expect(withCountryMail.html).toContain(">LOB<");
+  expect(withCountryMail.html).toContain(">País<");
+  expect(withCountryMail.html).toContain("<strong>EL SALVADOR</strong>");
+
+  expect(admonNoticePlace({ country: "ONLINE", branch: "", interviewerEmail: null })).toEqual({ lob: "ONLINE", country: "" });
 });
 
 test("the single email sends to Generalistas with everyone else copied, and always has a recipient", () => {
