@@ -137,3 +137,4 @@
 - [x] Requisiciones ADMON: sin dirección ni país; LOB determina sucursales y Horario de trabajo permite FULL TIME / PART TIME / WEEKENDS. Selección comprobada en pantalla sin guardar registros.
 
 - [x] API vacantes: horarios fijos Online y posición específica ADMON; API y opciones en pantalla verificados, clasificación histórica manual sin inventar plazas.
+- [x] Requisiciones ADMON: asignar la posición vacía; las cuatro abiertas quedaron Agente de Ventas y Atención al Cliente, guardado desde la pantalla y comprobado en la base.
