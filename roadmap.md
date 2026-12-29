@@ -138,4 +138,4 @@
 
 - [x] API vacantes: horarios fijos Online y posición específica ADMON; API y opciones en pantalla verificados, clasificación histórica manual sin inventar plazas.
 - [x] Requisiciones ADMON: asignar la posición vacía; las cuatro abiertas quedaron Agente de Ventas y Atención al Cliente, guardado desde la pantalla y comprobado en la base.
-- [ ] Aviso de pase a Training en un solo correo con copias: el código está listo y apagado. Kenia ajustará ella misma Make (mapear `cc` del webhook a «Cc recipients» en Outlook) y avisará; entonces se activa TRAINING_NOTICE_SINGLE_EMAIL_READY=true. ADMON Online ya copia a Natali Baños y Jonathan Martinez.
+- [x] Aviso de pase a Training en un solo correo con copias: Kenia actualizó Make y se activó TRAINING_NOTICE_SINGLE_EMAIL_READY=true. Prueba TEST PHASE 2 solo a Kennia aceptada por Make (200) con para y copia. Falta que Kennia confirme la línea Cc en su correo y publicar. ADMON Online ya copia a Natali Baños y Jonathan Martinez.
