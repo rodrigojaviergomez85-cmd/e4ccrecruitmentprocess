@@ -26,7 +26,14 @@ export function whatsappConfigured(): boolean {
  * The webhook URL lives only in the server environment and is never logged or
  * returned to the browser. Resend stays as a fallback when Make is not set.
  */
-async function sendViaMake(opts: {
+export type MakeEmailRecipient = { address: string };
+
+/** Make's Microsoft 365 Outlook module expects Cc as an array of { address } objects. */
+export function makeRecipientList(emails: string[]): MakeEmailRecipient[] {
+  return emails.map((address) => ({ address }));
+}
+
+type EmailOptions = {
   to: string | string[];
   cc?: string[];
   subject: string;
@@ -34,28 +41,42 @@ async function sendViaMake(opts: {
   candidateName?: string;
   result?: string;
   attachment?: { url: string; name: string };
-}): Promise<SendResult | null> {
+};
+
+/** One primary To; every other recipient travels in Cc as { address } objects. */
+export function buildMakeEmailPayload(opts: EmailOptions) {
+  const toList = Array.isArray(opts.to) ? opts.to : [opts.to];
+  const primary = toList[0] ?? "";
+  const ccList = [...new Set([...toList.slice(1), ...(opts.cc ?? [])])];
+  const hasCopies = toList.length > 1 || (opts.cc?.length ?? 0) > 0;
+  return {
+    to: primary,
+    ...(hasCopies ? {
+      cc: makeRecipientList(ccList),
+      to_list: [primary],
+      cc_list: ccList,
+    } : {}),
+    candidate_name: opts.candidateName ?? "",
+    result: opts.result ?? "notification",
+    subject: opts.subject,
+    html_body: opts.html,
+    // Make routes on this field with mutually exclusive filters:
+    // "standard" -> existing Outlook module; "with_attachment" -> download PDF, then Outlook with attachment.
+    route: opts.attachment ? "with_attachment" : "standard",
+    has_attachment: Boolean(opts.attachment),
+    attachment_url: opts.attachment?.url ?? "",
+    attachment_name: opts.attachment?.name ?? "",
+  };
+}
+
+async function sendViaMake(opts: EmailOptions): Promise<SendResult | null> {
   const url = process.env["MAKE_RECRUITMENT_WEBHOOK_URL"];
   if (!url) return null;
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        // Several recipients travel as "a; b" plus arrays; the scenario must map cc for copies to be delivered.
-        to: Array.isArray(opts.to) ? opts.to.join("; ") : opts.to,
-        ...(Array.isArray(opts.to) || opts.cc?.length ? { cc: (opts.cc ?? []).join("; "), to_list: Array.isArray(opts.to) ? opts.to : [opts.to], cc_list: opts.cc ?? [] } : {}),
-        candidate_name: opts.candidateName ?? "",
-        result: opts.result ?? "notification",
-        subject: opts.subject,
-        html_body: opts.html,
-        // Make routes on this field with mutually exclusive filters:
-        // "standard" -> existing Outlook module; "with_attachment" -> download PDF, then Outlook with attachment.
-        route: opts.attachment ? "with_attachment" : "standard",
-        has_attachment: Boolean(opts.attachment),
-        attachment_url: opts.attachment?.url ?? "",
-        attachment_name: opts.attachment?.name ?? "",
-      }),
+      body: JSON.stringify(buildMakeEmailPayload(opts)),
     });
     const text = (await res.text()).slice(0, 300);
     if (!res.ok) return { ok: false, status: "failed", detail: `mail relay ${res.status}: ${text}`, httpStatus: res.status };
@@ -70,15 +91,7 @@ async function sendViaMake(opts: {
   }
 }
 
-export async function sendEmail(opts: {
-  to: string | string[];
-  cc?: string[];
-  subject: string;
-  html: string;
-  candidateName?: string;
-  result?: string;
-  attachment?: { url: string; name: string };
-}): Promise<SendResult> {
+export async function sendEmail(opts: EmailOptions): Promise<SendResult> {
   const viaMake = await sendViaMake(opts);
   if (viaMake) return viaMake;
   // Never send an attachment-required email through a path that would drop the file.
