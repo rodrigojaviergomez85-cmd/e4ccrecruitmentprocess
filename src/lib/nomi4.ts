@@ -1,7 +1,19 @@
 /** Pure Nomi4 payroll API schemas, error translations, and catalog summaries. */
 import { z } from "zod";
 
-export type Nomi4Ambiente = "QA" | "PROD";
+export const NOMI4_AMBIENTES = ["QA", "SANDBOX", "PROD"] as const;
+export type Nomi4Ambiente = (typeof NOMI4_AMBIENTES)[number];
+const ambienteSchema = z.enum(NOMI4_AMBIENTES);
+
+/** Every environment other than PROD is a test environment. */
+export function isNomi4TestAmbiente(ambiente: Nomi4Ambiente): boolean {
+  return ambiente !== "PROD";
+}
+
+export function nomi4AmbienteLabel(ambiente: Nomi4Ambiente): string {
+  if (ambiente === "PROD") return "Producción";
+  return ambiente === "SANDBOX" ? "Pruebas (Sandbox)" : "Pruebas (QA)";
+}
 
 export type Nomi4ErrorCode =
   | "NO_CONFIGURADO"
@@ -11,7 +23,12 @@ export type Nomi4ErrorCode =
   | "ERROR_INTERNO"
   | "TIEMPO_AGOTADO"
   | "SIN_CONEXION"
-  | "RESPUESTA_INESPERADA";
+  | "RESPUESTA_INESPERADA"
+  | "DATOS_INCOMPLETOS"
+  | "ESTADO_NO_PERMITE"
+  | "FICHA_YA_CREADA"
+  | "PREFICHA_NO_EXISTE"
+  | "SOLICITUD_INVALIDA";
 
 export const NOMI4_ERROR_MESSAGES: Record<Nomi4ErrorCode, string> = {
   NO_CONFIGURADO: "Falta configurar la conexión con Nóminas",
@@ -22,6 +39,11 @@ export const NOMI4_ERROR_MESSAGES: Record<Nomi4ErrorCode, string> = {
   TIEMPO_AGOTADO: "Nóminas tardó demasiado en responder. Intenta de nuevo.",
   SIN_CONEXION: "No se pudo conectar con Nóminas.",
   RESPUESTA_INESPERADA: "Nóminas respondió en un formato no esperado.",
+  DATOS_INCOMPLETOS: "Faltan datos o hay valores que no son válidos. Revisa lo marcado.",
+  ESTADO_NO_PERMITE: "Esta información ya fue enviada y no se puede cambiar.",
+  FICHA_YA_CREADA: "Esta persona ya tiene ficha en Nóminas.",
+  PREFICHA_NO_EXISTE: "No encontramos este registro en Nóminas.",
+  SOLICITUD_INVALIDA: "No pudimos procesar la solicitud. Intenta de nuevo o escríbenos.",
 };
 
 const KNOWN_ERROR_CODES = new Set<string>(Object.keys(NOMI4_ERROR_MESSAGES));
@@ -55,7 +77,7 @@ export const nomi4ErrorResponseSchema = z.object({
 
 export const nomi4CatalogosResponseSchema = z.object({
   success: z.literal(true),
-  ambiente: z.enum(["QA", "PROD"]),
+  ambiente: ambienteSchema,
   version: z.number(),
   data: z.object({
     paises: z.array(
@@ -127,5 +149,59 @@ export function summarizeNomi4Catalogs(raw: unknown): Nomi4CatalogSummaryResult 
     ambiente: parsed.data.ambiente,
     totalPaises: paises.length,
     paises,
+  };
+}
+
+const incompleteList = z.array(z.string().trim().min(1).max(80)).max(100).catch([]);
+
+/** Keeps only the two validated lists of a DATOS_INCOMPLETOS reply; nothing else leaves the response. */
+export function parseNomi4Incomplete(raw: unknown): { campos: string[]; documentos: string[] } {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const nested = source["data"] && typeof source["data"] === "object" ? (source["data"] as Record<string, unknown>) : {};
+  return {
+    campos: incompleteList.parse(source["campos"] ?? nested["campos"] ?? []),
+    documentos: incompleteList.parse(source["documentos"] ?? nested["documentos"] ?? []),
+  };
+}
+
+const prefichaStateSchema = z.object({
+  referencia: z.string().min(1),
+  estado: z.string().min(1),
+  ronda: z.number().int().nonnegative(),
+  idEmpleado: z.number().nullable(),
+  actualizadoEn: z.string().nullable().optional(),
+  datos: z.object({ estado: z.string(), motivo: z.string().nullable().optional() }),
+  documentos: z.array(
+    z.object({ codigo: z.string().min(1), estado: z.string(), motivo: z.string().nullable().optional() }),
+  ),
+  creada: z.boolean().optional(),
+});
+const prefichaResponseSchema = z.object({ success: z.literal(true), ambiente: ambienteSchema, data: prefichaStateSchema });
+
+export type Nomi4PrefichaState = {
+  ambiente: Nomi4Ambiente;
+  referencia: string;
+  estado: string;
+  ronda: number;
+  idEmpleado: number | null;
+  datos: { estado: string; motivo: string };
+  documentos: { codigo: string; estado: string; motivo: string }[];
+  creada: boolean | null;
+};
+
+/** Current pre-file state returned by create, save, upload and cancel. Never carries personal values. */
+export function parseNomi4PrefichaState(raw: unknown): Nomi4PrefichaState | null {
+  const parsed = prefichaResponseSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const d = parsed.data.data;
+  return {
+    ambiente: parsed.data.ambiente,
+    referencia: d.referencia,
+    estado: d.estado,
+    ronda: d.ronda,
+    idEmpleado: d.idEmpleado,
+    datos: { estado: d.datos.estado, motivo: d.datos.motivo ?? "" },
+    documentos: d.documentos.map((doc) => ({ codigo: doc.codigo, estado: doc.estado, motivo: doc.motivo ?? "" })),
+    creada: d.creada ?? null,
   };
 }

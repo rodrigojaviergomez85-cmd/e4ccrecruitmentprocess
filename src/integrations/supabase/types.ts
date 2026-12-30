@@ -1925,6 +1925,170 @@ export type Database = {
           },
         ]
       }
+      onboarding_emails: {
+        Row: {
+          created_at: string
+          dedupe_key: string
+          detail: string
+          id: string
+          kind: string
+          onboarding_id: string
+          status: string
+          to_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dedupe_key: string
+          detail?: string
+          id?: string
+          kind: string
+          onboarding_id: string
+          status?: string
+          to_email: string
+        }
+        Update: {
+          created_at?: string
+          dedupe_key?: string
+          detail?: string
+          id?: string
+          kind?: string
+          onboarding_id?: string
+          status?: string
+          to_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_emails_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "onboarding_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      onboarding_files: {
+        Row: {
+          country: string
+          created_at: string
+          created_by: string | null
+          data_reason: string
+          data_status: string
+          documents: NonNullable<Json>
+          email: string
+          id: string
+          last_error: string | null
+          last_synced_at: string | null
+          nomi4_employee_id: number | null
+          reference: string
+          round: number
+          scope: string
+          status: string
+          subject_id: string
+          submitted_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          country?: string
+          created_at?: string
+          created_by?: string | null
+          data_reason?: string
+          data_status?: string
+          documents?: NonNullable<Json>
+          email?: string
+          id?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          nomi4_employee_id?: number | null
+          reference: string
+          round?: number
+          scope: string
+          status?: string
+          subject_id: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          country?: string
+          created_at?: string
+          created_by?: string | null
+          data_reason?: string
+          data_status?: string
+          documents?: NonNullable<Json>
+          email?: string
+          id?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          nomi4_employee_id?: number | null
+          reference?: string
+          round?: number
+          scope?: string
+          status?: string
+          subject_id?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      onboarding_settings: {
+        Row: {
+          auto_send: boolean
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          auto_send?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          auto_send?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      onboarding_tokens: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          onboarding_id: string
+          revoked_at: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          onboarding_id: string
+          revoked_at?: string | null
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          onboarding_id?: string
+          revoked_at?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "onboarding_tokens_onboarding_id_fkey"
+            columns: ["onboarding_id"]
+            isOneToOne: false
+            referencedRelation: "onboarding_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recruiter_agenda: {
         Row: {
           actual_count: number

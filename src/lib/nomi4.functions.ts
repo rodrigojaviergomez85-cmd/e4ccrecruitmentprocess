@@ -1,5 +1,6 @@
 /** Authenticated Admin-only server functions for the Nomi4 payroll integration. */
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
@@ -95,4 +96,52 @@ export const testNomi4Connection = createServerFn({ method: "POST" })
       totalPaises: summary.totalPaises,
       paises: summary.paises,
     };
+  });
+
+export type OnboardingAutoSendState = { autoSend: boolean };
+
+/** Admin-only: whether the onboarding link is sent automatically on hire. */
+export const getOnboardingAutoSend = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<OnboardingAutoSendState> => {
+    await requireActiveAdmin(context.userId, context.supabase);
+    const { readOnboardingAutoSend } = await import("./onboarding.server");
+    return { autoSend: await readOnboardingAutoSend() };
+  });
+
+/** Admin-only switch. Turning it on is refused unless Nomi4 itself reports PROD. */
+export const setOnboardingAutoSend = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ enabled: z.boolean() }).parse(d))
+  .handler(async ({ data, context }): Promise<OnboardingAutoSendState> => {
+    const { db, email } = await requireActiveAdmin(context.userId, context.supabase);
+    const [{ currentNomi4Ambiente }, { canEnableAutoSend }, { writeAudit }] = await Promise.all([
+      import("./onboarding.server"),
+      import("./onboarding"),
+      import("./audit.server"),
+    ]);
+    let ambiente: Nomi4Ambiente | null = null;
+    if (data.enabled) {
+      ambiente = await currentNomi4Ambiente();
+      if (!canEnableAutoSend(ambiente))
+        throw new Error(
+          ambiente
+            ? "El envío automático solo se puede encender cuando la conexión es de Producción."
+            : "No se pudo confirmar el ambiente de Nóminas. Prueba la conexión e intenta de nuevo.",
+        );
+    }
+    const { error } = await db
+      .from("onboarding_settings")
+      .update({ auto_send: data.enabled, updated_by: context.userId, updated_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) throw new Error("No se pudo guardar el cambio.");
+    await writeAudit(db as never, {
+      actorId: context.userId,
+      actorEmail: email,
+      action: "onboarding.auto_send_changed",
+      entityType: "integration",
+      entityId: "nomi4",
+      newValue: { auto_send: data.enabled, ambiente },
+    });
+    return { autoSend: data.enabled };
   });

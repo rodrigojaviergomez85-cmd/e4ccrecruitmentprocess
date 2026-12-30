@@ -512,6 +512,13 @@
       "when": 1798498475337,
       "tag": "0072_manager_requisition_position",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798648820596,
+      "tag": "0073_onboarding_nomi4_tables",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,8 @@ import {
   setStaffCountries,
   upsertCountry,
 } from "@/lib/admin.functions";
+import { OnboardingAutoSend } from "@/components/settings/OnboardingAutoSend";
+import { nomi4AmbienteLabel } from "@/lib/nomi4";
 import { testNomi4Connection, type Nomi4ConnectionTestResult } from "@/lib/nomi4.functions";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -361,7 +363,7 @@ function SettingsPage() {
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium text-foreground">Conectado</span>
                 <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
-                  {nomi4Result.ambiente === "QA" ? "Pruebas (QA)" : "Producción"}
+                  {nomi4AmbienteLabel(nomi4Result.ambiente)}
                 </span>
                 <span className="text-muted-foreground">
                   · {nomi4Result.totalPaises} {nomi4Result.totalPaises === 1 ? "país" : "países"}
@@ -387,6 +389,8 @@ function SettingsPage() {
               </div>
             </div>
           )}
+
+          <OnboardingAutoSend />
         </section>
       </div>
     </main>

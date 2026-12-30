@@ -3,15 +3,25 @@ import {
   isValidNomi4BaseUrl,
   NOMI4_ERROR_MESSAGES,
   nomi4ErrorResponseSchema,
+  parseNomi4Incomplete,
   translateNomi4Error,
   type Nomi4ErrorCode,
 } from "./nomi4";
 
 const NOMI4_TIMEOUT_MS = 15_000;
+const NOMI4_UPLOAD_TIMEOUT_MS = 60_000;
 
 export type Nomi4CallResult =
   | { ok: true; data: unknown; httpStatus: number }
-  | { ok: false; code: Nomi4ErrorCode; message: string; httpStatus: number | null };
+  | {
+      ok: false;
+      code: Nomi4ErrorCode;
+      message: string;
+      httpStatus: number | null;
+      /** Only for DATOS_INCOMPLETOS: the validated field and document lists. */
+      campos?: string[];
+      documentos?: string[];
+    };
 
 function readNomi4Config() {
   const baseUrl = (process.env["NOMI4_API_BASE_URL"] ?? "").trim();
@@ -27,6 +37,20 @@ function readNomi4Config() {
  * (especially X-E4CC-Origin, which guards production), blocks redirects, and times out at 15s.
  */
 export async function callNomi4(path: string, body: Record<string, unknown>): Promise<Nomi4CallResult> {
+  return send(path, { "Content-Type": "application/json" }, JSON.stringify(body), NOMI4_TIMEOUT_MS);
+}
+
+/** Same protections for multipart/form-data uploads, with a 60s limit. The runtime sets the boundary header. */
+export async function callNomi4Multipart(path: string, form: FormData): Promise<Nomi4CallResult> {
+  return send(path, {}, form, NOMI4_UPLOAD_TIMEOUT_MS);
+}
+
+async function send(
+  path: string,
+  contentHeaders: Record<string, string>,
+  body: string | FormData,
+  timeoutMs: number,
+): Promise<Nomi4CallResult> {
   const cfg = readNomi4Config();
   if (!cfg) {
     return { ok: false, code: "NO_CONFIGURADO", message: NOMI4_ERROR_MESSAGES.NO_CONFIGURADO, httpStatus: null };
@@ -34,17 +58,17 @@ export async function callNomi4(path: string, body: Record<string, unknown>): Pr
 
   const endpoint = `${cfg.baseUrl.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), NOMI4_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        ...contentHeaders,
         "X-API-KEY": cfg.apiKey,
         "X-E4CC-Origin": cfg.origin,
       },
-      body: JSON.stringify(body),
+      body,
       redirect: "manual",
       signal: controller.signal,
     });
@@ -69,7 +93,13 @@ export async function callNomi4(path: string, body: Record<string, unknown>): Pr
     const apiError = nomi4ErrorResponseSchema.safeParse(parsed);
     if (apiError.success) {
       const translated = translateNomi4Error(apiError.data.codigo);
-      return { ok: false, code: translated.code, message: translated.message, httpStatus: response.status };
+      return {
+        ok: false,
+        code: translated.code,
+        message: translated.message,
+        httpStatus: response.status,
+        ...(translated.code === "DATOS_INCOMPLETOS" ? parseNomi4Incomplete(parsed) : {}),
+      };
     }
 
     if (!response.ok) {

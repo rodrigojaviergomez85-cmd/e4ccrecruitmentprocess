@@ -119,7 +119,14 @@ export const Route = createFileRoute("/api/public/cron/reminders")({
           return { sent: 0, failed: 0 };
         });
 
-        return Response.json({ processed: (due ?? []).length, sent, accepted, skipped, failed, referrals });
+        // Temporary onboarding uploads are deleted after delivery; this removes any left for more than 24 hours.
+        const { cleanupOnboardingUploads } = await import("@/lib/onboarding.server");
+        const onboardingTempRemoved = await cleanupOnboardingUploads().catch((err: unknown) => {
+          console.error("onboarding_temp_cleanup_failed", { message: err instanceof Error ? err.message : String(err) });
+          return 0;
+        });
+
+        return Response.json({ processed: (due ?? []).length, sent, accepted, skipped, failed, referrals, onboardingTempRemoved });
       },
     },
   },
