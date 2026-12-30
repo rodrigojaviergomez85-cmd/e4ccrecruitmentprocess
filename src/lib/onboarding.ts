@@ -1,4 +1,5 @@
 /** Pure rules for the Nomi4 onboarding link: when it is created, who may send it, token validity and the email. */
+import logo from "../assets/e4cc-logo.png.asset.json";
 import { approvedForAdmonTraining } from "./admon-training";
 import type { Nomi4Ambiente } from "./nomi4";
 import type { OnboardingDoc, OnboardingScope } from "./onboarding-docs";
@@ -88,22 +89,33 @@ const DATE_FORMAT = new Intl.DateTimeFormat("es", { day: "numeric", month: "long
 /** «Completa tu ingreso a E4CC»: first name, document list, link and expiry. No personal data. */
 export function buildOnboardingEmail(input: { fullName: string; documents: OnboardingDoc[]; url: string; expiresAt: string }) {
   const firstName = input.fullName.trim().split(/\s+/)[0] ?? "";
-  const items = input.documents.map((doc) => `<li>${escapeHtml(doc.name)}</li>`).join("");
+  const items = input.documents.map((doc) => `<tr><td width="22" valign="top" style="width:22px;padding:5px 0;color:#f47721;font-size:18px;line-height:24px">&#10003;</td><td style="padding:5px 0;color:#243449;font-size:14px;line-height:24px">${escapeHtml(doc.name)}</td></tr>`).join("");
   const expires = DATE_FORMAT.format(new Date(input.expiresAt));
   const url = escapeHtml(input.url);
   return {
     subject: "Completa tu ingreso a E4CC",
-    html: `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1f2937;line-height:1.55">
-<h2 style="color:#0f2a5c;margin:0 0 12px">Hola${firstName ? `, ${escapeHtml(firstName)}` : ""}</h2>
-<p>¡Bienvenido(a) a E4CC! Para completar tu ingreso necesitamos que llenes tus datos personales y subas tus documentos desde tu enlace personal.</p>
-<p><strong>Documentos que vas a subir:</strong></p>
-<ul>${items}</ul>
-<p>Puedes subir cada documento como PDF o como fotos claras tomadas con tu celular. Puedes guardar tu avance y continuar después.</p>
-<p style="margin:24px 0"><a href="${url}" style="background:#0f2a5c;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block">Completar mi ingreso</a></p>
-<p>Este enlace vence el <strong>${escapeHtml(expires)}</strong>.</p>
-<p style="color:#6b7280;font-size:13px">Este enlace es personal: no lo compartas con nadie. Si no esperabas este correo, escríbenos.</p>
-<p>Saludos,<br>Equipo de Reclutamiento E4CC</p>
-</div>`,
+    html: `<!doctype html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#243449">
+<div style="display:none;font-size:1px;line-height:1px;color:#f3f5f8;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">Completa tus datos y documentos en unos minutos.</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#f3f5f8"><tr><td align="center" style="padding:24px 12px">
+<!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff">
+<tr><td align="center" style="padding:24px;border-bottom:4px solid #f47721"><img src="${escapeHtml(new URL(logo.url, "https://e4ccrecruitmentprocess.lovable.app").href)}" width="180" alt="E4CC" style="display:block;width:180px;max-width:100%;height:auto;border:0;color:#12345a;font-size:24px;font-weight:bold"></td></tr>
+<tr><td bgcolor="#12345a" style="background-color:#12345a;padding:28px 24px;color:#ffffff"><h1 style="margin:0 0 12px;font-size:26px;line-height:34px;color:#ffffff">¡Hola${firstName ? `, ${escapeHtml(firstName)}` : ""}!</h1><p style="margin:0;font-size:16px;line-height:26px;color:#ffffff">Bienvenido(a) al equipo E4CC. Estás a un paso de completar tu ingreso.</p></td></tr>
+<tr><td style="padding:26px 24px 16px"><p style="margin:0;font-size:16px;line-height:26px">Completa tus datos y sube tus documentos desde tu enlace personal. Puedes hacerlo desde tu celular.</p></td></tr>
+<tr><td align="center" style="padding:8px 24px 28px">
+<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${url}" style="height:52px;v-text-anchor:middle;width:250px" arcsize="12%" strokecolor="#f47721" fillcolor="#f47721"><w:anchorlock/><center style="color:#12345a;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold">Completar mi ingreso</center></v:roundrect><![endif]-->
+<!--[if !mso]><!--><a href="${url}" style="display:inline-block;background-color:#f47721;border:1px solid #f47721;border-radius:6px;color:#12345a;font-size:16px;font-weight:bold;line-height:52px;text-align:center;text-decoration:none;width:250px;max-width:100%;mso-hide:all">Completar mi ingreso</a><!--<![endif]-->
+</td></tr>
+<tr><td style="padding:0 24px 24px"><h2 style="margin:0 0 14px;color:#12345a;font-size:20px;line-height:28px">Así de fácil</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${["Llena tus datos", "Sube tus documentos", "Revisa y envía"].map((step, i) => `<tr><td width="32" style="padding:6px 0;color:#12345a;font-weight:bold;font-size:16px;line-height:24px">${i + 1}.</td><td style="padding:6px 0;font-size:15px;line-height:24px">${step}</td></tr>`).join("")}</table></td></tr>
+<tr><td style="padding:0 24px 20px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f5f7fa" style="background-color:#f5f7fa"><tr><td style="padding:20px"><h2 style="margin:0 0 10px;color:#12345a;font-size:18px;line-height:26px">Ten a la mano</h2><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${items}</table></td></tr></table></td></tr>
+<tr><td style="padding:0 24px 24px"><p style="margin:0;font-size:14px;line-height:24px">Puedes subir un PDF o fotos claras, con buena luz y sin cortes. Si no terminas hoy, guarda tu avance y vuelve con este mismo enlace.</p></td></tr>
+<tr><td style="padding:0 24px 24px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#fff3e9" style="background-color:#fff3e9;border-left:4px solid #f47721"><tr><td style="padding:16px"><p style="margin:0 0 6px;color:#12345a;font-weight:bold;font-size:15px;line-height:24px">Tu enlace vence el ${escapeHtml(expires)}</p><p style="margin:0;font-size:14px;line-height:22px">Es personal: no lo compartas con nadie.</p></td></tr></table></td></tr>
+<tr><td style="padding:0 24px 28px"><p style="margin:0 0 16px;font-size:14px;line-height:24px">¿Tienes dudas? Escríbele a tu contacto de Reclutamiento.</p><p style="margin:0;color:#12345a;font-size:15px;line-height:24px;font-weight:bold">Equipo de Reclutamiento E4CC</p></td></tr>
+<tr><td style="padding:20px 24px;border-top:1px solid #e2e8f0;background-color:#f5f7fa"><p style="margin:0 0 12px;font-size:12px;line-height:20px;color:#526174">Si no esperabas este correo, ignóralo y avísanos.</p><p style="margin:0 0 6px;font-size:12px;line-height:20px;color:#526174">Si el botón no funciona, copia y pega este enlace</p><p style="margin:0;font-size:12px;line-height:20px;word-break:break-all;overflow-wrap:anywhere"><a href="${url}" style="color:#12345a;text-decoration:underline;word-break:break-all">${url}</a></p></td></tr>
+</table><!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table></body></html>`,
   };
 }
 

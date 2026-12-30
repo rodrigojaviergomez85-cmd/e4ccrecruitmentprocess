@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2 } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import {
   AlertDialog,
@@ -22,9 +24,10 @@ export function OnboardingLinkButton({ scope, id, fullName, email, country, clas
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <button type="button" className={className ?? "mt-1 block text-left text-[11px] font-medium text-primary underline-offset-2 hover:underline"} onClick={() => setOpen(true)}>
+      <Button type="button" variant="default" size="sm" className={cn("whitespace-nowrap", className)} onClick={() => setOpen(true)}>
+        <Send aria-hidden="true" />
         Enviar link de ingreso
-      </button>
+      </Button>
       <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <AlertDialogContent>
           <AlertDialogHeader>

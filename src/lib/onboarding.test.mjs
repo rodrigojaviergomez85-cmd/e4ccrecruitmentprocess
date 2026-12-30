@@ -130,7 +130,7 @@ test("the onboarding email lists documents, link and expiry without personal dat
     expiresAt: "2027-01-14T18:00:00Z",
   });
   expect(email.subject).toBe("Completa tu ingreso a E4CC");
-  expect(email.html).toContain("Hola, Ana");
+  expect(email.html).toContain("¡Hola, Ana!");
   expect(email.html).not.toContain("López");
   expect(email.html).toContain("DUI por ambos lados");
   expect(email.html).toContain("/ingreso/abc");
@@ -309,4 +309,20 @@ test("temporary files block at 30 and a batch cannot go over 30", () => {
   expect(onboardingTempUploadProblem(30, 1)).toBe("Tienes demasiadas subidas pendientes. Intenta de nuevo más tarde.");
   expect(onboardingTempUploadProblem(31, 1)).not.toBeNull();
   expect(onboardingTempUploadProblem(29, 2)).not.toBeNull();
+});
+
+
+test("the email escapes first name, document names and every personal-link copy", () => {
+  const email = buildOnboardingEmail({
+    fullName: '<Ana> ApellidoPrivado',
+    documents: [{ code: "titulo", name: '<img src=x> & "Título"' }],
+    url: 'https://example.com/ingreso/demo?a=1&b="value"',
+    expiresAt: "2027-01-14T18:00:00Z",
+  });
+  expect(email.html).toContain("&lt;Ana&gt;");
+  expect(email.html).not.toContain("ApellidoPrivado");
+  expect(email.html).toContain("&lt;img src=x&gt; &amp; &quot;Título&quot;");
+  expect(email.html).not.toContain('<img src=x>');
+  expect(email.html.match(/href="https:\/\/example.com\/ingreso\/demo\?a=1&amp;b=&quot;value&quot;"/g)).toHaveLength(3);
+  expect(email.html).not.toContain('a=1&b="value"');
 });
