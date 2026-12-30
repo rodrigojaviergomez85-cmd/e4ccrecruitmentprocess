@@ -137,3 +137,117 @@ test("the onboarding email lists documents, link and expiry without personal dat
   expect(email.html).toContain("14 de enero de 2027");
   expect(email.html).toContain("no lo compartas");
 });
+
+// ---- Contract rules (Etapa 2) ----
+const { cleanOnboardingDatos, missingOnboardingFields, onboardingFieldProblem, onboardingStepOfField, onboardingUploadProblem, sniffOnboardingFile } = await import("./onboarding-data.ts");
+const { buildPrefichaRequest, mergeOnboardingDocuments, onboardingDataEditable, onboardingDocEditable } = await import("./onboarding.ts");
+const { parseNomi4EstadoPreficha, parseNomi4PersonalCatalogs } = await import("./nomi4.ts");
+const today = new Date("2027-01-10T12:00:00Z");
+const flags = { pideMunicipio: true, aceptaPaypal: true, today };
+
+test("the pre-file request follows the contract and uses saved data only", () => {
+  const body = buildPrefichaRequest({
+    scope: "coach", subjectId: "3F0C1111-2222-3333-4444-555555555555", idPais: 7,
+    subject: { fullName: " Ana López ", email: "ana@example.com", phone: "", position: "Coach", branch: null, startDate: "11/01/2027" },
+    documents: [{ code: "identidad", name: "Identidad (ambos lados)" }],
+  });
+  expect(body).toEqual({
+    referencia: "coach:3f0c1111-2222-3333-4444-555555555555", tipo: "coach", idPais: 7,
+    origen: { nombre: "Ana López", correo: "ana@example.com", telefono: null, puesto: "Coach", sucursal: null, fechaInicio: null },
+    documentos: [{ codigo: "identidad", nombre: "Identidad (ambos lados)", requerido: true }],
+  });
+  expect(body.referencia).toMatch(/^(coach|admon):[0-9a-f-]{36}$/);
+});
+
+test("document names are kept here and joined to the Nomi4 status by code", () => {
+  expect(mergeOnboardingDocuments(
+    [{ code: "identidad", name: "DUI por ambos lados" }, { code: "titulo", name: "Título" }],
+    [{ codigo: "titulo", estado: "rechazado", motivo: "Borroso" }],
+  )).toEqual([
+    { code: "identidad", name: "DUI por ambos lados", status: "pendiente", reason: "" },
+    { code: "titulo", name: "Título", status: "rechazado", reason: "Borroso" },
+  ]);
+});
+
+test("values are validated with the Nomi4 rules before sending", () => {
+  expect(onboardingFieldProblem("primerNombre", "Ana <b>", today)).not.toBeNull();
+  expect(onboardingFieldProblem("primerNombre", "Ana 😀", today)).not.toBeNull();
+  expect(onboardingFieldProblem("primerNombre", "A".repeat(51), today)).not.toBeNull();
+  expect(onboardingFieldProblem("primerNombre", "Ana María", today)).toBeNull();
+  expect(onboardingFieldProblem("documentoIdentidad", "0123-4", today)).toBeNull();
+  expect(onboardingFieldProblem("documentoIdentidad", "01-2", today)).not.toBeNull();
+  expect(onboardingFieldProblem("documentoIdentidad", "0123#45", today)).not.toBeNull();
+  expect(onboardingFieldProblem("telefono", "+503 7000-0000", today)).toBeNull();
+  expect(onboardingFieldProblem("telefono", "7000 / 7111", today)).not.toBeNull();
+  expect(onboardingFieldProblem("telefono", "123456", today)).not.toBeNull();
+  expect(onboardingFieldProblem("fechaNacimiento", "2009-01-11", today)).not.toBeNull(); // 17
+  expect(onboardingFieldProblem("fechaNacimiento", "2009-01-10", today)).toBeNull(); // 18 today
+  expect(onboardingFieldProblem("fechaNacimiento", "1926-01-09", today)).not.toBeNull(); // 101
+  expect(onboardingFieldProblem("fechaNacimiento", "10/01/2000", today)).not.toBeNull();
+  expect(onboardingFieldProblem("metodoPago", "efectivo", today)).not.toBeNull();
+  expect(onboardingFieldProblem("idBanco", 0, today)).not.toBeNull();
+});
+
+test("only known keys are sent, masked values never, and empty text clears", () => {
+  const { datos, errors } = cleanOnboardingDatos(
+    { primerNombre: " Ana ", documentoIdentidad: "•••• 1234", segundoNombre: "", idGenero: 2, inventado: "x", metodoPago: "banco" }, flags,
+  );
+  expect(errors).toEqual({});
+  expect(datos).toEqual({ primerNombre: "Ana", segundoNombre: null, idGenero: 2, metodoPago: "banco" });
+  expect(cleanOnboardingDatos({ idMunicipio: 5 }, { ...flags, pideMunicipio: false }).datos).toEqual({});
+  expect(cleanOnboardingDatos({ metodoPago: "paypal" }, { ...flags, aceptaPaypal: false }).errors.metodoPago).toBeTruthy();
+  expect(Object.keys(cleanOnboardingDatos({ telefono: "abc", primerNombre: "Ana" }, flags).errors)).toEqual(["telefono"]);
+});
+
+test("missing fields follow the payment method and count saved sensitive values", () => {
+  const missing = missingOnboardingFields({ primerNombre: "Ana", metodoPago: "banco", documentoIdentidad: null }, ["documentoIdentidad"], { pideMunicipio: false });
+  expect(missing).toContain("idBanco");
+  expect(missing).toContain("numeroCuenta");
+  expect(missing).not.toContain("documentoIdentidad");
+  expect(missing).not.toContain("idMunicipio");
+  expect(missing).not.toContain("correoPaypal");
+  expect(missingOnboardingFields({ metodoPago: "paypal" }, [], { pideMunicipio: true })).toContain("correoPaypal");
+  expect(onboardingStepOfField("direccion")).toBe(2);
+  expect(onboardingStepOfField("numeroCuenta")).toBe(3);
+  expect(onboardingStepOfField("otro")).toBeNull();
+});
+
+test("a document is one PDF or up to four photos, at most 10 MB, checked by real content", () => {
+  const pdf = { type: "application/pdf", size: 1000 }; const jpg = { type: "image/jpeg", size: 1000 };
+  expect(onboardingUploadProblem([pdf])).toBeNull();
+  expect(onboardingUploadProblem([jpg, jpg, jpg, jpg])).toBeNull();
+  expect(onboardingUploadProblem([jpg, jpg, jpg, jpg, jpg])).not.toBeNull();
+  expect(onboardingUploadProblem([pdf, jpg])).not.toBeNull();
+  expect(onboardingUploadProblem([pdf, pdf])).not.toBeNull();
+  expect(onboardingUploadProblem([{ type: "image/heic", size: 10 }])).not.toBeNull();
+  expect(onboardingUploadProblem([{ type: "application/pdf", size: 10_485_761 }])).toContain("10 MB");
+  expect(sniffOnboardingFile(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))).toBe("pdf");
+  expect(sniffOnboardingFile(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe("jpg");
+  expect(sniffOnboardingFile(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe("png");
+  expect(sniffOnboardingFile(new Uint8Array([0x4d, 0x5a, 0x90]))).toBeNull();
+});
+
+test("while correcting, data changes only if rejected and approved documents are locked", () => {
+  expect(onboardingDataEditable("pendiente_datos", "pendiente")).toBe(true);
+  expect(onboardingDataEditable("correccion", "rechazado")).toBe(true);
+  expect(onboardingDataEditable("correccion", "aprobado")).toBe(false);
+  expect(onboardingDataEditable("en_revision", "recibido")).toBe(false);
+  expect(onboardingDocEditable("correccion", "rechazado")).toBe(true);
+  expect(onboardingDocEditable("correccion", "aprobado")).toBe(false);
+  expect(onboardingDocEditable("en_revision", "recibido")).toBe(false);
+});
+
+test("simulated Nomi4 replies parse per the contract", () => {
+  const estado = { referencia: "coach:a", estado: "pendiente_datos", ronda: 0, idEmpleado: null, actualizadoEn: "2026-12-30T10:15:00-06:00", datos: { estado: "pendiente", motivo: null }, documentos: [{ codigo: "identidad", estado: "pendiente", motivo: null }] };
+  const reply = { success: true, ambiente: "SANDBOX", data: { prefichas: [{ ...estado, valores: { primerNombre: "Ana", documentoIdentidad: "•••• 1234", idGenero: null }, yaGuardados: ["documentoIdentidad"] }], noEncontradas: ["admon:b"] } };
+  const found = parseNomi4EstadoPreficha(reply, "coach:a");
+  expect(found.valores.documentoIdentidad).toBe("•••• 1234");
+  expect(found.yaGuardados).toEqual(["documentoIdentidad"]);
+  expect(parseNomi4EstadoPreficha(reply, "admon:b")).toBe("not_found");
+  expect(parseNomi4EstadoPreficha({ success: true }, "coach:a")).toBeNull();
+  const o = [{ id: 1, nombre: "X" }];
+  const catalogs = parseNomi4PersonalCatalogs({ success: true, ambiente: "SANDBOX", data: { generos: o, estadosCiviles: o, parentescos: o, tiposCuenta: o, entidadesPension: [], bancos: [], paisesNacimiento: o, departamentos: [{ id: 1, nombre: "D", municipios: o }], aceptaPaypal: true, pideMunicipio: false } });
+  expect(catalogs.bancos).toEqual([]);
+  expect(catalogs.pideMunicipio).toBe(false);
+  expect(parseNomi4PersonalCatalogs({ success: true, ambiente: "SANDBOX", data: {} })).toBeNull();
+});

@@ -1,0 +1,74 @@
+/** Server functions for the Nomi4 onboarding link: staff sending and the public /ingreso form. */
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+import { staffTier } from "./roles";
+
+const scope = z.enum(["coach", "admon"]);
+const token = z.string().min(1).max(200);
+const code = z.string().regex(/^[a-z_]{2,40}$/);
+
+/** Admin, Recruitment and Generalista accounts that are active. */
+async function onboardingStaff(userId: string, authDb: { from: typeof import("@/integrations/supabase/client").supabase.from }) {
+  const [{ data: roles, error }, { data: profile }] = await Promise.all([
+    authDb.from("user_roles").select("role").eq("user_id", userId),
+    authDb.from("staff_profiles").select("active, email").eq("user_id", userId).maybeSingle(),
+  ]);
+  const tier = staffTier((roles ?? []).map((row) => row.role as string));
+  if (error || profile?.active !== true || !(tier.isAdmin || tier.isRecruitment || tier.isGeneralista))
+    throw new Error("No tienes permiso para enviar el link de ingreso.");
+  return { isAdmin: tier.isAdmin, email: profile.email ?? null };
+}
+
+/** Manual «Enviar link de ingreso». The person is re-read on the server and must still match what was confirmed. */
+export const sendOnboardingLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ scope, id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const actor = await onboardingStaff(context.userId, context.supabase);
+    const { startOnboarding } = await import("./onboarding.server");
+    return startOnboarding({
+      scope: data.scope,
+      subjectId: data.id,
+      actorId: context.userId,
+      actorEmail: actor.email,
+      mode: "manual",
+      actorIsAdmin: actor.isAdmin,
+    });
+  });
+
+// Public: the personal token is the only credential, checked in every handler.
+
+export const getOnboardingForm = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token }).parse(d))
+  .handler(async ({ data }) => {
+    const { loadOnboardingForm } = await import("./onboarding.server");
+    return loadOnboardingForm(data.token);
+  });
+
+export const saveOnboardingStep = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({ token, enviar: z.boolean(), values: z.record(z.union([z.string().max(600), z.number(), z.null()])) }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { saveOnboardingForm } = await import("./onboarding.server");
+    return saveOnboardingForm(data.token, data.values, data.enviar);
+  });
+
+export const requestOnboardingUploads = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) =>
+    z.object({ token, code, files: z.array(z.object({ type: z.string().max(40), size: z.number().int().positive() })).min(1).max(4) }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const { requestOnboardingUpload } = await import("./onboarding.server");
+    return requestOnboardingUpload(data.token, data.code, data.files);
+  });
+
+export const submitOnboardingFile = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ token, code, paths: z.array(z.string().max(160)).min(1).max(4) }).parse(d))
+  .handler(async ({ data }) => {
+    const { submitOnboardingDocument } = await import("./onboarding.server");
+    return submitOnboardingDocument(data.token, data.code, data.paths);
+  });

@@ -205,3 +205,65 @@ export function parseNomi4PrefichaState(raw: unknown): Nomi4PrefichaState | null
     creada: d.creada ?? null,
   };
 }
+
+const option = z.object({ id: z.number().int(), nombre: z.string().min(1) });
+const options = z.array(option);
+const personalCatalogsSchema = z.object({
+  success: z.literal(true),
+  ambiente: ambienteSchema,
+  data: z.object({
+    generos: options,
+    estadosCiviles: options,
+    parentescos: options,
+    tiposCuenta: options,
+    entidadesPension: options,
+    bancos: options,
+    paisesNacimiento: options,
+    departamentos: z.array(option.extend({ municipios: options })),
+    aceptaPaypal: z.boolean(),
+    pideMunicipio: z.boolean(),
+  }),
+});
+export type Nomi4PersonalCatalogs = z.infer<typeof personalCatalogsSchema>["data"];
+
+/** reclutamientoCatalogosPersonales for one country. */
+export function parseNomi4PersonalCatalogs(raw: unknown): Nomi4PersonalCatalogs | null {
+  const parsed = personalCatalogsSchema.safeParse(raw);
+  return parsed.success ? parsed.data.data : null;
+}
+
+/** Country list of reclutamientoCatalogos with its environment, for matching a saved country by name. */
+export function parseNomi4Countries(raw: unknown): { ambiente: Nomi4Ambiente; paises: { idPais: number; nombre: string }[] } | null {
+  const parsed = nomi4CatalogosResponseSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  return { ambiente: parsed.data.ambiente, paises: parsed.data.data.paises.map(({ idPais, nombre }) => ({ idPais, nombre })) };
+}
+
+const estadoPrefichasSchema = z.object({
+  success: z.literal(true),
+  ambiente: ambienteSchema,
+  data: z.object({
+    prefichas: z.array(
+      prefichaStateSchema.extend({
+        valores: z.record(z.union([z.string(), z.number(), z.null()])).optional(),
+        yaGuardados: z.array(z.string()).optional(),
+      }),
+    ),
+    noEncontradas: z.array(z.string()),
+  }),
+});
+
+export type Nomi4PrefichaWithValues = Nomi4PrefichaState & {
+  valores: Record<string, string | number | null>;
+  yaGuardados: string[];
+};
+
+/** One pre-file from reclutamientoEstadoPrefichas, with its (masked) values when they were requested. */
+export function parseNomi4EstadoPreficha(raw: unknown, referencia: string): Nomi4PrefichaWithValues | "not_found" | null {
+  const parsed = estadoPrefichasSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const found = parsed.data.data.prefichas.find((item) => item.referencia === referencia);
+  if (!found) return parsed.data.data.noEncontradas.includes(referencia) ? "not_found" : null;
+  const state = parseNomi4PrefichaState({ success: true, ambiente: parsed.data.ambiente, data: found });
+  return state ? { ...state, valores: found.valores ?? {}, yaGuardados: found.yaGuardados ?? [] } : null;
+}

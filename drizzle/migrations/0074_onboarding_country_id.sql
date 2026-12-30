@@ -1,0 +1,1 @@
+ALTER TABLE public.onboarding_files ADD COLUMN nomi4_country_id integer;

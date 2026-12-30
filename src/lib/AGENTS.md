@@ -37,3 +37,4 @@
 
 - Coaches preparation confirmations share `notifyNativePreparation` and an atomic appointment-keyed claim in `native_booking_notifications`; only failed/skipped rows can be reclaimed, never requesting/accepted/sent. Why: a new appointment must not be blocked by an old email, and booking, Calendly and retry paths must not send duplicates.
 - Nomi4 onboarding keeps only status in server-only `onboarding_*` tables (never identity, bank, address or files); every send passes `onboardingSendGate`. Why: personal data lives in Nomi4, and real people must not reach a test environment.
+- Nomi4 onboarding field names and request bodies come only from `.lovable/nomi4-contract-etapa2.md` (`ONBOARDING_FIELDS`, `buildPrefichaRequest`); masked values are never resent and the public `/ingreso/$token` functions authorise by token hash alone. Why: an unknown key is rejected by Nomi4, and candidates have no accounts.

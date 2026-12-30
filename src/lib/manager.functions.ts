@@ -842,6 +842,11 @@ async function applyDecision(
     } catch (e) {
       console.error("training notice failed", e instanceof Error ? e.message : e);
     }
+    // Nomi4 pre-file and onboarding link, only while the automatic switch is on; it never undoes this decision or its emails.
+    {
+      const { autoStartOnboarding } = await import("./onboarding.server");
+      await autoStartOnboarding("coach", d.applicationId, actorId, ctx.email ?? null);
+    }
     // Record the exact list requested; documents are never marked as received here.
     await writeAudit(db as never, {
       actorId,

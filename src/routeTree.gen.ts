@@ -36,6 +36,7 @@ import { Route as AuthenticatedTrainingRouteImport } from './routes/_authenticat
 import { Route as AgendarSlugRouteImport } from './routes/agendar.$slug'
 import { Route as AgendarCoachesRouteImport } from './routes/agendar.coaches'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as IngresoTokenRouteImport } from './routes/ingreso.$token'
 import { Route as ProcessIdRouteImport } from './routes/process.$id'
 import { Route as RespondTokenRouteImport } from './routes/respond.$token'
 import { Route as ScheduleTokenRouteImport } from './routes/schedule.$token'
@@ -194,6 +195,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/callback',
   getParentRoute: () => AuthRoute,
 } as any)
+const IngresoTokenRoute = IngresoTokenRouteImport.update({
+  id: '/ingreso/$token',
+  path: '/ingreso/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProcessIdRoute = ProcessIdRouteImport.update({
   id: '/process/$id',
   path: '/process/$id',
@@ -339,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/agendar/$slug': typeof AgendarSlugRoute
   '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/ingreso/$token': typeof IngresoTokenRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
@@ -388,6 +395,7 @@ export interface FileRoutesByTo {
   '/agendar/$slug': typeof AgendarSlugRoute
   '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/ingreso/$token': typeof IngresoTokenRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
@@ -439,6 +447,7 @@ export interface FileRoutesById {
   '/agendar/$slug': typeof AgendarSlugRoute
   '/agendar/coaches': typeof AgendarCoachesRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/ingreso/$token': typeof IngresoTokenRoute
   '/process/$id': typeof ProcessIdRoute
   '/respond/$token': typeof RespondTokenRoute
   '/schedule/$token': typeof ScheduleTokenRoute
@@ -490,6 +499,7 @@ export interface FileRouteTypes {
     | '/agendar/$slug'
     | '/agendar/coaches'
     | '/auth/callback'
+    | '/ingreso/$token'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
@@ -539,6 +549,7 @@ export interface FileRouteTypes {
     | '/agendar/$slug'
     | '/agendar/coaches'
     | '/auth/callback'
+    | '/ingreso/$token'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/agendar/$slug'
     | '/agendar/coaches'
     | '/auth/callback'
+    | '/ingreso/$token'
     | '/process/$id'
     | '/respond/$token'
     | '/schedule/$token'
@@ -627,6 +639,7 @@ export interface RootRouteChildren {
   SpeedTestRoute: typeof SpeedTestRoute
   AgendarSlugRoute: typeof AgendarSlugRoute
   AgendarCoachesRoute: typeof AgendarCoachesRoute
+  IngresoTokenRoute: typeof IngresoTokenRoute
   ProcessIdRoute: typeof ProcessIdRoute
   RespondTokenRoute: typeof RespondTokenRoute
   ScheduleTokenRoute: typeof ScheduleTokenRoute
@@ -829,6 +842,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/ingreso/$token': {
+      id: '/ingreso/$token'
+      path: '/ingreso/$token'
+      fullPath: '/ingreso/$token'
+      preLoaderRoute: typeof IngresoTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/process/$id': {
       id: '/process/$id'
@@ -1062,6 +1082,7 @@ const rootRouteChildren: RootRouteChildren = {
   SpeedTestRoute: SpeedTestRoute,
   AgendarSlugRoute: AgendarSlugRoute,
   AgendarCoachesRoute: AgendarCoachesRoute,
+  IngresoTokenRoute: IngresoTokenRoute,
   ProcessIdRoute: ProcessIdRoute,
   RespondTokenRoute: RespondTokenRoute,
   ScheduleTokenRoute: ScheduleTokenRoute,

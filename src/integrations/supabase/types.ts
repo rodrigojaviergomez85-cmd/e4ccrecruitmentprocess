@@ -1979,6 +1979,7 @@ export type Database = {
           id: string
           last_error: string | null
           last_synced_at: string | null
+          nomi4_country_id: number | null
           nomi4_employee_id: number | null
           reference: string
           round: number
@@ -2000,6 +2001,7 @@ export type Database = {
           id?: string
           last_error?: string | null
           last_synced_at?: string | null
+          nomi4_country_id?: number | null
           nomi4_employee_id?: number | null
           reference: string
           round?: number
@@ -2020,6 +2022,7 @@ export type Database = {
           id?: string
           last_error?: string | null
           last_synced_at?: string | null
+          nomi4_country_id?: number | null
           nomi4_employee_id?: number | null
           reference?: string
           round?: number

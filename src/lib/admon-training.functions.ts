@@ -46,6 +46,11 @@ export const saveAdmonPolygraph = createServerFn({ method: "POST" }).middleware(
     if (saveError) throw new Error("No se pudo guardar el polígrafo.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.polygraph.update", entityType: "admon_candidate", entityId: data.id, newValue: patch });
+    // Nomi4 pre-file and onboarding link, only while the automatic switch is on; the polygraph stays saved whatever happens.
+    if (data.status === "approved") {
+      const { autoStartOnboarding } = await import("./onboarding.server");
+      await autoStartOnboarding("admon", data.id, context.userId, email);
+    }
     return { ok: true };
   });
 

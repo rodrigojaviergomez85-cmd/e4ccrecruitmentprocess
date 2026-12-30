@@ -97,3 +97,68 @@ export function buildOnboardingEmail(input: { fullName: string; documents: Onboa
 </div>`,
   };
 }
+
+export type OnboardingDocState = OnboardingDoc & { status: string; reason: string };
+
+/** Nomi4 returns only code, status and reason: names are kept here and joined by code. */
+export function mergeOnboardingDocuments(
+  known: OnboardingDoc[],
+  remote: { codigo: string; estado: string; motivo: string }[],
+): OnboardingDocState[] {
+  const byCode = new Map(remote.map((doc) => [doc.codigo, doc]));
+  return known.map((doc) => ({
+    code: doc.code,
+    name: doc.name,
+    status: byCode.get(doc.code)?.estado ?? "pendiente",
+    reason: byCode.get(doc.code)?.motivo ?? "",
+  }));
+}
+
+export type OnboardingSubject = {
+  fullName: string;
+  email: string;
+  phone: string | null;
+  position: string | null;
+  branch: string | null;
+  startDate: string | null;
+};
+
+const clip = (value: string | null | undefined, max: number) => (value ?? "").trim().slice(0, max) || null;
+
+/** Body of reclutamientoCrearPreficha, built from saved data only. */
+export function buildPrefichaRequest(input: {
+  scope: OnboardingScope;
+  subjectId: string;
+  idPais: number;
+  subject: OnboardingSubject;
+  documents: OnboardingDoc[];
+}) {
+  const start = input.subject.startDate ?? "";
+  return {
+    referencia: onboardingReference(input.scope, input.subjectId.toLowerCase()),
+    tipo: input.scope,
+    idPais: input.idPais,
+    origen: {
+      nombre: input.subject.fullName.trim().slice(0, 250),
+      correo: input.subject.email.trim().slice(0, 250),
+      telefono: clip(input.subject.phone, 35),
+      puesto: clip(input.subject.position, 120),
+      sucursal: clip(input.subject.branch, 120),
+      fechaInicio: /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : null,
+    },
+    documentos: input.documents.map((doc) => ({ codigo: doc.code, nombre: doc.name.slice(0, 120), requerido: true })),
+  };
+}
+
+/** Whether the person may still change something in this state. */
+export function onboardingEditable(status: string): boolean {
+  return status === "pendiente_datos" || status === "correccion";
+}
+/** In «correccion», data may only be changed when Nomi4 rejected it; otherwise only documents are resent. */
+export function onboardingDataEditable(status: string, dataStatus: string): boolean {
+  return status === "pendiente_datos" || (status === "correccion" && dataStatus === "rechazado");
+}
+/** Documents can be replaced until approved. */
+export function onboardingDocEditable(status: string, docStatus: string): boolean {
+  return onboardingEditable(status) && docStatus !== "aprobado";
+}
