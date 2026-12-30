@@ -526,6 +526,13 @@
       "when": 1798649235472,
       "tag": "0074_onboarding_country_id",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798654057684,
+      "tag": "0075_interview_booking_opens_on",
+      "breakpoints": true
     }
   ]
 }

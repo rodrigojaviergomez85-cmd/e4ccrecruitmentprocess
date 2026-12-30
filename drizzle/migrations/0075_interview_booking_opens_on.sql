@@ -1,0 +1,1 @@
+ALTER TABLE public.interview_settings ADD COLUMN booking_opens_on date;

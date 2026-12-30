@@ -1,4 +1,4 @@
-import { BOOKING_WINDOW_HOURS, reminderSchedule, withinBookingWindow } from "./booking-rules";
+import { bookingWindowEnd, reminderSchedule } from "./booking-rules";
 import { CALL_BOOKING_NOTE } from "./call-booking";
 import { reminderRowStatus } from "./email-status";
 import { GRAMMAR_PAGE_PATH } from "./grammar";
@@ -33,6 +33,7 @@ export async function getSettings(): Promise<InterviewSettings> {
     duration_minutes: data.duration_minutes,
     buffer_minutes: data.buffer_minutes,
     min_notice_hours: data.min_notice_hours,
+    booking_opens_on: data.booking_opens_on,
     max_booking_days: data.max_booking_days,
     max_per_slot: data.max_per_slot,
     weekly_hours: (data.weekly_hours ?? {}) as WeeklyHours,
@@ -159,7 +160,6 @@ export async function availableSlots(countryCode: string | null): Promise<Slot[]
   const step = settings.duration_minutes + settings.buffer_minutes;
   const now = Date.now();
   const earliest = now + settings.min_notice_hours * 3600000;
-  const latest = now + BOOKING_WINDOW_HOURS * 3600000;
 
   const [{ data: interviewers }, { data: availability }, { data: blocked }, { data: booked }] =
     await Promise.all([
@@ -191,14 +191,25 @@ export async function availableSlots(countryCode: string | null): Promise<Slot[]
     bookedCount.set(key, (bookedCount.get(key) ?? 0) + 1);
   }
 
-  const slots: Slot[] = [];
-  for (let dayOffset = 0; dayOffset <= Math.ceil(BOOKING_WINDOW_HOURS / 24); dayOffset += 1) {
-    const dayAnchor = now + dayOffset * 86400000;
-    const dateKey = zonedDateKey(tz, dayAnchor);
-    if (blockedAll.has(dateKey)) continue;
+  const opensOn = settings.booking_opens_on;
+  const hoursOn = (dayAnchor: number) => {
     const weekday = zonedWeekday(tz, dayAnchor);
-    if (weekday === 0) continue;
-    const ranges = settings.weekly_hours[String(weekday)] ?? [];
+    return weekday === 0 ? [] : (settings.weekly_hours[String(weekday)] ?? []);
+  };
+  // Closed days (OFF, no hours, before the opening date) do not use up the 72 hours.
+  const closedDay = (dayAnchor: number) => {
+    const key = zonedDateKey(tz, dayAnchor);
+    return (
+      (opensOn !== null && key < opensOn) || blockedAll.has(key) || hoursOn(dayAnchor).length === 0
+    );
+  };
+  const latest = bookingWindowEnd(now, closedDay);
+
+  const slots: Slot[] = [];
+  for (let dayAnchor = now; dayAnchor <= latest; dayAnchor += 86400000) {
+    if (closedDay(dayAnchor)) continue;
+    const dateKey = zonedDateKey(tz, dayAnchor);
+    const ranges = hoursOn(dayAnchor);
     const [y, m, d] = dateKey.split("-").map(Number);
     if (y === undefined || m === undefined || d === undefined) continue;
 
@@ -208,8 +219,7 @@ export async function availableSlots(countryCode: string | null): Promise<Slot[]
       const startMs = zonedToUtcMs(tz, y, m, d, fh, fm);
       const endMs = zonedToUtcMs(tz, y, m, d, th, tm);
       for (let t = startMs; t + settings.duration_minutes * 60000 <= endMs; t += step * 60000) {
-        if (t < earliest || t > latest || !withinBookingWindow(t, now, settings.min_notice_hours))
-          continue;
+        if (t < earliest || t > latest) continue;
         const iso = new Date(t).toISOString();
         const capacity = settings.max_per_slot;
         const freeInterviewers = pool.filter((i) =>

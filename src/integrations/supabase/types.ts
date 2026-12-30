@@ -1527,6 +1527,7 @@ export type Database = {
         Row: {
           allow_reapply_days: number
           assignment_mode: string
+          booking_opens_on: string | null
           buffer_minutes: number
           calendly_last_attempt_at: string | null
           calendly_last_sync_error: string | null
@@ -1554,6 +1555,7 @@ export type Database = {
         Insert: {
           allow_reapply_days?: number
           assignment_mode?: string
+          booking_opens_on?: string | null
           buffer_minutes?: number
           calendly_last_attempt_at?: string | null
           calendly_last_sync_error?: string | null
@@ -1580,6 +1582,7 @@ export type Database = {
         Update: {
           allow_reapply_days?: number
           assignment_mode?: string
+          booking_opens_on?: string | null
           buffer_minutes?: number
           calendly_last_attempt_at?: string | null
           calendly_last_sync_error?: string | null

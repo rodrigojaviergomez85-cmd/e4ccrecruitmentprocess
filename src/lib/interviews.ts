@@ -50,6 +50,8 @@ export type InterviewSettings = {
   duration_minutes: number;
   buffer_minutes: number;
   min_notice_hours: number;
+  /** First date (organization timezone, YYYY-MM-DD) candidates may book; null = open now. */
+  booking_opens_on: string | null;
   max_booking_days: number;
   max_per_slot: number;
   weekly_hours: WeeklyHours;

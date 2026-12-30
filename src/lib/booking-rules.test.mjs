@@ -1,5 +1,7 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import{withinBookingWindow,validWeeklyHours,GROUP_DURATION_MINUTES,DEFAULT_GROUP_CAPACITY}from './booking-rules.ts';
-test('booking window ends exactly 72 hours from now',()=>{const now=Date.parse('2026-11-27T23:00:00Z');assert.equal(withinBookingWindow(now+72*3600000,now,0),true);assert.equal(withinBookingWindow(now+72*3600000+1,now,0),false);assert.equal(withinBookingWindow(now-1,now,0),false);});
+import {test} from 'node:test';import assert from 'node:assert/strict';import{bookingWindowEnd,validWeeklyHours,GROUP_DURATION_MINUTES,DEFAULT_GROUP_CAPACITY}from './booking-rules.ts';
+test('with every day open the window ends exactly 72 hours from now',()=>{const now=Date.parse('2026-11-27T23:00:00Z');assert.equal(bookingWindowEnd(now,()=>false),now+72*3600000);});
+test('closed days pause the 72 hours so the window reaches the next open days',()=>{const now=Date.parse('2026-12-30T18:00:00Z');const off=new Set(['2026-12-31','2027-01-01','2027-01-02','2027-01-03']);const end=bookingWindowEnd(now,(ms)=>off.has(new Date(ms).toISOString().slice(0,10)));assert.equal(end,Date.parse('2027-01-06T18:00:00Z'));});
+test('days before the opening date do not use up the window',()=>{const now=Date.parse('2026-12-30T18:00:00Z');const end=bookingWindowEnd(now,(ms)=>new Date(ms).toISOString().slice(0,10)<'2027-01-04');assert.equal(end,Date.parse('2027-01-07T18:00:00Z'));});
 test('groups have 10 applicants every 30 minutes',()=>{assert.equal(DEFAULT_GROUP_CAPACITY,10);assert.equal(GROUP_DURATION_MINUTES,30);});
 test('Saturday allowed, Sunday OFF',()=>{assert.equal(validWeeklyHours({'6':[['08:00','11:00']],'0':[]}),true);assert.equal(validWeeklyHours({'0':[['09:00','10:00']]}),false);});
 test('invalid hours and reversed ranges rejected',()=>{assert.equal(validWeeklyHours({'1':[['17:00','09:00']]}),false);assert.equal(validWeeklyHours({'1':[['25:00','26:00']]}),false);});

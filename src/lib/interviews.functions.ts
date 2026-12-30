@@ -80,6 +80,10 @@ const settingsSchema = z.object({
   duration_minutes: z.literal(30),
   buffer_minutes: z.literal(0),
   min_notice_hours: z.number().int().min(0).max(720),
+  booking_opens_on: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
   max_booking_days: z.literal(3),
   max_per_slot: z.number().int().min(5).max(20),
   native_booking_enabled: z.boolean(),

@@ -61,6 +61,7 @@ type SettingsForm = {
   duration_minutes: number;
   buffer_minutes: number;
   min_notice_hours: number;
+  booking_opens_on: string | null;
   max_booking_days: number;
   max_per_slot: number;
   default_meeting_link: string;
@@ -105,6 +106,7 @@ function InterviewsPage() {
         duration_minutes: 30,
         buffer_minutes: 0,
         min_notice_hours: s.min_notice_hours,
+        booking_opens_on: s.booking_opens_on,
         max_booking_days: 3,
         max_per_slot: Math.max(5, s.max_per_slot),
         default_meeting_link: s.default_meeting_link,
@@ -225,7 +227,42 @@ function InterviewsPage() {
                 />
                 <div>
                   <Label className="text-xs">Ventana de reservas</Label>
-                  <p className="mt-2 text-sm font-medium">Próximas 72 horas · Lunes a sábado</p>
+                  <p className="mt-2 text-sm font-medium">
+                    72 horas de días disponibles · Lunes a sábado
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Los días OFF no cuentan: el calendario salta a tus próximos días disponibles.
+                  </p>
+                </div>
+                <div>
+                  <Label htmlFor="booking-opens-on" className="text-xs">
+                    Reservas abiertas desde
+                  </Label>
+                  <div className="mt-1 flex items-center gap-2">
+                    <Input
+                      id="booking-opens-on"
+                      type="date"
+                      value={form.booking_opens_on ?? ""}
+                      onChange={(e) =>
+                        setForm({ ...form, booking_opens_on: e.target.value || null })
+                      }
+                    />
+                    {form.booking_opens_on && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setForm({ ...form, booking_opens_on: null })}
+                      >
+                        Quitar
+                      </Button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {form.booking_opens_on
+                      ? "Nadie podrá agendar antes de esta fecha."
+                      : "Sin fecha: pueden agendar desde hoy."}
+                  </p>
                 </div>
                 <div>
                   <Label className="text-xs">Candidatos por grupo (cada 30 minutos)</Label>

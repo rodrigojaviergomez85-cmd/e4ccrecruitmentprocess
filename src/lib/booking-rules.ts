@@ -1,12 +1,24 @@
 export const BOOKING_WINDOW_HOURS = 72;
 export const GROUP_DURATION_MINUTES = 30;
 export const DEFAULT_GROUP_CAPACITY = 10;
-export function withinBookingWindow(startMs: number, nowMs: number, noticeHours: number) {
-  return (
-    Number.isFinite(startMs) &&
-    startMs >= nowMs + noticeHours * 3600000 &&
-    startMs <= nowMs + BOOKING_WINDOW_HOURS * 3600000
-  );
+const DAY_MS = 86400000;
+/**
+ * End of the booking window: 72 hours counted over open days only. A closed day
+ * (OFF, no weekly hours, or before the opening date) pauses the clock, so the
+ * window always reaches the next days staff are available.
+ */
+export function bookingWindowEnd(
+  nowMs: number,
+  isClosedDay: (dayAnchorMs: number) => boolean,
+  maxDays = 90,
+) {
+  let end = nowMs + BOOKING_WINDOW_HOURS * 3600000;
+  for (let offset = 0; offset < maxDays; offset += 1) {
+    const anchor = nowMs + offset * DAY_MS;
+    if (anchor > end) break;
+    if (isClosedDay(anchor)) end += DAY_MS;
+  }
+  return end;
 }
 export function validWeeklyHours(hours: Record<string, Array<[string, string]>>) {
   return Object.entries(hours).every(
