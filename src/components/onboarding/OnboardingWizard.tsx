@@ -13,6 +13,7 @@ import {
   cleanOnboardingDatos,
   isMaskedValue,
   missingOnboardingFields,
+  remainingOnboardingSavedKeys,
   onboardingStepOfField,
   onboardingUploadProblem,
   type OnboardingFieldKey,
@@ -39,6 +40,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     return start;
   });
   const [dirty, setDirty] = useState<Set<string>>(() => new Set(form.valores["metodoPago"] ? [] : values["metodoPago"] ? ["metodoPago"] : []));
+  const [savedKeys, setSavedKeys] = useState<string[]>(form.yaGuardados);
   const [editingSecret, setEditingSecret] = useState<Set<string>>(new Set());
   const [accountAgain, setAccountAgain] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -60,6 +62,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
   const municipalities = catalogs.departamentos.find((d) => String(d.id) === department)?.municipios ?? [];
 
   const set = (key: OnboardingFieldKey, value: Value) => {
+    setSavedKeys((current) => remainingOnboardingSavedKeys(current, [key]));
     setValues((current) => ({ ...current, [key]: value }));
     setDirty((current) => new Set(current).add(key));
     setErrors(({ [key]: _gone, ...rest }) => rest);
@@ -71,6 +74,10 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
   };
   /** Sends a 422 to the step and field (or document) it names; everything typed stays on screen. */
   const showProblems = (result: Extract<OnboardingSaveResult, { ok: false }>) => {
+    setSavedKeys((current) => remainingOnboardingSavedKeys(current, result.campos));
+    setValues((current) => Object.fromEntries(Object.entries(current).map(([key, value]) =>
+      [key, result.campos.includes(key) && isMaskedValue(value) ? "" : value],
+    )));
     const fieldErrors = Object.fromEntries(result.campos.map((key) => [key, "Revisa este dato."]));
     setErrors((current) => ({ ...current, ...fieldErrors }));
     setDocErrors(Object.fromEntries(result.documentos.map((code) => [code, "Falta este documento o debes subirlo de nuevo."])));
@@ -161,14 +168,14 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
   };
   /** Numbers Nomi4 already holds show masked; they are only sent again if the person chooses to change them. */
   const secret = (key: OnboardingFieldKey, optional = false) => {
-    const saved = form.yaGuardados.includes(key) && !editingSecret.has(key);
+    const saved = savedKeys.includes(key) && !editingSecret.has(key);
     if (!saved) return text(key, { optional });
     return (
       <div className="space-y-1.5">
         <Label>{label(key)}</Label>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
           <span className="truncate">{isMaskedValue(values[key]) ? String(values[key]) : "••••"} — guardado</span>
-          {canEditData && <Button type="button" size="sm" variant="outline" onClick={() => { setEditingSecret((current) => new Set(current).add(key)); setValues((current) => ({ ...current, [key]: "" })); }}>Cambiar</Button>}
+          {canEditData && <Button type="button" size="sm" variant="outline" onClick={() => { setEditingSecret((current) => new Set(current).add(key)); set(key, ""); }}>Cambiar</Button>}
         </div>
       </div>
     );
@@ -184,7 +191,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     </div>
   );
 
-  const missing = missingOnboardingFields(values, form.yaGuardados, { pideMunicipio: catalogs.pideMunicipio });
+  const missing = missingOnboardingFields(values, savedKeys, { pideMunicipio: catalogs.pideMunicipio });
   const pendingDocs = shownDocs.filter((doc) => doc.status === "pendiente" || doc.status === "rechazado");
 
   return (
@@ -254,7 +261,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
           </fieldset>
           {values["metodoPago"] === "banco" && <div className="grid gap-4 sm:grid-cols-2">
             {choice("idBanco", catalogs.bancos)}{choice("idTipoCuenta", catalogs.tiposCuenta)}{secret("numeroCuenta")}
-            {(!form.yaGuardados.includes("numeroCuenta") || editingSecret.has("numeroCuenta")) && <div className="space-y-1.5">
+            {(!savedKeys.includes("numeroCuenta") || editingSecret.has("numeroCuenta")) && <div className="space-y-1.5">
               <Label htmlFor="numeroCuenta2">Repite el número de cuenta</Label>
               <Input id="numeroCuenta2" autoComplete="off" maxLength={100} disabled={!canEditData} value={accountAgain} onChange={(event) => { setAccountAgain(event.target.value); setErrors(({ numeroCuenta: _gone, ...rest }) => rest); }} />
             </div>}

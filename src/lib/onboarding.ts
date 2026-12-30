@@ -16,6 +16,15 @@ export function coachOnboardingEligible(evaluations: { final_decision: string | 
   return evaluations.some((evaluation) => evaluation.final_decision === "Approved for Training");
 }
 
+/** Manual Coaches access matches Training's country-code scope; archived people never qualify. */
+export function coachOnboardingSubjectAllowed(input: { countryCode: string | null; archivedAt: string | null; allowedCountries: readonly string[] | null }): boolean {
+  return !input.archivedAt && (input.allowedCountries === null || (input.countryCode !== null && input.allowedCountries.includes(input.countryCode)));
+}
+
+export function admonOnboardingStillActive(trainingStatus: string | null): boolean {
+  return trainingStatus !== "dropout";
+}
+
 /** ADMON: three approved interviews and an approved polygraph. */
 export function admonOnboardingEligible(candidate: Parameters<typeof approvedForAdmonTraining>[0]): boolean {
   return approvedForAdmonTraining(candidate) && candidate.polygraph_status === "approved";

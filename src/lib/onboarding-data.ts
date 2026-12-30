@@ -50,6 +50,11 @@ export const ONBOARDING_SENSITIVE_KEYS: readonly OnboardingFieldKey[] = [
 ];
 export const isMaskedValue = (value: unknown) => typeof value === "string" && value.includes("•");
 
+/** A changed/cleared sensitive field or a Nomi4 field error invalidates its saved marker. */
+export function remainingOnboardingSavedKeys(saved: readonly string[], touched: readonly string[]): string[] {
+  return saved.filter((key) => !ONBOARDING_SENSITIVE_KEYS.includes(key as OnboardingFieldKey) || !touched.includes(key));
+}
+
 const REQUIRED_ALWAYS: OnboardingFieldKey[] = [
   "primerNombre", "primerApellido", "documentoIdentidad", "fechaNacimiento", "idGenero", "idEstadoCivil", "idPaisNacimiento",
   "direccion", "telefono", "correo", "profesion", "emergenciaNombre", "idParentesco", "emergenciaTelefono", "metodoPago",
@@ -173,4 +178,11 @@ export function sniffOnboardingFile(bytes: Uint8Array): "pdf" | "jpg" | "png" | 
   if (starts(0xff, 0xd8, 0xff)) return "jpg";
   if (starts(0x89, 0x50, 0x4e, 0x47)) return "png";
   return null;
+}
+
+/** No IP counter: only the existing temporary files in this person's folder. */
+export function onboardingTempUploadProblem(existingCount: number, requestedCount: number): string | null {
+  return existingCount >= 30 || existingCount + requestedCount > 30
+    ? "Tienes demasiadas subidas pendientes. Intenta de nuevo más tarde."
+    : null;
 }

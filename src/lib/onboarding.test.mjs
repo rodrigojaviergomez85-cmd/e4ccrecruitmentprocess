@@ -251,3 +251,62 @@ test("simulated Nomi4 replies parse per the contract", () => {
   expect(catalogs.pideMunicipio).toBe(false);
   expect(parseNomi4PersonalCatalogs({ success: true, ambiente: "SANDBOX", data: {} })).toBeNull();
 });
+
+const { remainingOnboardingSavedKeys, onboardingTempUploadProblem } = await import("./onboarding-data.ts");
+const { coachOnboardingSubjectAllowed, admonOnboardingStillActive } = await import("./onboarding.ts");
+
+test("all six country codes and names match ignoring accents and case", () => {
+  const pairs = [["SV", "El Salvador"], ["GT", "Guatemala"], ["NI", "Nicaragua"], ["HN", "Honduras"], ["MX", "México"], ["CO", "Colombia"]];
+  const catalog = pairs.map(([, nombre], i) => ({ idPais: i + 1, nombre }));
+  for (const [code, name] of pairs) {
+    expect(matchCatalogCountry(code.toLowerCase(), catalog)).toEqual(catalog.find((p) => p.nombre === name));
+    expect(matchCatalogCountry(name.toUpperCase().normalize("NFD").replace(/\p{Diacritic}/gu, ""), catalog)).toEqual(catalog.find((p) => p.nombre === name));
+  }
+  for (const value of ["OTHER", "ONLINE", "", null]) expect(matchCatalogCountry(value, [...catalog, { nombre: "OTHER" }, { nombre: "ONLINE" }])).toBeNull();
+  for (const country of ["HN", "MX", "CO"]) {
+    expect(codes("coach", country)).toEqual(["identidad", "titulo", "antecedentes", "cuenta_bancaria", "convenio_firmado"]);
+    expect(codes("admon", country)).toEqual(["identidad", "titulo", "cuenta_bancaria"]);
+  }
+});
+
+test("bank to PayPal and back no longer counts a cleared account as saved", () => {
+  const saved = remainingOnboardingSavedKeys(["numeroCuenta", "documentoIdentidad"], ["metodoPago", "idBanco", "idTipoCuenta", "numeroCuenta"]);
+  expect(saved).toEqual(["documentoIdentidad"]);
+  expect(missingOnboardingFields({ metodoPago: "banco", numeroCuenta: null }, saved, { pideMunicipio: false })).toContain("numeroCuenta");
+  expect(cleanOnboardingDatos({ numeroCuenta: null }, flags).datos).toEqual({ numeroCuenta: null });
+});
+
+test("every edited then erased or server-rejected sensitive field loses its saved marker", () => {
+  const keys = ["documentoIdentidad", "numeroCuenta", "identificacionTributaria", "numeroPension", "numeroSeguroSocial"];
+  for (const key of keys) {
+    const remaining = remainingOnboardingSavedKeys(keys, [key]);
+    expect(remaining).not.toContain(key);
+    expect(remaining).toHaveLength(4);
+  }
+  expect(remainingOnboardingSavedKeys(keys, ["direccion"])).toEqual(keys);
+  expect(missingOnboardingFields({ documentoIdentidad: "" }, remainingOnboardingSavedKeys(keys, ["documentoIdentidad"]), { pideMunicipio: false })).toContain("documentoIdentidad");
+});
+
+test("Coaches send uses roster country scope and never permits archived people", () => {
+  const candidate = { countryCode: "HN", archivedAt: null };
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: ["HN"] })).toBe(true);
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: ["SV"] })).toBe(false);
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: [] })).toBe(false);
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: null })).toBe(true);
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: null, archivedAt: "2026-12-30" })).toBe(false);
+  expect(coachOnboardingSubjectAllowed({ ...candidate, allowedCountries: [], countryCode: null })).toBe(false);
+});
+
+test("ADMON dropout never receives a link; existing active statuses are unchanged", () => {
+  expect(admonOnboardingStillActive("dropout")).toBe(false);
+  expect(admonOnboardingStillActive("pending")).toBe(true);
+  expect(admonOnboardingStillActive(null)).toBe(true);
+});
+
+test("temporary files block at 30 and a batch cannot go over 30", () => {
+  expect(onboardingTempUploadProblem(29, 1)).toBeNull();
+  expect(onboardingTempUploadProblem(26, 4)).toBeNull();
+  expect(onboardingTempUploadProblem(30, 1)).toBe("Tienes demasiadas subidas pendientes. Intenta de nuevo más tarde.");
+  expect(onboardingTempUploadProblem(31, 1)).not.toBeNull();
+  expect(onboardingTempUploadProblem(29, 2)).not.toBeNull();
+});

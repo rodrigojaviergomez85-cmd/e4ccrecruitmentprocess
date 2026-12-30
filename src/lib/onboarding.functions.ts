@@ -19,7 +19,10 @@ async function onboardingStaff(userId: string, authDb: { from: typeof import("@/
   const tier = staffTier((roles ?? []).map((row) => row.role as string));
   if (error || profile?.active !== true || !(tier.isAdmin || tier.isRecruitment || tier.isGeneralista))
     throw new Error("No tienes permiso para enviar el link de ingreso.");
-  return { isAdmin: tier.isAdmin, email: profile.email ?? null };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: countries, error: countryError } = await supabaseAdmin.from("staff_countries").select("country_code").eq("user_id", userId);
+  if (countryError) throw new Error("No pudimos verificar tus países de acceso.");
+  return { isAdmin: tier.isAdmin, email: profile.email ?? null, allowedCountries: tier.isAdmin ? null : (countries ?? []).map((country) => country.country_code) };
 }
 
 /** Manual «Enviar link de ingreso». The person is re-read on the server and must still match what was confirmed. */
@@ -36,6 +39,7 @@ export const sendOnboardingLink = createServerFn({ method: "POST" })
       actorEmail: actor.email,
       mode: "manual",
       actorIsAdmin: actor.isAdmin,
+      allowedCountries: actor.allowedCountries,
     });
   });
 

@@ -17,6 +17,8 @@ import {
   buildOnboardingEmail,
   buildPrefichaRequest,
   coachOnboardingEligible,
+  coachOnboardingSubjectAllowed,
+  admonOnboardingStillActive,
   mergeOnboardingDocuments,
   onboardingDataEditable,
   onboardingDocEditable,
@@ -35,6 +37,7 @@ import {
   ONBOARDING_MAX_PHOTOS,
   cleanOnboardingDatos,
   onboardingUploadProblem,
+  onboardingTempUploadProblem,
   sniffOnboardingFile,
 } from "./onboarding-data";
 import { CONFIRM_COUNTRY_MESSAGE, matchCatalogCountry, requiredOnboardingDocs, type OnboardingDoc, type OnboardingScope } from "./onboarding-docs";
@@ -127,13 +130,15 @@ async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string) {
   if (scope === "coach") {
     const { data } = await db
       .from("applications")
-      .select("full_name, email, phone, phone_e164, country, country_code, manager_evaluations(final_decision), training_roster(branch, wave_start)")
+      .select("full_name, email, phone, phone_e164, country, country_code, archived_at, manager_evaluations(final_decision), training_roster(branch, wave_start)")
       .eq("id", subjectId)
       .maybeSingle();
     if (!data) return null;
     const roster = (Array.isArray(data.training_roster) ? data.training_roster[0] : data.training_roster) ?? null;
     return {
-      eligible: coachOnboardingEligible(data.manager_evaluations ?? []),
+      eligible: coachOnboardingEligible(data.manager_evaluations ?? []) && !data.archived_at,
+      countryCode: data.country_code,
+      archivedAt: data.archived_at,
       country: data.country_code || data.country,
       subject: {
         fullName: data.full_name,
@@ -148,7 +153,9 @@ async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string) {
   const { data } = await db.from("admon_candidates").select("*").eq("id", subjectId).maybeSingle();
   if (!data) return null;
   return {
-    eligible: admonOnboardingEligible(data),
+    eligible: admonOnboardingEligible(data) && admonOnboardingStillActive(data.training_status),
+    countryCode: null,
+    archivedAt: null,
     country: data.country,
     subject: {
       fullName: data.full_name,
@@ -197,6 +204,7 @@ export async function startOnboarding(input: {
   actorEmail?: string | null;
   mode: "auto" | "manual";
   actorIsAdmin?: boolean;
+  allowedCountries?: readonly string[] | null;
 }): Promise<StartOnboardingResult> {
   const db = await admin();
   const autoSendEnabled = await readOnboardingAutoSend();
@@ -205,6 +213,11 @@ export async function startOnboarding(input: {
 
   const loaded = await loadSubject(db, input.scope, input.subjectId);
   if (!loaded?.eligible) return { ok: false, status: "blocked", detail: "Esta persona todavía no cumple la regla para recibir el link de ingreso." };
+  if (input.scope === "coach" && input.mode === "manual" && !coachOnboardingSubjectAllowed({
+    countryCode: loaded.countryCode,
+    archivedAt: loaded.archivedAt,
+    allowedCountries: input.actorIsAdmin === true ? null : (input.allowedCountries ?? []),
+  })) return { ok: false, status: "blocked", detail: "No tienes acceso al país de esta persona." };
   if (!loaded.subject.email.trim()) return { ok: false, status: "blocked", detail: "Falta el correo de la persona." };
 
   const catalog = await callNomi4("reclutamientoCatalogos", {});
@@ -460,10 +473,15 @@ export async function requestOnboardingUpload(token: string, code: string, files
   if (!editableDoc(row, code)) throw new Error("Este documento ya no se puede cambiar.");
   const problem = onboardingUploadProblem(files);
   if (problem) throw new Error(problem);
+  const bucket = db.storage.from(ONBOARDING_BUCKET);
+  const { data: pending, error: listError } = await bucket.list(row.id, { limit: 30 });
+  if (listError || !pending) throw new Error("No pudimos revisar las subidas pendientes. Intenta de nuevo.");
+  const limitProblem = onboardingTempUploadProblem(pending.length, files.length);
+  if (limitProblem) throw new Error(limitProblem);
   const targets: { path: string; token: string }[] = [];
   for (const file of files) {
     const path = uploadPath(row.id, code, ONBOARDING_FILE_TYPES[file.type] ?? "pdf");
-    const { data, error } = await db.storage.from(ONBOARDING_BUCKET).createSignedUploadUrl(path);
+    const { data, error } = await bucket.createSignedUploadUrl(path);
     if (error || !data) throw new Error("No se pudo preparar la subida. Intenta de nuevo.");
     targets.push({ path, token: data.token });
   }
@@ -485,6 +503,10 @@ export async function submitOnboardingDocument(token: string, code: string, path
   try {
     if (!editableDoc(row, code)) return reject("Este documento ya no se puede cambiar.");
     if (!mine.length || mine.length !== paths.length || mine.length > ONBOARDING_MAX_PHOTOS) return reject("Archivo no válido. Súbelo de nuevo.");
+    // Capture only older copies now; do not delete a new parallel upload created while Nomi4 responds.
+    const { data: olderFiles, error: olderError } = await bucket.list(row.id, { limit: 100, search: `${code}__` });
+    if (olderError || !olderFiles) return reject("No pudimos revisar las subidas pendientes. Intenta de nuevo.");
+    const olderPaths = olderFiles.filter((item) => item.name.startsWith(`${code}__`)).map((item) => `${row.id}/${item.name}`);
     const parts: { kind: "pdf" | "jpg" | "png"; bytes: Uint8Array }[] = [];
     let total = 0;
     for (const path of mine) {
@@ -515,7 +537,10 @@ export async function submitOnboardingDocument(token: string, code: string, path
     form.set("codigo", code);
     form.set("archivo", new Blob([file as BlobPart], { type: "application/pdf" }), `${code}.pdf`);
     const response = await callNomi4Multipart("reclutamientoSubirDocumento", form);
-    return response.ok ? await succeeded(db, row, response.data) : await failed(db, row.id, response);
+    if (!response.ok) return await failed(db, row.id, response);
+    const result = await succeeded(db, row, response.data);
+    if (result.ok && olderPaths.length) await bucket.remove(olderPaths);
+    return result;
   } catch {
     return reject("No pudimos procesar el archivo. Intenta con otro.");
   } finally {

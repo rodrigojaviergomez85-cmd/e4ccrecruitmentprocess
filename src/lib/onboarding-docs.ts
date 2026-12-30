@@ -12,10 +12,10 @@ const fold = (value: string) =>
     .toUpperCase()
     .trim();
 
-/** Nomi4 catalog names for the countries with their own document rules. */
-const CATALOG_NAMES: Record<string, string> = { SV: "EL SALVADOR", GT: "GUATEMALA", NI: "NICARAGUA" };
+/** Nomi4 catalog names for the supported countries (document rules remain separate). */
+const CATALOG_NAMES: Record<string, string> = { SV: "EL SALVADOR", GT: "GUATEMALA", NI: "NICARAGUA", HN: "HONDURAS", MX: "MEXICO", CO: "COLOMBIA" };
 
-/** SV, GT or NI for those countries (by code or name); the folded name for any other; "" when empty. */
+/** Canonical code for the six supported countries (by code or name); the folded name for any other; "" when empty. */
 export function onboardingCountryKey(country: string | null | undefined): string {
   const value = fold(country ?? "");
   if (!value) return "";
@@ -26,7 +26,7 @@ export function onboardingCountryKey(country: string | null | undefined): string
 /** Relates the saved country to the Nomi4 catalog by name; null means «Confirma el país». */
 export function matchCatalogCountry<T extends { nombre: string }>(country: string | null | undefined, paises: T[]): T | null {
   const key = onboardingCountryKey(country);
-  if (!key) return null;
+  if (!key || key === "OTHER" || key === "ONLINE") return null;
   const wanted = CATALOG_NAMES[key] ?? key;
   return paises.find((pais) => fold(pais.nombre) === wanted) ?? null;
 }
