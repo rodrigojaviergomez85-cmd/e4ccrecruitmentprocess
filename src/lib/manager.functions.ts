@@ -88,6 +88,23 @@ async function managerNames(db: Db) {
 
 // ---------------------------------------------------------------- Queue
 
+export const getManagerDayAvailability = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({
+    applicationId: z.string().uuid(), managerId: z.string().uuid(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), timezone: z.enum(FF_TIMEZONES),
+  }).parse(d))
+  .handler(async ({ context, data }) => {
+    const ctx = await managerCtx(context.userId);
+    await assertAccess(ctx, data.applicationId);
+    if (!(await managerNames(ctx.db)).some((m) => m.id === data.managerId)) throw new Error("Select an active Manager.");
+    const from = ffStartIso(data.date, "00:00", data.timezone);
+    if (!from) throw new Error("Select a valid date.");
+    const { managerBusyForRange } = await import("./manager-availability.server");
+    return managerBusyForRange(ctx.db, data.managerId, data.applicationId, from,
+      new Date(Date.parse(from) + 86400000).toISOString());
+  });
+
 export const listSecondFilterQueue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -311,6 +328,9 @@ export const rescheduleSecondFilter = createServerFn({ method: "POST" })
     const { data: current } = await ctx.db.from("applications").select("second_filter_rescheduled_at").eq("id", app.id).maybeSingle();
     const problem = rescheduleProblem(at, current?.second_filter_rescheduled_at, Date.now());
     if (problem || !at) throw new Error(problem ?? "Enter the new date and time.");
+    if (!app.assigned_manager_id) throw new Error("Assign a Manager before choosing the interview time.");
+    const { assertManagerTimeFree } = await import("./manager-availability.server");
+    await assertManagerTimeFree(ctx.db, app.assigned_manager_id, app.id, at);
     const { data: claimed, error: claimError } = await ctx.db
       .from("applications")
       .update({ second_filter_rescheduled_at: at, second_filter_rescheduled_set_at: new Date().toISOString() })
@@ -319,7 +339,10 @@ export const rescheduleSecondFilter = createServerFn({ method: "POST" })
       .or(`second_filter_rescheduled_at.is.null,second_filter_rescheduled_at.neq."${at}"`)
       .select("id")
       .maybeSingle();
-    if (claimError) throw new Error("Could not save the new date.");
+    if (claimError) {
+      const { MANAGER_BUSY_MESSAGE } = await import("./manager-availability");
+      throw new Error(claimError.message.includes("manager_interview_busy") ? MANAGER_BUSY_MESSAGE : "Could not save the new date.");
+    }
     if (!claimed) throw new Error("This interview is already rescheduled to that date and time.");
     await writeAudit(ctx.db as never, {
       actorId: context.userId,
@@ -385,7 +408,11 @@ export const assignManager = createServerFn({ method: "POST" })
       const managers = await managerNames(ctx.db);
       if (!managers.some((m) => m.id === data.managerId)) throw new Error("Select an active Manager.");
     }
-    await ctx.db.from("applications").update({ assigned_manager_id: data.managerId }).eq("id", app.id);
+    const { error } = await ctx.db.from("applications").update({ assigned_manager_id: data.managerId }).eq("id", app.id);
+    if (error) {
+      const { MANAGER_BUSY_MESSAGE } = await import("./manager-availability");
+      throw new Error(error.message.includes("manager_interview_busy") ? MANAGER_BUSY_MESSAGE : "Could not assign the Manager.");
+    }
     await ctx.db
       .from("manager_evaluations")
       .update({ manager_id: data.managerId })

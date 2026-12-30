@@ -3,6 +3,7 @@ import { CoachWaitingForm } from "@/components/CoachWaitingForm";
 import { ReferralNotice } from "@/components/ReferralNotice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RetakeTimeSelect } from "@/components/RetakeTimeSelect";
+import { ManagerTimeSelect } from "@/components/ManagerTimeSelect";
 import { normalizeRetakeTime } from "@/lib/retake-agenda";
 import { ProfileTierPicker } from "@/components/ProfileTierPicker";
 import { branchesFor, ONLINE_COUNTRIES, ONSITE_LOB } from "@/lib/branches";
@@ -1793,7 +1794,7 @@ function EvaluationForm() {
                       if (!Number.isFinite(h)) return "";
                       const label = `${((h! + 11) % 12) + 1}:${String(m ?? 0).padStart(2, "0")} ${h! < 12 ? "AM" : "PM"}`;
                       return h! < 7 || h! >= 21 ? `Email will say ${label} — check AM/PM.` : `Email will say ${label}.`;
-                    })()}><Input type="time" value={str("result", "ff_time")} onChange={(e) => set("result", "ff_time", e.target.value)} /></Field>
+                    })()}><ManagerTimeSelect applicationId={applicationId} managerId={str("result", "ff_manager_id")} date={str("result", "ff_date")} timezone={str("result", "ff_timezone") || defaultFfTimezone(candidate?.countryCode)} value={str("result", "ff_time")} onChange={(time) => set("result", "ff_time", time)} /></Field>
                     <Field label="Time zone">
                       <Select value={str("result", "ff_timezone") || defaultFfTimezone(candidate?.countryCode)} onValueChange={(v) => set("result", "ff_timezone", v)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>

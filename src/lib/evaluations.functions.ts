@@ -761,6 +761,17 @@ export const saveEvaluation = createServerFn({ method: "POST" })
     }
     if (data.submit && missing.length) return { ok: false as const, missing };
 
+    if (data.submit && data.finalResult === "Approved for last step" && sections["result"]?.["ff_known"] === "yes") {
+      const result = sections["result"] ?? {};
+      const { ffStartIso } = await import("./evaluations");
+      const at = ffStartIso(String(result["ff_date"] ?? ""), String(result["ff_time"] ?? ""), String(result["ff_timezone"] ?? ""));
+      if (at) {
+        const { assertManagerTimeFree } = await import("./manager-availability.server");
+        try { await assertManagerTimeFree(db, String(result["ff_manager_id"] ?? ""), current.application_id, at); }
+        catch (e) { return { ok: false as const, missing: [e instanceof Error ? e.message : "Could not check the Manager's availability."] }; }
+      }
+    }
+
     // A retake is a fixed appointment: at most two share the same hour.
     const retakeTime = data.finalResult === "Retake required" ? normalizeRetakeTime(data.retakeTime) : null;
     if (data.submit && data.finalResult === "Retake required") {
@@ -827,6 +838,10 @@ export const saveEvaluation = createServerFn({ method: "POST" })
       .eq("id", data.evaluationId);
     if (error) {
       if (error.message.includes("retake_hour_full")) return { ok: false as const, missing: [RETAKE_HOUR_FULL] };
+      if (error.message.includes("manager_interview_busy")) {
+        const { MANAGER_BUSY_MESSAGE } = await import("./manager-availability");
+        return { ok: false as const, missing: [MANAGER_BUSY_MESSAGE] };
+      }
       throw new Error(error.message);
     }
     // The LOB chosen in the interview becomes the candidate's position on every other screen.

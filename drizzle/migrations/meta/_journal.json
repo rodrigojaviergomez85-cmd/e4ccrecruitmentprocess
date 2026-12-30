@@ -540,6 +540,27 @@
       "when": 1798672628994,
       "tag": "0076_prevent_duplicate_applicant_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798673276602,
+      "tag": "0077_manager_second_filter_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798673349828,
+      "tag": "0078_manager_availability_guard_record_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798673514319,
+      "tag": "0079_preserve_external_manager_booking_sync",
+      "breakpoints": true
     }
   ]
 }

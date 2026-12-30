@@ -569,6 +569,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "ai_evaluations_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       applications: {
@@ -793,6 +800,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "appointments_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "appointments_interviewer_id_fkey"
             columns: ["interviewer_id"]
             isOneToOne: false
@@ -923,6 +937,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "bonus_installment_reports_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       bonus_removals: {
@@ -955,6 +976,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bonus_removals_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -994,6 +1022,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "candidate_action_tokens_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -1067,6 +1102,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "candidate_agreements_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       candidate_emails: {
@@ -1126,6 +1168,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "candidate_emails_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
           {
             foreignKeyName: "candidate_emails_evaluation_id_fkey"
@@ -1515,6 +1564,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "interview_evaluations_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "interview_evaluations_appointment_id_fkey"
             columns: ["appointment_id"]
             isOneToOne: false
@@ -1819,6 +1875,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "manager_evaluations_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -2411,6 +2474,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "recruitment_progress_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       referral_access_codes: {
@@ -2578,6 +2648,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "referrals_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "referrals_referrer_id_fkey"
             columns: ["referrer_id"]
             isOneToOne: false
@@ -2720,6 +2797,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "retake_access_tokens_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       scheduling_tokens: {
@@ -2758,6 +2842,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scheduling_tokens_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -2822,6 +2913,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "screening_attempts_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -2929,6 +3027,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "training_cohort_changes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       training_notices: {
@@ -3035,6 +3140,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "training_requisitions_filled_application_id_fkey"
+            columns: ["filled_application_id"]
+            isOneToOne: true
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       training_roster: {
@@ -3131,6 +3243,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "training_roster_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       transcripts: {
@@ -3166,6 +3285,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transcripts_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
           {
             foreignKeyName: "transcripts_video_id_fkey"
@@ -3247,6 +3373,13 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "verification_codes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
       videos: {
@@ -3288,6 +3421,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "applications"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "videos_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
           },
         ]
       }
@@ -3364,11 +3504,27 @@ export type Database = {
             referencedRelation: "applications"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "work_references_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "manager_second_filter_busy"
+            referencedColumns: ["application_id"]
+          },
         ]
       }
     }
     Views: {
-      [_ in never]: never
+      manager_second_filter_busy: {
+        Row: {
+          application_id: string | null
+          ends_at: string | null
+          manager_id: string | null
+          starts_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       book_admon_slot: {
@@ -3419,6 +3575,7 @@ export type Database = {
         Returns: boolean
       }
       is_active_staff: { Args: { _user_id: string }; Returns: boolean }
+      manager_ff_start: { Args: { _result: Json }; Returns: string }
       submit_screening: { Args: { _application_id: string }; Returns: number }
     }
     Enums: {

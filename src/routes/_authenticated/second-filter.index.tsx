@@ -21,6 +21,8 @@ export const Route = createFileRoute("/_authenticated/second-filter/")({
       { name: "description", content: "Candidates approved by Recruitment waiting for the Manager final filter." },
       { property: "og:title", content: "Pending Second Filter — E4CC" },
       { property: "og:description", content: "Manager final filter queue for E4CC recruitment." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: QueuePage,
@@ -63,7 +65,7 @@ function QueuePage() {
           (modality === ALL || r.modality === modality) &&
           (manager === ALL || (manager === "none" ? !r.managerId : r.managerId === manager)) &&
           (type === ALL || (type === "retake") === r.isRetake) &&
-          (sched === ALL || (sched === "scheduled") === Boolean(r.appointmentAt)) &&
+          (sched === ALL || (sched === "scheduled") === Boolean(r.agendaAt)) &&
           (!from || (r.approvedAt ?? "") >= from),
       ),
     [data, country, lob, modality, manager, type, sched, from],
@@ -148,7 +150,7 @@ function QueuePage() {
                 <p className="text-xs font-medium text-primary">
                   {r.rescheduled && r.agendaAt
                     ? `Rescheduled to ${new Date(r.agendaAt).toLocaleString()}`
-                    : r.appointmentAt ? `Scheduled ${new Date(r.appointmentAt).toLocaleString()} · ${r.appointmentStatus}` : "Not scheduled"}
+                    : r.agendaAt ? `Scheduled ${new Date(r.agendaAt).toLocaleString()}${r.appointmentAt ? ` · ${r.appointmentStatus}` : ""}` : "Not scheduled"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

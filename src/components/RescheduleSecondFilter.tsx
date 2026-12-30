@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarSync, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,12 +12,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FF_TIMEZONES, defaultFfTimezone, ffStartIso } from "@/lib/evaluations";
 import { rescheduleSecondFilter } from "@/lib/manager.functions";
 import { rescheduleProblem } from "@/lib/second-filter-reschedule";
+import { ManagerTimeSelect } from "@/components/ManagerTimeSelect";
 
-type Row = { id: string; fullName: string; countryCode?: string | null; agendaAt: string | null };
+type Row = { id: string; fullName: string; countryCode?: string | null; agendaAt: string | null; managerId?: string | null };
 
 /** Moves a pending second filter to a new date and time and emails the candidate the update. */
 export function RescheduleSecondFilter({ row, label = "Reschedule" }: { row: Row; label?: string }) {
   const save = useServerFn(rescheduleSecondFilter);
+  const mutation = useMutation({ mutationFn: save });
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState("");
@@ -34,8 +36,9 @@ export function RescheduleSecondFilter({ row, label = "Reschedule" }: { row: Row
     if (!typed || problem) return;
     setBusy(true);
     try {
-      const r = await save({ data: { applicationId: row.id, date, time, timezone: timezone as (typeof FF_TIMEZONES)[number] } });
+      const r = await mutation.mutateAsync({ data: { applicationId: row.id, date, time, timezone: timezone as (typeof FF_TIMEZONES)[number] } });
       await qc.invalidateQueries({ queryKey: ["second-filter"] });
+      await qc.invalidateQueries({ queryKey: ["manager-availability"] });
       toast.success(`${row.fullName}: second filter rescheduled`);
       (r.email.ok ? toast.success : toast.error)(r.email.ok ? "Update email requested; delivery pending confirmation." : r.email.detail);
       setOpen(false);
@@ -66,7 +69,7 @@ export function RescheduleSecondFilter({ row, label = "Reschedule" }: { row: Row
             </div>
             <div className="space-y-1.5">
               <Label htmlFor={`rs-time-${row.id}`} className="text-xs">New time</Label>
-              <Input id={`rs-time-${row.id}`} type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} />
+              <ManagerTimeSelect applicationId={row.id} managerId={row.managerId} date={date} timezone={timezone} value={time} onChange={setTime} label="New time" />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-xs">Time zone</Label>
