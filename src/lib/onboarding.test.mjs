@@ -4,11 +4,13 @@ import { matchCatalogCountry, requiredOnboardingDocs } from "./onboarding-docs.t
 import {
   admonOnboardingEligible,
   buildOnboardingEmail,
+  buildOnboardingWhatsappMessage,
   canEnableAutoSend,
   coachOnboardingEligible,
   onboardingEmailDedupeKey,
   onboardingSendGate,
   onboardingTokenUsable,
+  onboardingWhatsappUrl,
 } from "./onboarding.ts";
 
 const codes = (scope, country, paypal = false) => requiredOnboardingDocs({ scope, country, paypal }).map((d) => d.code);
@@ -120,6 +122,16 @@ test("the pre-file state keeps status only, never personal values", () => {
     datos: { estado: "PENDIENTE", motivo: "" }, documentos: [{ codigo: "titulo", estado: "RECHAZADO", motivo: "Borroso" }], creada: true,
   });
   expect(parseNomi4PrefichaState({ success: true, ambiente: "DEV", data: {} })).toBeNull();
+});
+
+test("WhatsApp share uses a saved international number only when its country code is explicit", () => {
+  const url = "https://e4ccrecruitmentprocess.lovable.app/ingreso/abc";
+  const message = buildOnboardingWhatsappMessage({ fullName: "Ana María López", url, expiresAt: "2027-01-14T18:00:00Z" });
+  expect(message).toBe(`¡Hola, Ana! Bienvenido(a) a E4CC. Completa tus datos y documentos en tu enlace personal: ${url}. Vence el 14 de enero de 2027. No lo compartas con nadie.`);
+  expect(onboardingWhatsappUrl("+503 7045-0995", message)).toBe(`https://wa.me/50370450995?text=${encodeURIComponent(message)}`);
+  for (const phone of ["7045-0995", "503 7045-0995", "", "+123"]) {
+    expect(onboardingWhatsappUrl(phone, message)).toBe(`https://wa.me/?text=${encodeURIComponent(message)}`);
+  }
 });
 
 test("the onboarding email lists documents, link and expiry without personal data", () => {

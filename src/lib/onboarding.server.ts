@@ -123,6 +123,8 @@ export type StartOnboardingResult = {
   ok: boolean;
   status: "sent" | "already_sent" | "skipped" | "blocked" | "failed";
   detail: string;
+  /** Only the just-issued link can be shared; stored tokens are hashes and cannot be recovered. */
+  share?: { url: string; expiresAt: string };
 };
 
 /** Reads the hired person from saved records only; nothing from the browser. */
@@ -314,7 +316,8 @@ export async function startOnboarding(input: {
   }
 
   const { token, expiresAt } = await issueOnboardingToken(row.id);
-  const message = buildOnboardingEmail({ fullName: loaded.subject.fullName, documents, url: onboardingUrl(token), expiresAt });
+  const url = onboardingUrl(token);
+  const message = buildOnboardingEmail({ fullName: loaded.subject.fullName, documents, url, expiresAt });
   const delivery = await sendEmail({ to: loaded.subject.email.trim(), ...message, candidateName: loaded.subject.fullName, result: "onboarding_link" });
   const status = delivery.ok ? delivery.status : "failed";
   await db.from("onboarding_emails").update({ status, detail: delivery.ok ? "" : "No se pudo solicitar el correo." }).eq("dedupe_key", dedupeKey);
@@ -328,7 +331,7 @@ export async function startOnboarding(input: {
     newValue: { reference, mode: input.mode, ambiente: state.ambiente, email_status: status },
   });
   return delivery.ok
-    ? { ok: true, status: "sent", detail: "Link de ingreso solicitado." }
+    ? { ok: true, status: "sent", detail: "Link de ingreso solicitado.", share: { url, expiresAt } }
     : { ok: false, status: "failed", detail: "La pre-ficha se creó, pero no se pudo enviar el correo. Intenta de nuevo." };
 }
 

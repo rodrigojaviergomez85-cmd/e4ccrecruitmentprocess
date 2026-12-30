@@ -40,7 +40,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
     const ctx = await ctxFor(context.userId, context.supabase);
     let q = ctx.db
       .from("applications")
-      .select("id, full_name, email, phone, country, country_code, city, status, assigned_manager_id, manager_evaluations(attempt_number, final_decision, decided_at, evidence), work_references(slot, company, position, supervisor_name, supervisor_position, supervisor_phone, supervisor_email, verification_status, verification_notes), interview_evaluations(id, attempt_number, evaluator_id, decided_by, final_result, decided_at, submitted_at, sections), training_roster(*), recruitment_progress(work_modality)")
+      .select("id, full_name, email, phone, phone_e164, country, country_code, city, status, assigned_manager_id, manager_evaluations(attempt_number, final_decision, decided_at, evidence), work_references(slot, company, position, supervisor_name, supervisor_position, supervisor_phone, supervisor_email, verification_status, verification_notes), interview_evaluations(id, attempt_number, evaluator_id, decided_by, final_result, decided_at, submitted_at, sections), training_roster(*), recruitment_progress(work_modality)")
       .eq("status", "Approved for Training")
       .is("archived_at", null);
     if (ctx.allowedCountries) q = q.in("country_code", ctx.allowedCountries.length ? ctx.allowedCountries : ["__none__"]);
@@ -74,6 +74,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
         fullName: a.full_name,
         email: a.email,
         phone: a.phone,
+        onboardingPhone: a.phone_e164 || a.phone,
         country: a.country,
         countryCode: a.country_code,
         lob: (t[AGREEMENT_KEYS.lob] || "").trim() || "Sin LOB",

@@ -86,6 +86,25 @@ const escapeHtml = (value: string) =>
 
 const DATE_FORMAT = new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric", timeZone: "America/El_Salvador" });
 
+/** A WhatsApp number is used only when the saved phone explicitly starts with an international + code. */
+export function onboardingWhatsappNumber(phone: string): string | null {
+  const value = phone.trim();
+  if (!value.startsWith("+")) return null;
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 8 && digits.length <= 15 ? digits : null;
+}
+
+export function buildOnboardingWhatsappMessage(input: { fullName: string; url: string; expiresAt: string }): string {
+  const firstName = input.fullName.trim().split(/\s+/)[0] ?? "";
+  const expires = DATE_FORMAT.format(new Date(input.expiresAt));
+  return `¡Hola${firstName ? `, ${firstName}` : ""}! Bienvenido(a) a E4CC. Completa tus datos y documentos en tu enlace personal: ${input.url}. Vence el ${expires}. No lo compartas con nadie.`;
+}
+
+export function onboardingWhatsappUrl(phone: string, message: string): string {
+  const number = onboardingWhatsappNumber(phone);
+  return `https://wa.me/${number ?? ""}?text=${encodeURIComponent(message)}`;
+}
+
 /** «Completa tu ingreso a E4CC»: first name, document list, link and expiry. No personal data. */
 export function buildOnboardingEmail(input: { fullName: string; documents: OnboardingDoc[]; url: string; expiresAt: string }) {
   const firstName = input.fullName.trim().split(/\s+/)[0] ?? "";
