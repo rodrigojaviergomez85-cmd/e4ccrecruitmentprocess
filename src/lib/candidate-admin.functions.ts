@@ -152,7 +152,12 @@ export const createManualCandidate = createServerFn({ method: "POST" })
     }
     if (!cityName) throw new Error("Enter the candidate's city.");
 
-    // Warn about an existing record before creating a second one.
+    // The same email cannot be overridden to create another profile.
+    const { findExistingApplicant } = await import("./applicant-identity.server");
+    if (await findExistingApplicant(ctx.db, data.email)) {
+      throw new Error("This email already has a candidate file. Open the existing file instead of creating another profile.");
+    }
+    // A shared phone still requires staff confirmation; it is not proof of identity.
     const { data: duplicates } = await ctx.db
       .from("applications")
       .select("id, full_name, email, phone_e164, created_at")

@@ -152,3 +152,5 @@
 - [x] Ingreso: botón naranja separado en ADMON/compacto en Coaches y correo cálido con logo existente; 40 pruebas aprobadas, tipos/compilación y capturas ficticias en computadora/celular verificadas, sin envíos, llamadas ni publicación.
 
 - [x] Ingreso: Copiar link disponible sin reenvío, permisos compartidos y auditoría sin secretos; 42 pruebas simuladas y diálogo en computadora/celular verificados. Sin correos reales, llamadas a Nóminas ni publicación.
+
+- [x] Evitar perfiles nuevos con el mismo correo en Applicants: protección atómica al crear, Calendly y llamada priorizan expediente activo/completo, creación manual sin duplicado forzado. Prueba real de rechazo sin guardar registros y 13 pruebas aprobadas; retake del 30 dic: ninguno 18:30, Allison 18:00 asignada a Kennia. Sin correos ni publicación.

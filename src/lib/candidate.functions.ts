@@ -49,11 +49,15 @@ export const createApplication = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => profileSchema.parse(d))
   .handler(async ({ data }) => {
     const db = await admin();
+    const { findExistingApplicant } = await import("./applicant-identity.server");
+    const { EXISTING_APPLICANT_MESSAGE, isDuplicateApplicantError, normalizeApplicantEmail } = await import("./applicant-identity");
+    if (await findExistingApplicant(db, data.email)) throw new Error(EXISTING_APPLICANT_MESSAGE);
     const eligible = isEligible(data.teaching_experience, data.callcenter_experience_level);
     const { data: row, error } = await db
       .from("applications")
       .insert({
         ...data,
+        email: normalizeApplicantEmail(data.email),
         callcenter_experience: data.callcenter_experience_level !== "No experience",
         taught_children: false,
         consent_at: new Date().toISOString(),
@@ -61,7 +65,7 @@ export const createApplication = createServerFn({ method: "POST" })
       })
       .select("id, submit_token")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(isDuplicateApplicantError(error) ? EXISTING_APPLICANT_MESSAGE : error.message);
     return { applicationId: row.id, token: row.submit_token, eligible };
   });
 

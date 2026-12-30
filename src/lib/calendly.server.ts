@@ -274,13 +274,9 @@ async function runSync(db: Db, options: SyncOptions): Promise<CalendlySyncResult
       }
 
       // New invitee: link by normalized email, or create a minimal record.
-      const { data: found } = await db
-        .from("applications")
-        .select("id, status")
-        .ilike("email", email.replace(/[\\%_]/g, (c) => `\\${c}`))
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const { findExistingApplicant } = await import("./applicant-identity.server");
+      const { isDuplicateApplicantError } = await import("./applicant-identity");
+      const found = await findExistingApplicant(db, email);
 
       let application = found;
       let createdFromCalendly = false;
@@ -304,10 +300,11 @@ async function runSync(db: Db, options: SyncOptions): Promise<CalendlySyncResult
           })
           .select("id, status")
           .single();
-        if (createError) throw new Error(createError.message);
-        application = created;
-        createdFromCalendly = true;
-        result.candidatesCreated += 1;
+        if (createError && !isDuplicateApplicantError(createError)) throw new Error(createError.message);
+        application = createError ? await findExistingApplicant(db, email) : created;
+        if (!application) throw new Error("Could not resolve the existing application.");
+        createdFromCalendly = !createError;
+        if (createdFromCalendly) result.candidatesCreated += 1;
       }
       if (options.applicationId && application.id !== options.applicationId) continue;
       if (bookedCountry && !createdFromCalendly) {
