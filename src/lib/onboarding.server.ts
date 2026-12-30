@@ -279,7 +279,25 @@ export async function startOnboarding(input: {
       .eq("status", "failed")
       .select("id")
       .maybeSingle();
-    if (!retry) return { ok: true, status: "already_sent", detail: "El link de ingreso ya se había enviado." };
+    if (!retry) {
+      const alreadySent: StartOnboardingResult = { ok: true, status: "already_sent", detail: "El link de ingreso ya se había enviado." };
+      // A lost or expired link must stay replaceable: staff may resend once no working link is outstanding.
+      if (input.mode !== "manual") return alreadySent;
+      const [{ data: tokens }, { data: claimed }] = await Promise.all([
+        db.from("onboarding_tokens").select("expires_at, revoked_at").eq("onboarding_id", row.id),
+        db.from("onboarding_emails").select("created_at").eq("dedupe_key", dedupeKey).maybeSingle(),
+      ]);
+      if (!claimed || (tokens ?? []).some((item) => onboardingTokenUsable(item))) return alreadySent;
+      // Compare-and-swap on the claim time so only one of two simultaneous resends wins.
+      const { data: reclaimed } = await db
+        .from("onboarding_emails")
+        .update({ status: "requesting", detail: "", created_at: new Date().toISOString() })
+        .eq("dedupe_key", dedupeKey)
+        .eq("created_at", claimed.created_at)
+        .select("id")
+        .maybeSingle();
+      if (!reclaimed) return alreadySent;
+    }
   }
 
   const { token, expiresAt } = await issueOnboardingToken(row.id);
