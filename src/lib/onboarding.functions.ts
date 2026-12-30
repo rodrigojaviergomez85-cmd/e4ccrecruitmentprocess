@@ -43,6 +43,23 @@ export const sendOnboardingLink = createServerFn({ method: "POST" })
     });
   });
 
+/** Issues another token under exactly the same staff permissions as sending; never sends email. */
+export const copyOnboardingLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ scope, id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }) => {
+    const actor = await onboardingStaff(context.userId, context.supabase);
+    const { copyOnboardingLinkForStaff } = await import("./onboarding.server");
+    return copyOnboardingLinkForStaff({
+      scope: data.scope,
+      subjectId: data.id,
+      actorId: context.userId,
+      actorEmail: actor.email,
+      actorIsAdmin: actor.isAdmin,
+      allowedCountries: actor.allowedCountries,
+    });
+  });
+
 // Public: the personal token is the only credential, checked in every handler.
 
 export const getOnboardingForm = createServerFn({ method: "POST" })

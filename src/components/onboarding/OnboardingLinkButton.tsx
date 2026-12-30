@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useMutation } from "@tanstack/react-query";
 import { Copy, Loader2, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { sendOnboardingLink } from "@/lib/onboarding.functions";
+import { copyOnboardingLink, sendOnboardingLink } from "@/lib/onboarding.functions";
 import { buildOnboardingWhatsappMessage, onboardingWhatsappUrl } from "@/lib/onboarding";
 
 type OnboardingShare = { url: string; expiresAt: string };
@@ -23,13 +24,17 @@ type OnboardingShare = { url: string; expiresAt: string };
 /** «Enviar link de ingreso»: shows email and country before confirming; the server applies every rule. */
 export function OnboardingLinkButton({ scope, id, fullName, email, country, phone, className }: { scope: "coach" | "admon"; id: string; fullName: string; email: string; country: string; phone: string; className?: string }) {
   const send = useServerFn(sendOnboardingLink);
+  const createLink = useServerFn(copyOnboardingLink);
+  const sendMutation = useMutation({ mutationFn: send });
+  const copyMutation = useMutation({ mutationFn: createLink });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [share, setShare] = useState<OnboardingShare | null>(null);
   const setDialogOpen = (next: boolean) => {
     if (busy) return;
     setOpen(next);
-    if (!next) setShare(null);
+    if (!next) { setShare(null); setNotice(null); }
   };
   return (
     <>
@@ -47,6 +52,7 @@ export function OnboardingLinkButton({ scope, id, fullName, email, country, phon
                   <div className="space-y-2 text-sm">
                     <p>Comparte este enlace personal con <strong>{fullName}</strong>. No lo publiques ni lo envíes a otra persona.</p>
                     <p className="break-all rounded-md bg-muted p-2 text-xs">{share.url}</p>
+                    <p>Vence el {new Intl.DateTimeFormat("es", { day: "numeric", month: "long", year: "numeric", timeZone: "America/El_Salvador" }).format(new Date(share.expiresAt))}.</p>
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -87,24 +93,47 @@ export function OnboardingLinkButton({ scope, id, fullName, email, country, phon
                     <p>Se creará la pre-ficha de <strong>{fullName}</strong> en Nóminas y recibirá un correo con su enlace personal.</p>
                     <p>Correo: <strong>{email || "Sin correo"}</strong></p>
                     <p>País: <strong>{country || "Sin país"}</strong></p>
+                    {notice && <p role="status" className="font-medium">{notice}</p>}
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setNotice(null);
+                    try {
+                      const result = await copyMutation.mutateAsync({ data: { scope, id } });
+                      setShare(result);
+                    } catch (error) {
+                      setNotice(error instanceof Error ? error.message : "No se pudo crear el link.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Copy aria-hidden="true" /> Copiar link
+                </Button>
                 <AlertDialogAction
                   disabled={busy || !email}
                   onClick={async (event) => {
                     event.preventDefault();
                     setBusy(true);
+                    setNotice(null);
                     try {
-                      const result = await send({ data: { scope, id } });
+                      const result = await sendMutation.mutateAsync({ data: { scope, id } });
                       if (result.ok) toast.success(result.detail);
                       else toast.error(result.detail);
                       if (result.ok && result.share) setShare(result.share);
-                      else setOpen(false);
+                      else setNotice(result.status === "already_sent" ? "El link ya se había enviado. Si no llegó, usa Copiar link." : result.detail);
                     } catch (error) {
-                      toast.error(error instanceof Error ? error.message : "No se pudo enviar el link.");
+                      const detail = error instanceof Error ? error.message : "No se pudo enviar el link.";
+                      toast.error(detail);
+                      setNotice(detail);
                     } finally {
                       setBusy(false);
                     }

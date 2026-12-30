@@ -195,11 +195,7 @@ async function noteError(db: Db, id: string, code: string) {
   await db.from("onboarding_files").update({ last_error: code.slice(0, 120) }).eq("id", id);
 }
 
-/**
- * Creates (or re-reads) the Nomi4 pre-file and emails the personal link once.
- * Never throws for business reasons: callers keep their own decision and emails whatever happens here.
- */
-export async function startOnboarding(input: {
+type OnboardingRequest = {
   scope: OnboardingScope;
   subjectId: string;
   actorId: string | null;
@@ -207,20 +203,18 @@ export async function startOnboarding(input: {
   mode: "auto" | "manual";
   actorIsAdmin?: boolean;
   allowedCountries?: readonly string[] | null;
-}): Promise<StartOnboardingResult> {
-  const db = await admin();
-  const autoSendEnabled = await readOnboardingAutoSend();
-  // Automatic sends stop here while the switch is off, before any call to Nomi4.
-  if (input.mode === "auto" && !autoSendEnabled) return { ok: false, status: "skipped", detail: "El envío automático está apagado." };
+};
 
+/** Shared saved-person, country and environment checks for sending and copying. */
+async function prepareOnboardingRequest(db: Db, input: OnboardingRequest, autoSendEnabled: boolean) {
   const loaded = await loadSubject(db, input.scope, input.subjectId);
-  if (!loaded?.eligible) return { ok: false, status: "blocked", detail: "Esta persona todavía no cumple la regla para recibir el link de ingreso." };
+  if (!loaded?.eligible) return { ok: false as const, status: "blocked" as const, detail: "Esta persona todavía no cumple la regla para recibir el link de ingreso." };
   if (input.scope === "coach" && input.mode === "manual" && !coachOnboardingSubjectAllowed({
     countryCode: loaded.countryCode,
     archivedAt: loaded.archivedAt,
     allowedCountries: input.actorIsAdmin === true ? null : (input.allowedCountries ?? []),
-  })) return { ok: false, status: "blocked", detail: "No tienes acceso al país de esta persona." };
-  if (!loaded.subject.email.trim()) return { ok: false, status: "blocked", detail: "Falta el correo de la persona." };
+  })) return { ok: false as const, status: "blocked" as const, detail: "No tienes acceso al país de esta persona." };
+  if (!loaded.subject.email.trim()) return { ok: false as const, status: "blocked" as const, detail: "Falta el correo de la persona." };
 
   const catalog = await callNomi4("reclutamientoCatalogos", {});
   const countries = catalog.ok ? parseNomi4Countries(catalog.data) : null;
@@ -231,11 +225,51 @@ export async function startOnboarding(input: {
     actorIsAdmin: input.actorIsAdmin === true,
     fullName: loaded.subject.fullName,
   });
-  if (!gate.ok || !countries) return { ok: false, status: "blocked", detail: gate.ok ? "No se pudo confirmar el ambiente de Nóminas." : gate.reason };
+  if (!gate.ok || !countries) return { ok: false as const, status: "blocked" as const, detail: gate.ok ? "No se pudo confirmar el ambiente de Nóminas." : gate.reason };
 
   const pais = matchCatalogCountry(loaded.country, countries.paises);
   const documents = requiredOnboardingDocs({ scope: input.scope, country: loaded.country });
-  if (!pais || !documents.length) return { ok: false, status: "blocked", detail: CONFIRM_COUNTRY_MESSAGE };
+  if (!pais || !documents.length) return { ok: false as const, status: "blocked" as const, detail: CONFIRM_COUNTRY_MESSAGE };
+
+  return { ok: true as const, loaded, countries, pais, documents };
+}
+
+/** Creates an additional personal link without sending or modifying any email claim. */
+export async function copyOnboardingLinkForStaff(input: Omit<OnboardingRequest, "mode">): Promise<{ url: string; expiresAt: string }> {
+  const db = await admin();
+  const prepared = await prepareOnboardingRequest(db, { ...input, mode: "manual" }, false);
+  if (!prepared.ok) throw new Error(prepared.detail);
+  const reference = onboardingReference(input.scope, input.subjectId.toLowerCase());
+  const { data: row, error } = await db.from("onboarding_files").select("*").eq("reference", reference).maybeSingle();
+  if (error) throw new Error("No se pudo consultar el ingreso.");
+  if (!row || !row.last_synced_at) throw new Error("Primero envía el link de ingreso.");
+  if (!onboardingEditable(row.status)) throw new Error("Esta persona ya envió su información; no necesita un link nuevo.");
+  const { token, expiresAt } = await issueOnboardingToken(row.id);
+  const { writeAudit } = await import("./audit.server");
+  await writeAudit(db as never, {
+    actorId: input.actorId,
+    actorEmail: input.actorEmail ?? null,
+    action: "onboarding.link_copied",
+    entityType: "onboarding",
+    entityId: row.id,
+    newValue: { reference },
+  });
+  return { url: onboardingUrl(token), expiresAt };
+}
+
+/**
+ * Creates (or re-reads) the Nomi4 pre-file and emails the personal link once.
+ * Never throws for business reasons: callers keep their own decision and emails whatever happens here.
+ */
+export async function startOnboarding(input: OnboardingRequest): Promise<StartOnboardingResult> {
+  const db = await admin();
+  const autoSendEnabled = await readOnboardingAutoSend();
+  // Automatic sends stop here while the switch is off, before any call to Nomi4.
+  if (input.mode === "auto" && !autoSendEnabled) return { ok: false, status: "skipped", detail: "El envío automático está apagado." };
+
+  const prepared = await prepareOnboardingRequest(db, input, autoSendEnabled);
+  if (!prepared.ok) return prepared;
+  const { loaded, pais, documents } = prepared;
 
   const reference = onboardingReference(input.scope, input.subjectId.toLowerCase());
   let { data: row } = await db.from("onboarding_files").select("*").eq("reference", reference).maybeSingle();

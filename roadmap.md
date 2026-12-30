@@ -150,3 +150,5 @@
 - [x] Nóminas Etapa 2A: cinco correcciones de Juan (países, sensibles guardados, alcance/archivados/dropout, límite y limpieza de temporales, orientación de fotos). 39 pruebas pasan con simulaciones; cuenta borrada, sensibles rechazados y JPG con EXIF verificados en navegador, computadora y celular; revisión independiente sin hallazgos. Sin llamadas a Nóminas, correos reales ni publicación.
 
 - [x] Ingreso: botón naranja separado en ADMON/compacto en Coaches y correo cálido con logo existente; 40 pruebas aprobadas, tipos/compilación y capturas ficticias en computadora/celular verificadas, sin envíos, llamadas ni publicación.
+
+- [x] Ingreso: Copiar link disponible sin reenvío, permisos compartidos y auditoría sin secretos; 42 pruebas simuladas y diálogo en computadora/celular verificados. Sin correos reales, llamadas a Nóminas ni publicación.
