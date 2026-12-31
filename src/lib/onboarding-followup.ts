@@ -52,5 +52,5 @@ export function correctionWhatsapp(input: { fullName: string; url: string; expir
   const date = new Intl.DateTimeFormat('es', {day:'numeric',month:'long',year:'numeric',timeZone:'America/El_Salvador'}).format(new Date(input.expiresAt));
   return `¡Hola, ${first}! Hay algo por corregir para completar tu ingreso a E4CC. Revisa tus datos y documentos en tu enlace personal: ${input.url}. Vence el ${date}. No lo compartas con nadie.`;
 }
-export const showInitialOnboarding = (summary: OnboardingSummary | null) => !summary || summary.status === 'pending';
+export const showInitialOnboarding = (summary: OnboardingSummary | null) => !summary || summary.status === 'pending' || summary.status === 'cancelada';
 export const canShareOnboarding = (summary: OnboardingSummary | null) => !!summary && (onboardingEditable(summary.status) || summary.status === "en_revision");

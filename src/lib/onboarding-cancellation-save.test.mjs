@@ -1,0 +1,11 @@
+import {test,expect,mock} from 'bun:test';
+const id='11111111-2222-3333-4444-555555555555';
+let archived=false, cancellationCalls=0;
+const db={from(table){const q={select(){return q},eq(){return q},update(p){if(table==='applications')archived=!!p.archived_at;return q},insert(){return q},maybeSingle:async()=>({data:table==='applications'?{id,country_code:'SV'}:null}),then(a,b){return Promise.resolve({data:table==='user_roles'?[{role:'admin'}]:[],error:null}).then(a,b)}};return q}};
+mock.module('@tanstack/react-start',()=>({createServerFn:()=>({middleware(){return this},inputValidator(){return this},handler(run){return {run}}})}));
+mock.module('@/integrations/supabase/auth-middleware',()=>({requireSupabaseAuth:'required'}));
+mock.module('@/integrations/supabase/client.server',()=>({supabaseAdmin:db}));
+mock.module('./candidate-emails',()=>({buildFollowUpEmail:()=>{throw Error('no email')}}));
+mock.module('./onboarding.server',()=>({cancelOnboardingIfNeeded:async()=>{cancellationCalls++;throw Error('simulated cancellation failure')}}));
+const {archiveCandidate}=await import('./candidate-admin.functions.ts');
+test('archive remains saved and succeeds when cancellation throws',async()=>{const result=await archiveCandidate.run({context:{userId:id},data:{applicationId:id,reason:'test',restore:false}});expect(result.ok).toBe(true);expect(archived).toBe(true);expect(cancellationCalls).toBe(1)});

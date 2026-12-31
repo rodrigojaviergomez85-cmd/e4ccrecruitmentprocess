@@ -42,3 +42,5 @@
 - Manager second-filter availability uses the server-only effective busy-interval view for date pickers and transactional save guards, keyed by the assigned staff Manager; historical appointments are preserved. Why: manual dates, bookings and reschedules must block the same personal calendar without consuming another Manager's time.
 
 - Onboarding follow-up uses bounded status-only Nomi4 sync and database email claims shared by initial sends and manual resends; staff status/actions enforce roles and country scope, and correction claims are separate per round. Why: stale states, concurrent runs and explicit resends must not leak data or duplicate automatic correction notices.
+
+- Onboarding cancellation runs best-effort after saved eligibility changes and in bounded grouped sweeps; revoke tokens before Nomi4, never infer withdrawal from missing/failed reads, stop all sweep cancellations above ten, and reactivate only through explicit start with a fresh email key. Why: failed hiring must not leave usable links or undo staff actions; employee termination remains in Nomi4.

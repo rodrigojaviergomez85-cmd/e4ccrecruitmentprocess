@@ -676,6 +676,11 @@ export const saveManagerEvaluation = createServerFn({ method: "POST" })
       throw new Error("This evaluation was finished and is locked.");
     }
 
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("coach", app.id, { actorId: context.userId, actorEmail: ctx.email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
+
     const audit = (action: string, oldValue: unknown, newValue: unknown) =>
       writeAudit(ctx.db as never, {
         actorId: context.userId,

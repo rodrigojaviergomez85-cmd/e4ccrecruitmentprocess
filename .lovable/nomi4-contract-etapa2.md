@@ -10,5 +10,5 @@
   texto: una linea sin < > saltos ni emojis. codigo ^[A-Za-z0-9 ./-]+$. telefono ^\+?[0-9 ()-]+$ con >=7 digitos.
   En correccion solo se cambian datos si datos.estado=rechazado; si no, datos:{} con enviar:true.
 - reclutamientoEstadoPrefichas {referencias[1..100], incluirDatos} -> {prefichas[], noEncontradas[]}; con incluirDatos y 1 ref: valores (todas las claves), yaGuardados (sensibles enmascaradas: documentoIdentidad numeroCuenta identificacionTributaria numeroPension numeroSeguroSocial; nunca reenviar).
-- reclutamientoCancelarPreficha: parte B, no conectar.
+- reclutamientoCancelarPreficha: Etapa 2C, POST JSON {referencia, motivo} corto y fijo, sin notas internas; devuelve EstadoPreficha. FICHA_YA_CREADA conserva la ficha del empleado. Pruebas simuladas, sin llamadas reales ni publicación.
 - Secretos aun no apuntan a sandbox: simular; no llamar a Nominas ni publicar.

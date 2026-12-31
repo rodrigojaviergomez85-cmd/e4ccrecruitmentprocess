@@ -231,6 +231,10 @@ export const updateTrainingRow = createServerFn({ method: "POST" })
       applicationId: app.id,
       newValue: patch,
     });
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("coach", data.applicationId, { actorId: context.userId, actorEmail: ctx.email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
     return { ok: true };
   });
 

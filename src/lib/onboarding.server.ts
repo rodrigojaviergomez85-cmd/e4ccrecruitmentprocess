@@ -128,47 +128,91 @@ export type StartOnboardingResult = {
   share?: { url: string; expiresAt: string };
 };
 
-/** Reads the hired person from saved records only; nothing from the browser. */
-async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string) {
+type CoachSource = Pick<Database["public"]["Tables"]["applications"]["Row"], "full_name" | "email" | "phone" | "phone_e164" | "country" | "country_code" | "archived_at"> & {
+  manager_evaluations: { final_decision: string | null }[];
+  training_roster: { branch: string | null; wave_start: string | null; status: string | null }[] | { branch: string | null; wave_start: string | null; status: string | null } | null;
+};
+const COACH_SUBJECT_FIELDS = "id, full_name, email, phone, phone_e164, country, country_code, archived_at, manager_evaluations(final_decision), training_roster(branch, wave_start, status)" as const;
+function coachSubject(data: CoachSource) {
+  const roster = (Array.isArray(data.training_roster) ? data.training_roster[0] : data.training_roster) ?? null;
+  const eligible = coachOnboardingEligible(data.manager_evaluations ?? []) && !data.archived_at && !/drop|no show|not certified/i.test(roster?.status ?? "");
+  return { eligible, cancellationReason: data.archived_at ? "Archivado en Reclutamiento" : /drop/i.test(roster?.status ?? "") ? "Dropout en Reclutamiento" : /no show/i.test(roster?.status ?? "") ? "No show en Training" : /not certified/i.test(roster?.status ?? "") ? "No certificado en Training" : "Aprobación del Manager retirada",
+    countryCode: data.country_code, archivedAt: data.archived_at, country: data.country_code || data.country,
+    subject: { fullName: data.full_name, email: data.email, phone: data.phone_e164 || data.phone, position: "Coach", branch: roster?.branch ?? null, startDate: roster?.wave_start ?? null } satisfies OnboardingSubject };
+}
+function admonSubject(data: Database["public"]["Tables"]["admon_candidates"]["Row"]) {
+  return { eligible: admonOnboardingEligible(data) && admonOnboardingStillActive(data.training_status),
+    cancellationReason: data.training_status === "dropout" ? "Dropout en Reclutamiento" : data.polygraph_status !== "approved" ? "Polígrafo no aprobado" : "Entrevista reabierta en Reclutamiento",
+    countryCode: onboardingCountryKey(data.country), archivedAt: null, country: data.country,
+    subject: { fullName: data.full_name, email: data.email, phone: data.phone, position: data.position, branch: data.branch, startDate: null } satisfies OnboardingSubject };
+}
+type LoadedSubject = ReturnType<typeof coachSubject> | ReturnType<typeof admonSubject>;
+/** Failed and missing reads are not evidence that eligibility was withdrawn. */
+async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string): Promise<LoadedSubject | null> {
   if (scope === "coach") {
-    const { data } = await db
-      .from("applications")
-      .select("full_name, email, phone, phone_e164, country, country_code, archived_at, manager_evaluations(final_decision), training_roster(branch, wave_start, status)")
-      .eq("id", subjectId)
-      .maybeSingle();
-    if (!data) return null;
-    const roster = (Array.isArray(data.training_roster) ? data.training_roster[0] : data.training_roster) ?? null;
-    return {
-      eligible: coachOnboardingEligible(data.manager_evaluations ?? []) && !data.archived_at && !/drop|no show|not certified/i.test(roster?.status ?? ""),
-      countryCode: data.country_code,
-      archivedAt: data.archived_at,
-      country: data.country_code || data.country,
-      subject: {
-        fullName: data.full_name,
-        email: data.email,
-        phone: data.phone_e164 || data.phone,
-        position: "Coach",
-        branch: roster?.branch ?? null,
-        startDate: roster?.wave_start ?? null,
-      } satisfies OnboardingSubject,
-    };
+    const { data, error } = await db.from("applications").select(COACH_SUBJECT_FIELDS).eq("id", subjectId).maybeSingle();
+    if (error) throw new Error("LECTURA_PERSONA_FALLIDA");
+    return data ? coachSubject(data) : null;
   }
-  const { data } = await db.from("admon_candidates").select("*").eq("id", subjectId).maybeSingle();
-  if (!data) return null;
-  return {
-    eligible: admonOnboardingEligible(data) && admonOnboardingStillActive(data.training_status),
-    countryCode: onboardingCountryKey(data.country),
-    archivedAt: null,
-    country: data.country,
-    subject: {
-      fullName: data.full_name,
-      email: data.email,
-      phone: data.phone,
-      position: data.position,
-      branch: data.branch,
-      startDate: null,
-    } satisfies OnboardingSubject,
-  };
+  const { data, error } = await db.from("admon_candidates").select("*").eq("id", subjectId).maybeSingle();
+  if (error) throw new Error("LECTURA_PERSONA_FALLIDA");
+  return data ? admonSubject(data) : null;
+}
+/** One grouped read per scope, never one person per pre-file during a sweep. */
+async function loadSubjectBatch(db: Db, rows: FileRow[]) {
+  const loaded = new Map<string, LoadedSubject>();
+  for (const scope of ["coach", "admon"] as const) {
+    const ids = [...new Set(rows.filter(r => r.scope === scope).map(r => r.subject_id))];
+    if (!ids.length) continue;
+    try {
+      if (scope === "coach") {
+        const { data, error } = await db.from("applications").select(COACH_SUBJECT_FIELDS).in("id", ids);
+        if (error) continue;
+        for (const person of data ?? []) loaded.set(`coach:${person.id}`, coachSubject(person));
+      } else {
+        const { data, error } = await db.from("admon_candidates").select("*").in("id", ids);
+        if (error) continue;
+        for (const person of data ?? []) loaded.set(`admon:${person.id}`, admonSubject(person));
+      }
+    } catch { /* Unknown subjects are never cancellation candidates. */ }
+  }
+  return loaded;
+}
+type CancelActor = { actorId: string | null; actorEmail?: string | null };
+async function cancelLoadedOnboarding(db: Db, row: FileRow, loaded: LoadedSubject, actor: CancelActor) {
+  if (loaded.eligible) return;
+  if (row.status === "ficha_creada") return;
+  if (!ONBOARDING_SYNC_STATES.some(status => status === row.status)) return;
+  // Revoke locally first, even when the remote cancellation fails or times out.
+  const { error } = await db.from("onboarding_tokens").update({ revoked_at: new Date().toISOString() }).eq("onboarding_id", row.id).is("revoked_at", null);
+  if (error) { await noteError(db, row.id, "REVOCACION_FALLIDA"); return; }
+  try {
+    const response = await callNomi4("reclutamientoCancelarPreficha", { referencia: row.reference, motivo: loaded.cancellationReason });
+    if (!response.ok && response.code === "FICHA_YA_CREADA") {
+      const { error: saveError } = await db.from("onboarding_files").update({ status: "ficha_creada", last_error: null, last_synced_at: new Date().toISOString() }).eq("id", row.id);
+      if (saveError) throw new Error("SAVE_FAILED");
+      return;
+    }
+    if (!response.ok) { await noteError(db, row.id, response.code); return; }
+    const state = parseNomi4PrefichaState(response.data);
+    if (!state || state.referencia !== row.reference || !["cancelada", "ficha_creada"].includes(state.estado)) { await noteError(db, row.id, "RESPUESTA_INESPERADA"); return; }
+    await syncFile(db, row, state);
+    if (state.estado === "cancelada") {
+      const { writeAudit } = await import("./audit.server");
+      await writeAudit(db as never, { ...actor, action: "onboarding.cancelled", entityType: "onboarding", entityId: row.id, newValue: { reference: row.reference, reason: loaded.cancellationReason, status: state.estado } });
+    }
+  } catch { await noteError(db, row.id, "CANCELACION_FALLIDA"); }
+}
+/** Post-save best effort: must never undo or block the primary action or its emails. */
+export async function cancelOnboardingIfNeeded(scope: OnboardingScope, id: string, actor: CancelActor) {
+  try {
+    const db = await admin();
+    const loaded = await loadSubject(db, scope, id);
+    if (!loaded || loaded.eligible) return;
+    const { data: row, error } = await db.from("onboarding_files").select("*").eq("reference", onboardingReference(scope, id)).maybeSingle();
+    if (error || !row) return;
+    await cancelLoadedOnboarding(db, row, loaded, actor);
+  } catch { /* The next sync retries. No personal data in logs. */ }
 }
 
 /** Saves the status Nomi4 reports. Only code, name, status and reason of each document are kept. */
@@ -296,6 +340,7 @@ export async function startOnboarding(input: OnboardingRequest): Promise<StartOn
     if (!row) return { ok: false, status: "failed", detail: "No se pudo registrar el ingreso." };
   }
 
+  const reactivating = row.status === "cancelada";
   // Safe to repeat: Nomi4 never duplicates a pre-file for the same reference.
   const response = await callNomi4(
     "reclutamientoCrearPreficha",
@@ -320,6 +365,7 @@ export async function startOnboarding(input: OnboardingRequest): Promise<StartOn
   });
   if (!onboardingEditable(state.estado)) return { ok: true, status: "skipped", detail: "Esta persona ya envió su información; no necesita un link nuevo." };
 
+  if (reactivating) return sendFollowupEmail(db, row, loaded.subject, state, { manual: input.mode === "manual", key: `reactivation:${row.id}:${state.ronda}:${crypto.randomUUID()}`, actor: input, reactivating: true });
   if (state.estado === "correccion") return sendFollowupEmail(db, row, loaded.subject, state, { manual: false, actor: input });
   let key = onboardingEmailDedupeKey(row.id, state.ronda);
   let manual = false;
@@ -566,13 +612,13 @@ async function refreshOnboardingFile(db: Db, row: FileRow) {
   }
 }
 
-async function sendFollowupEmail(db: Db, row: FileRow, subject: OnboardingSubject, state: Nomi4PrefichaState, options: { manual: boolean; key?: string; actor?: OnboardingRequest }): Promise<StartOnboardingResult> {
+async function sendFollowupEmail(db: Db, row: FileRow, subject: OnboardingSubject, state: Nomi4PrefichaState, options: { manual: boolean; key?: string; actor?: OnboardingRequest; reactivating?: boolean }): Promise<StartOnboardingResult> {
   if (!onboardingEditable(state.estado)) return { ok: false, status: 'blocked', detail: 'Esta persona ya envió su información; no necesita un link nuevo.' };
   // Confirmed by the state endpoint, not by configuration or an auto-send flag.
   if (!correctionAllowed(state.ambiente, subject.fullName, true)) return { ok: false, status: 'blocked', detail: 'En ambiente de pruebas solo se envía a personas con «TEST PHASE» en el nombre.' };
   const correction = state.estado === 'correccion';
   let key = options.key ?? (options.manual ? `${correction ? 'correction' : 'link'}:${row.id}:${state.ronda}:resend:${crypto.randomUUID()}` : correctionKey(row.id, state.ronda));
-  if (correction && options.manual) {
+  if (correction && options.manual && !options.reactivating) {
     const canonical = correctionKey(row.id, state.ronda);
     const { data: prior } = await db.from('onboarding_emails').select('status, attempts').eq('dedupe_key', canonical).maybeSingle();
     if (prior?.status === 'requesting') return { ok: true, status: 'already_sent', detail: 'Ya hay una solicitud de corrección en proceso. Espera antes de reenviar.' };
@@ -608,11 +654,23 @@ export async function syncOnboarding(subject?: { scope: OnboardingScope; id: str
   const { data: rows, error } = await query;
   if (error) throw new Error('No se pudo consultar el seguimiento de ingreso.');
   if (!rows?.length) return { updated: 0, failed: 0 };
+  const subjects = await loadSubjectBatch(db, rows);
+  const cancellations = rows.filter(row => subjects.get(row.reference)?.eligible === false);
+  if (cancellations.length > 10) {
+    for (const row of cancellations) await noteError(db, row.id, 'CANCELACION_FRENO_MAS_DE_10');
+    const { writeAudit } = await import('./audit.server');
+    await writeAudit(db as never, { actorId: null, action: 'onboarding.cancellation_safety_stop', entityType: 'onboarding', newValue: { count: cancellations.length, error: 'CANCELACION_FRENO_MAS_DE_10' } });
+    // Do not refresh over the diagnostic or send correction emails to these subjects.
+  }
+  const skipped = new Set(cancellations.map(row => row.id));
+  if (cancellations.length <= 10) for (const row of cancellations) await cancelLoadedOnboarding(db, row, subjects.get(row.reference)!, { actorId: null });
+  const activeRows = rows.filter(row => !skipped.has(row.id));
+  if (!activeRows.length) return { updated: 0, failed: cancellations.length > 10 ? cancellations.length : 0 };
   let updated = 0; let failed = 0; let correctionRequests = 0;
   let response: Nomi4CallResult;
-  try { response = await callNomi4('reclutamientoEstadoPrefichas', { referencias: rows.map(r => r.reference), incluirDatos: false }); }
+  try { response = await callNomi4('reclutamientoEstadoPrefichas', { referencias: activeRows.map(r => r.reference), incluirDatos: false }); }
   catch { response = { ok: false, code: 'SIN_CONEXION', message: 'No se pudo conectar.', httpStatus: null }; }
-  for (const row of rows) {
+  for (const row of activeRows) {
     const state = response.ok ? parseNomi4EstadoPreficha(response.data, row.reference) : null;
     if (!state || state === 'not_found') {
       await noteError(db, row.id, state === 'not_found' ? 'PREFICHA_NO_EXISTE' : !response.ok ? response.code : 'RESPUESTA_INESPERADA');
@@ -621,7 +679,7 @@ export async function syncOnboarding(subject?: { scope: OnboardingScope; id: str
     try {
       await syncFile(db, row, state); updated++;
       if (sendCorrections && state.estado === 'correccion' && correctionRequests < 10) {
-        const loaded = await loadSubject(db, row.scope as OnboardingScope, row.subject_id);
+        const loaded = subjects.get(row.reference);
         if (loaded?.eligible && loaded.subject.email.trim() && correctionAllowed(state.ambiente, loaded.subject.fullName, true)) { correctionRequests++; await sendFollowupEmail(db, row, loaded.subject, state, { manual: false }); }
       }
     } catch { await noteError(db, row.id, 'SINCRONIZACION_FALLIDA'); failed++; }
@@ -667,5 +725,5 @@ export async function onboardingStaffDetail(input: Omit<OnboardingRequest, 'mode
   if (current?.status === 'unavailable') throw new Error('No se pudo cargar el estado de ingreso.');
   const { data: emails, error } = current ? await db.from('onboarding_emails').select('kind, status, detail, created_at').eq('onboarding_id', current.id).order('created_at', { ascending: false }).limit(1) : { data: [], error: null };
   if (error) throw new Error('No se pudo cargar el resultado del correo.');
-  return { summary: current, lastEmail: emails?.[0] ?? null };
+  return { summary: current, lastEmail: emails?.[0] ?? null, eligible: loaded.eligible };
 }

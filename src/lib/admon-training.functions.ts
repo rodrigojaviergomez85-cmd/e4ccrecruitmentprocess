@@ -36,6 +36,10 @@ export const saveAdmonTraining = createServerFn({ method: "POST" }).middleware([
     if (saveError) throw new Error("No se pudo guardar Training.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.training.update", entityType: "admon_candidate", entityId: data.id, newValue: data });
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("admon", data.id, { actorId: context.userId, actorEmail: email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
     return { ok: true };
   });
 
@@ -56,6 +60,10 @@ export const saveAdmonPolygraph = createServerFn({ method: "POST" }).middleware(
     if (saveError) throw new Error("No se pudo guardar el polígrafo.");
     const { writeAudit } = await import("./audit.server");
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: "admon.polygraph.update", entityType: "admon_candidate", entityId: data.id, newValue: patch });
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("admon", data.id, { actorId: context.userId, actorEmail: email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
     // Nomi4 pre-file and onboarding link, only while the automatic switch is on; the polygraph stays saved whatever happens.
     if (data.status === "approved") {
       const { autoStartOnboarding } = await import("./onboarding.server");

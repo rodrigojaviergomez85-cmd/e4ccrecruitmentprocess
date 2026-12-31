@@ -7,10 +7,10 @@ const catalog = {ok:true,httpStatus:200,data:{success:true,ambiente:'SANDBOX',ve
 const remote = (estado='correccion',ambiente='PROD',ronda=1) => ({ok:true,httpStatus:200,data:{success:true,ambiente,data:{prefichas:[{referencia:`coach:${id}`,estado,ronda,idEmpleado:null,datos:{estado:'rechazado',motivo:'Corrige profesión'},documentos:[{codigo:'identidad',estado:'rechazado',motivo:'Foto borrosa'}]}],noEncontradas:[]}}});
 const query = table => {
   let changes = null, filters = [], max = null;
-  const q = { select(){return q}, eq(k,v){filters.push([k,v]);return q}, in(k,v){filters.push([k,v]);return q}, not(){return q}, order(){return q}, limit(n){max=n;return q}, update(v){changes=v;return q}, insert(v){if(table==='onboarding_tokens')tokens.push(v);else if(table==='audit_logs')patches.push(v);return q}, maybeSingle(){return finish(true)}, then(resolve,reject){return finish(false).then(resolve,reject)} };
+  const q = { select(){return q}, eq(k,v){filters.push([k,v]);return q}, in(k,v){filters.push([k,v]);return q}, is(){return q}, not(){return q}, order(){return q}, limit(n){max=n;return q}, update(v){changes=v;return q}, insert(v){if(table==='onboarding_tokens')tokens.push(v);else if(table==='audit_logs')patches.push(v);return q}, maybeSingle(){return finish(true)}, then(resolve,reject){return finish(false).then(resolve,reject)} };
   async function finish(single){
     let data;
-    if(table==='applications')data=subject;
+    if(table==='applications')data=single?subject:[subject];
     else if(table==='onboarding_files') {
       if(changes){patches.push(changes);Object.assign(file,changes);}
       data = single ? file : (filters.some(([k,v])=>k==='status'&&!v.includes(file.status))||!file.last_synced_at ? []:[file]);
@@ -43,7 +43,7 @@ mock.module('./scheduling.server',()=>({randomToken:async()=> 'mock-token',sha25
 const {syncOnboarding,copyOnboardingLinkForStaff,resendOnboardingForStaff,onboardingStaffDetail}=await import('./onboarding.server.ts');
 beforeEach(()=>{
   file={id,scope:'coach',subject_id:id,reference:`coach:${id}`,status:'en_revision',round:0,documents:[{code:'identidad',name:'Identidad'}],submitted_at:'2026-12-31',last_synced_at:'2026-12-31',last_email_requested_at:null,data_status:'recibido',data_reason:'',email:'test@example.com',country:'EL SALVADOR'};
-  subject={full_name:'TEST PHASE MOCK',email:'test@example.com',phone:'7045',country_code:'SV',country:'EL SALVADOR',archived_at:null,manager_evaluations:[{final_decision:'Approved for Training'}],training_roster:[]};
+  subject={id,full_name:'TEST PHASE MOCK',email:'test@example.com',phone:'7045',country_code:'SV',country:'EL SALVADOR',archived_at:null,manager_evaluations:[{final_decision:'Approved for Training'}],training_roster:[]};
   response=remote();calls=[];patches=[];emails=[];tokens=[];claims=new Map();sendOk=true;rpcArgs=[];
 });
 const actor={scope:'coach',subjectId:id,actorId:id,actorIsAdmin:true};

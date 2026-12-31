@@ -204,6 +204,10 @@ export const closeAdmonProcess = createServerFn({ method: "POST" })
         emailResult = { status: "failed", detail: e instanceof Error ? e.message : "No se pudo solicitar el correo de agradecimiento." };
       }
     }
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("admon", data.id, { actorId: context.userId, actorEmail: email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
     return { ok: true, remindersStopped, email: emailResult };
   });
 
@@ -316,6 +320,10 @@ export const reopenAdmonStage = createServerFn({ method: "POST" })
       } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     await writeAudit(db, { actorId: context.userId, actorEmail: email, action: `admon.${data.stage}.reopen`, entityType: "admon_candidate", entityId: data.id });
+    try {
+      const { cancelOnboardingIfNeeded } = await import("./onboarding.server");
+      await cancelOnboardingIfNeeded("admon", data.id, { actorId: context.userId, actorEmail: email });
+    } catch { /* Cancellation must never undo this saved action or change its emails. */ }
     try {
       const { cancelScheduledAdmonThanks } = await import("./admon-stage-emails.server");
       await cancelScheduledAdmonThanks(db, data.id);
