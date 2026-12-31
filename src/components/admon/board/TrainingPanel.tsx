@@ -13,7 +13,7 @@ import { AdmonReferenceCalls } from "@/components/admon/ReferenceCalls";
 import { EditAdmonBasics } from "@/components/admon/EditBasics";
 import { AdmonCvFiles } from "@/components/admon/CvFiles";
 import { OnboardingStatus } from "@/components/onboarding/OnboardingStatus";
-import { ONBOARDING_LABELS, type OnboardingSummary } from "@/lib/onboarding-followup";
+import { ONBOARDING_LABELS, onboardingMatchesFilter, type OnboardingSummary } from "@/lib/onboarding-followup";
 import { admonOnboardingEligible } from "@/lib/onboarding";
 import { listAdmonTraining, saveAdmonPolygraph, saveAdmonTraining, sendAdmonPreparation } from "@/lib/admon-training.functions";
 import { ADMON_DOCUMENTS, POLYGRAPH_STATES, TRAINING_STATES, buildAdmonPreparationEmail, polygraphSummary, preparationBlocked, referenceSummary, type AdmonPolygraphStatus, type AdmonTrainingStatus } from "@/lib/admon-training";
@@ -33,7 +33,7 @@ export function TrainingPanel({ search, set }: { search: AdmonSearch; set: (patc
   const { data, isPending, error } = useQuery({ queryKey: ["admon-training"], queryFn: () => load() });
   const q = search.q ?? ""; const state = search.f ?? "all"; const country = search.country ?? "all";
   const setQ = (v: string) => set({ q: v || undefined }); const setState = (v: string) => set({ f: v === "all" ? undefined : v }); const setCountry = (v: string) => set({ country: v === "all" ? undefined : v });
-  const rows = (data?.candidates ?? []).filter((c) => (state === "all" || c.training_status === state) && (country === "all" || c.country === country) && (search.ingreso === undefined || (data?.onboarding[c.id]?.status ?? "pending") === search.ingreso) && `${c.full_name} ${c.phone} ${c.email} ${c.position}`.toLowerCase().includes(q.toLowerCase()));
+  const rows = (data?.candidates ?? []).filter((c) => (state === "all" || c.training_status === state) && (country === "all" || c.country === country) && (search.ingreso === undefined || (data?.onboardingVisibleIds.includes(c.id) && onboardingMatchesFilter(data.onboarding[c.id], search.ingreso))) && `${c.full_name} ${c.phone} ${c.email} ${c.position}`.toLowerCase().includes(q.toLowerCase()));
   if (isPending) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>;
   if (error || !data) return <p role="alert" className="rounded-lg border p-6 text-sm text-destructive">No se pudo cargar Training. Actualiza la página para reintentar.</p>;
   return <div className="space-y-3">

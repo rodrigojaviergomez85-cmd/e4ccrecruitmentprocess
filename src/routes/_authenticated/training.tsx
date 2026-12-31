@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OnboardingStatus } from "@/components/onboarding/OnboardingStatus";
-import { ONBOARDING_LABELS } from "@/lib/onboarding-followup";
+import { ONBOARDING_LABELS, onboardingMatchesFilter } from "@/lib/onboarding-followup";
 import { resendAgreement, createRequisition, listRequisitions, listTrainingRoster, listPendingSecondFilter, saveTrainingReferences, updateRequisition, updateTrainingRow } from "@/lib/training.functions";
 import { TrainingProfileDialog } from "@/components/TrainingProfileDialog";
 import { RecruitmentGoal } from "@/components/RecruitmentGoal";
@@ -120,7 +120,7 @@ function TrainingPage() {
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const periodRows = rows.filter((r) => inPeriod(r.waveStart));
-  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && trainingSearchMatches(search, r) && (ingreso === "all" || (r.onboarding?.status ?? "pending") === ingreso));
+  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && trainingSearchMatches(search, r) && onboardingMatchesFilter(r.onboarding, ingreso));
   const groupNames = [...TRAINING_GROUPS, ...(rows.some((r) => trainingGroup(r.modality, r.countryCode) === "OTROS") ? ["OTROS"] : [])];
   return (
     <div className="min-h-screen bg-background">

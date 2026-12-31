@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Loader2, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,8 @@ import { buildOnboardingWhatsappMessage, onboardingWhatsappUrl } from "@/lib/onb
 type OnboardingShare = { url: string; expiresAt: string; status?: string };
 
 /** «Enviar link de ingreso»: shows email and country before confirming; the server applies every rule. */
-export function OnboardingLinkButton({ scope, id, fullName, email, country, phone, className }: { scope: "coach" | "admon"; id: string; fullName: string; email: string; country: string; phone: string; className?: string }) {
+export function OnboardingLinkButton({ scope, id, fullName, email, country, phone, className, showTrigger = true }: { scope: "coach" | "admon"; id: string; fullName: string; email: string; country: string; phone: string; className?: string; showTrigger?: boolean }) {
+  const qc = useQueryClient();
   const send = useServerFn(sendOnboardingLink);
   const createLink = useServerFn(copyOnboardingLink);
   const sendMutation = useMutation({ mutationFn: send });
@@ -35,14 +36,18 @@ export function OnboardingLinkButton({ scope, id, fullName, email, country, phon
   const setDialogOpen = (next: boolean) => {
     if (busy) return;
     setOpen(next);
-    if (!next) { setShare(null); setNotice(null); }
+    if (!next) {
+      setShare(null); setNotice(null);
+      void qc.invalidateQueries({ queryKey: ['training-roster'] });
+      void qc.invalidateQueries({ queryKey: ['admon-training'] });
+    }
   };
   return (
     <>
-      <Button type="button" variant="default" size="sm" className={cn("whitespace-nowrap", className)} onClick={() => setOpen(true)}>
+      {showTrigger && <Button type="button" variant="default" size="sm" className={cn("whitespace-nowrap", className)} onClick={() => setOpen(true)}>
         <Send aria-hidden="true" />
         Enviar link de ingreso
-      </Button>
+      </Button>}
       <AlertDialog open={open} onOpenChange={setDialogOpen}>
         <AlertDialogContent>
           {share ? (

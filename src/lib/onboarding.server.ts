@@ -41,7 +41,7 @@ import {
   sniffOnboardingFile,
 } from "./onboarding-data";
 import { CONFIRM_COUNTRY_MESSAGE, onboardingCountryKey, matchCatalogCountry, requiredOnboardingDocs, type OnboardingDoc, type OnboardingScope } from "./onboarding-docs";
-import { ONBOARDING_SYNC_STATES, correctionAllowed, correctionKey, buildCorrectionEmail, type OnboardingSummary } from "./onboarding-followup";
+import { ONBOARDING_SYNC_STATES, correctionAllowed, correctionKey, buildCorrectionEmail, readOnboardingSummaryBatches, type OnboardingSummary } from "./onboarding-followup";
 import { baseUrl, sendEmail } from "./notify.server";
 import { randomToken, sha256Hex } from "./scheduling.server";
 
@@ -643,13 +643,15 @@ export async function resendOnboardingForStaff(input: Omit<OnboardingRequest, 'm
 function summary(row: FileRow): OnboardingSummary {
   return { id: row.id, status: row.status, round: row.round, documents: row.documents as unknown as OnboardingDocState[], dataStatus: row.data_status, dataReason: row.data_reason, lastSyncedAt: row.last_synced_at, lastError: row.last_error, lastEmailAt: row.last_email_requested_at };
 }
-/** Called only with IDs already visible to the caller; one query for the entire roster. */
+/** Called only with visible IDs; bounded, optional reads never take down Training. */
 export async function onboardingSummaries(scope: OnboardingScope, ids: string[]): Promise<Record<string, OnboardingSummary>> {
   if (!ids.length) return {};
-  const db = await admin();
-  const { data, error } = await db.from('onboarding_files').select('*').eq('scope', scope).in('subject_id', ids);
-  if (error) throw new Error('No se pudo cargar el estado de ingreso.');
-  return Object.fromEntries((data ?? []).map(row => [row.subject_id, summary(row)]));
+  return readOnboardingSummaryBatches(ids, async batch => {
+    const db = await admin();
+    const { data, error } = await db.from('onboarding_files').select('*').eq('scope', scope).in('subject_id', batch);
+    if (error) throw new Error('No se pudo cargar el estado de ingreso.');
+    return Object.fromEntries((data ?? []).map(row => [row.subject_id, summary(row)]));
+  });
 }
 /** Checks country before disclosing even document names/reasons; never returns values or file URLs. */
 export async function onboardingStaffDetail(input: Omit<OnboardingRequest, 'mode'>, refresh: boolean) {
@@ -662,6 +664,7 @@ export async function onboardingStaffDetail(input: Omit<OnboardingRequest, 'mode
   }
   const states = await onboardingSummaries(input.scope, [input.subjectId]);
   const current = states[input.subjectId] ?? null;
+  if (current?.status === 'unavailable') throw new Error('No se pudo cargar el estado de ingreso.');
   const { data: emails, error } = current ? await db.from('onboarding_emails').select('kind, status, detail, created_at').eq('onboarding_id', current.id).order('created_at', { ascending: false }).limit(1) : { data: [], error: null };
   if (error) throw new Error('No se pudo cargar el resultado del correo.');
   return { summary: current, lastEmail: emails?.[0] ?? null };
