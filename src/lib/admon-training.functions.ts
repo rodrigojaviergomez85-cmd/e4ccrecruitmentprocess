@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireAdmonStaff, type AdmonCandidate } from "./admon.functions";
 import { canManageAdmonOnboarding } from "./admon";
+import { onboardingFollowupPermissions } from "./onboarding-followup";
+import { onboardingCountryKey } from "./onboarding-docs";
 import { approvedForAdmonTraining, buildAdmonPreparationEmail, polygraphDecisionPatch, validateTrainingStatus, visibleInAdmonTraining } from "./admon-training";
 
 export const listAdmonTraining = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
@@ -12,7 +14,15 @@ export const listAdmonTraining = createServerFn({ method: "GET" }).middleware([r
     db.from("admon_preparation_emails").select("candidate_id, status, requested_at"),
   ]);
   if (error || emailError) throw new Error("No se pudo cargar Onboarding ADMON.");
-  return { candidates: ((data ?? []) as unknown as AdmonCandidate[]).filter(visibleInAdmonTraining), emails: emails ?? [], canEditPolygraph, canManageOnboarding: canManageAdmonOnboarding(access) };
+  const candidates = ((data ?? []) as unknown as AdmonCandidate[]).filter(visibleInAdmonTraining);
+  const { onboardingSummaries } = await import("./onboarding.server");
+  const { data: roles } = await context.supabase.from("user_roles").select("role").eq("user_id", context.userId);
+  const permission = onboardingFollowupPermissions((roles ?? []).map(r => r.role as string));
+  const { data: countries, error: countryError } = await db.from("staff_countries").select("country_code").eq("user_id", context.userId);
+  if (countryError) throw new Error("No se pudo verificar el acceso al ingreso.");
+  const onboardingVisibleIds = permission.view ? candidates.filter(c => permission.allCountries || (countries ?? []).some(p => p.country_code === onboardingCountryKey(c.country))).map(c => c.id) : [];
+  const onboarding = await onboardingSummaries("admon", onboardingVisibleIds);
+  return { onboardingVisibleIds, onboarding, candidates, emails: emails ?? [], canEditPolygraph, canManageIngreso: permission.manage, canManageOnboarding: canManageAdmonOnboarding(access) };
 });
 
 export const saveAdmonTraining = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])

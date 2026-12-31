@@ -120,13 +120,18 @@ export const Route = createFileRoute("/api/public/cron/reminders")({
         });
 
         // Temporary onboarding uploads are deleted after delivery; this removes any left for more than 24 hours.
-        const { cleanupOnboardingUploads } = await import("@/lib/onboarding.server");
+        const { cleanupOnboardingUploads, syncOnboarding } = await import("@/lib/onboarding.server");
         const onboardingTempRemoved = await cleanupOnboardingUploads().catch((err: unknown) => {
           console.error("onboarding_temp_cleanup_failed", { message: err instanceof Error ? err.message : String(err) });
           return 0;
         });
 
-        return Response.json({ processed: (due ?? []).length, sent, accepted, skipped, failed, referrals, onboardingTempRemoved });
+        const onboarding = await syncOnboarding().catch(() => {
+          console.error("onboarding_sync_failed");
+          return { updated: 0, failed: 1 };
+        });
+
+        return Response.json({ onboarding, processed: (due ?? []).length, sent, accepted, skipped, failed, referrals, onboardingTempRemoved });
       },
     },
   },

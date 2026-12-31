@@ -3,10 +3,10 @@ import { admonBookingMatchesCandidate, admonDropoutStage, canonicalAdmonPosition
 import type { AdmonCandidate } from "./admon.functions";
 
 export type AdmonSearch = {
-  tab?: string; view?: string; f?: string; period?: string; from?: string; to?: string; country?: string; branch?: string;
+  ingreso?: string; tab?: string; view?: string; f?: string; period?: string; from?: string; to?: string; country?: string; branch?: string;
   position?: string; owner?: string; kind?: string; q?: string; mine?: string; sort?: string; mode?: string; page?: number; size?: number;
 };
-export const SEARCH_TEXT_KEYS = ["tab", "view", "f", "period", "from", "to", "country", "branch", "position", "owner", "kind", "q", "mine", "sort", "mode"] as const;
+export const SEARCH_TEXT_KEYS = ["ingreso","tab", "view", "f", "period", "from", "to", "country", "branch", "position", "owner", "kind", "q", "mine", "sort", "mode"] as const;
 export type SearchPatch = { [K in keyof AdmonSearch]?: AdmonSearch[K] | undefined };
 /** Drops empty values so the address only carries the filters in use. */
 export function cleanSearch(raw: Record<string, unknown>): AdmonSearch {

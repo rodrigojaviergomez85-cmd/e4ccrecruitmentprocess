@@ -57,6 +57,10 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
     const ids = [...new Set((data ?? []).map(recruiterOf).filter(Boolean))] as string[];
     const { data: staff } = ids.length ? await ctx.db.from("staff_profiles").select("user_id, full_name").in("user_id", ids) : { data: [] };
     const names = new Map((staff ?? []).map((p) => [p.user_id, p.full_name]));
+    const { onboardingSummaries } = await import("./onboarding.server");
+    const canViewOnboarding = ctx.tier.isAdmin || ctx.tier.isManager || ctx.tier.isRecruitment || ctx.tier.isGeneralista;
+    const canManageOnboarding = ctx.tier.isAdmin || ctx.tier.isRecruitment || ctx.tier.isGeneralista;
+    const onboarding = canViewOnboarding ? await onboardingSummaries("coach", (data ?? []).map(a => a.id)) : {};
     const rows = (data ?? []).map((a) => {
       const ev = [...(a.manager_evaluations ?? [])]
         .filter((e) => e.final_decision === "Approved for Training")
@@ -71,6 +75,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
       const refs = a.work_references ?? [];
       return {
         id: a.id,
+        onboarding: onboarding[a.id] ?? null,
         fullName: a.full_name,
         email: a.email,
         phone: a.phone,
@@ -121,7 +126,7 @@ export const listTrainingRoster = createServerFn({ method: "POST" })
       };
     });
     rows.sort((x, y) => (x.waveStart ?? "9999").localeCompare(y.waveStart ?? "9999"));
-    return { rows, canEditReferences: ctx.canEditReferences, canEditDocuments: ctx.canEditDocuments, canEditTraining: ctx.canEditTraining, trainingOnly: ctx.trainingOnly };
+    return { rows, canViewOnboarding, canManageOnboarding, canEditReferences: ctx.canEditReferences, canEditDocuments: ctx.canEditDocuments, canEditTraining: ctx.canEditTraining, trainingOnly: ctx.trainingOnly };
   });
 
 export const updateTrainingRow = createServerFn({ method: "POST" })

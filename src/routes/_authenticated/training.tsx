@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { OnboardingLinkButton } from "@/components/onboarding/OnboardingLinkButton";
+import { OnboardingStatus } from "@/components/onboarding/OnboardingStatus";
+import { ONBOARDING_LABELS } from "@/lib/onboarding-followup";
 import { resendAgreement, createRequisition, listRequisitions, listTrainingRoster, listPendingSecondFilter, saveTrainingReferences, updateRequisition, updateTrainingRow } from "@/lib/training.functions";
 import { TrainingProfileDialog } from "@/components/TrainingProfileDialog";
 import { RecruitmentGoal } from "@/components/RecruitmentGoal";
@@ -63,6 +64,7 @@ function SchedulePicker({ value, onChange, disabled = false }: { value: string; 
 }
 
 export const Route = createFileRoute("/_authenticated/training")({
+  validateSearch: (raw: Record<string, unknown>): { ingreso?: string } => typeof raw["ingreso"] === "string" ? { ingreso: raw["ingreso"] } : {},
   head: () => ({ meta: [
     { title: "Training Tracker — E4CC" },
     { name: "description", content: "E4CC training roster by Online and country, documentation verified by Generalistas and reference calls by Recruitment." },
@@ -95,6 +97,8 @@ function TrainingPage() {
   const { data: req } = useQuery({ queryKey: ["requisitions"], queryFn: () => listReq() });
   const listPending = useServerFn(listPendingSecondFilter);
   const { data: pendingSF } = useQuery({ queryKey: ["pending-second-filter"], queryFn: () => listPending() });
+  const ingreso = Route.useSearch().ingreso ?? "all";
+  const navigate = Route.useNavigate();
   const [lob, setLob] = useState("ONLINE");
   const navCollapsed = useNavCollapsed();
   // The goal summary now lives in the sidebar: keep it on the tab being viewed.
@@ -116,7 +120,7 @@ function TrainingPage() {
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const periodRows = rows.filter((r) => inPeriod(r.waveStart));
-  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && trainingSearchMatches(search, r));
+  const filtered = periodRows.filter((r) => (lob === "all" || trainingGroup(r.modality, r.countryCode) === lob) && (status === "all" || r.status === status) && trainingSearchMatches(search, r) && (ingreso === "all" || (r.onboarding?.status ?? "pending") === ingreso));
   const groupNames = [...TRAINING_GROUPS, ...(rows.some((r) => trainingGroup(r.modality, r.countryCode) === "OTROS") ? ["OTROS"] : [])];
   return (
     <div className="min-h-screen bg-background">
@@ -141,6 +145,7 @@ function TrainingPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="Buscar candidato" placeholder="Buscar nombre, correo o sucursal" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 w-full text-xs sm:w-64" />
           <Select value={status} onValueChange={setStatus}><SelectTrigger aria-label="Filtrar estado" className="h-8 w-52 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todos los estados</SelectItem><SelectItem value={PENDING_SPOT}>{PENDING_SPOT}</SelectItem>{TRAINING_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
+          {data?.canViewOnboarding && <Select value={ingreso} onValueChange={v => void navigate({ search: prev => { const { ingreso: _removed, ...rest } = prev; return v === "all" ? rest : { ...rest, ingreso: v }; } })}><SelectTrigger aria-label="Estado de ingreso" className="h-8 w-48 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todos los ingresos</SelectItem>{Object.entries(ONBOARDING_LABELS).map(([key,label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent></Select>}
           <span className="text-sm text-muted-foreground">{filtered.length} candidatos</span>
           {data && !data.trainingOnly && <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" aria-label="Descargar lista de training en Excel" disabled={!filtered.length} onClick={() => {
             const csv = toCsv(trainingExportRows(filtered), TRAINING_EXPORT_COLUMNS);
@@ -231,7 +236,7 @@ function RosterRow({ row, docs, permissions: p, spots, open }: { row: Row; docs:
   const dateInput = (key: "waveStart" | "requestDate" | "hiringDate", label: string) => <Input type="date" aria-label={`${label} — ${row.fullName}`} value={f[key] ?? ""} disabled={!p.canEditTraining} onChange={(e) => setF({ ...f, [key]: e.target.value || null })} className="h-7 w-[118px] px-1.5 text-xs" />;
   const textInput = (key: "agreedSchedule" | "comments" | "referenceDetails", label: string, enabled: boolean) => <Input aria-label={`${label} — ${row.fullName}`} title={f[key]} value={f[key]} disabled={!enabled} onChange={(e) => setF({ ...f, [key]: e.target.value })} className="w-64" />;
   return <tr className="bg-card">
-    <td className={`${cell} sticky left-0 z-10 min-w-52 bg-card`}><div className="flex items-start justify-between gap-2"><div className="min-w-0">{p.trainingOnly ? <p className="max-w-44 font-semibold">{row.fullName}</p> : <><button type="button" className="max-w-44 text-left font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setProfileOpen(true)}>{row.fullName}</button><TrainingProfileDialog applicationId={row.id} open={profileOpen} onOpenChange={setProfileOpen} /></>}<p className="flex items-center gap-1 text-[11px] text-muted-foreground"><span>{requisitionShifts(f.agreedSchedule, f.coversBothShifts).length === 2 ? <span className="font-semibold">AM + PM</span> : <ShiftBadge schedule={f.agreedSchedule} />}</span>{row.country}</p>{p.canEditTraining && <ResendAgreementButton row={row} />}{(p.canEditDocuments || p.canEditReferences) && <OnboardingLinkButton scope="coach" id={row.id} fullName={row.fullName} email={row.email} country={row.country} phone={row.onboardingPhone} className="mt-1 h-7 max-w-44 gap-1 px-1.5 text-[10px] [&_svg]:size-3" />}</div><Button variant={dirty ? "default" : "outline"} size="sm" className="h-7 shrink-0 px-2 text-xs" aria-label={`Guardar — ${row.fullName}`} title={dirty ? "Hay cambios sin guardar" : "Sin cambios"} onClick={() => void save()} disabled={!dirty || saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{dirty ? "Guardar" : ""}</Button></div></td>
+    <td className={`${cell} sticky left-0 z-10 min-w-52 bg-card`}><div className="flex items-start justify-between gap-2"><div className="min-w-0">{p.trainingOnly ? <p className="max-w-44 font-semibold">{row.fullName}</p> : <><button type="button" className="max-w-44 text-left font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setProfileOpen(true)}>{row.fullName}</button><TrainingProfileDialog applicationId={row.id} open={profileOpen} onOpenChange={setProfileOpen} /></>}<p className="flex items-center gap-1 text-[11px] text-muted-foreground"><span>{requisitionShifts(f.agreedSchedule, f.coversBothShifts).length === 2 ? <span className="font-semibold">AM + PM</span> : <ShiftBadge schedule={f.agreedSchedule} />}</span>{row.country}</p>{p.canEditTraining && <ResendAgreementButton row={row} />}{p.canViewOnboarding && <OnboardingStatus summary={row.onboarding} canManage={p.canManageOnboarding} scope="coach" id={row.id} fullName={row.fullName} email={row.email} country={row.country} phone={row.onboardingPhone} className="mt-1 h-7 max-w-44 gap-1 px-1.5 text-[10px] [&_svg]:size-3" />}</div><Button variant={dirty ? "default" : "outline"} size="sm" className="h-7 shrink-0 px-2 text-xs" aria-label={`Guardar — ${row.fullName}`} title={dirty ? "Hay cambios sin guardar" : "Sin cambios"} onClick={() => void save()} disabled={!dirty || saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{dirty ? "Guardar" : ""}</Button></div></td>
     <td className={cell}>{row.recruiter}</td>
     <td className={cell}><Select value={f.status} disabled={!p.canEditTraining} onValueChange={(status) => setF({ ...f, status })}><SelectTrigger aria-label={`Estado — ${row.fullName}`} className={`h-7 w-40 px-2 text-xs ${f.status === "CERTIFIED" ? "bg-success/10" : f.status === "NOT CERTIFIED" || f.status.startsWith("DROP OUT") ? "bg-destructive/10" : ""}`}><SelectValue /></SelectTrigger><SelectContent>{TRAINING_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></td>
     <td className={cell}>{(() => { const opts = row.modality === "online" ? ["Online"] : branchOptions(trainingGroup(row.modality, row.countryCode)); const normalized = canonicalBranchName(f.branch, row.countryCode); const canon = opts.find((o) => o.toLowerCase() === normalized.toLowerCase()) ?? normalized; const list = canon && !opts.includes(canon) ? [canon, ...opts] : opts; return <Select value={canon ?? ""} disabled={!p.canEditTraining} onValueChange={(branch) => setF({ ...f, branch })}><SelectTrigger aria-label={`Sucursal — ${row.fullName}`} className="h-7 w-36 px-2 text-xs"><SelectValue placeholder="Elegir" /></SelectTrigger><SelectContent>{list.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select>; })()}</td>

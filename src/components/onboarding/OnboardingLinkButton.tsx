@@ -17,9 +17,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { copyOnboardingLink, sendOnboardingLink } from "@/lib/onboarding.functions";
+import { correctionWhatsapp } from "@/lib/onboarding-followup";
 import { buildOnboardingWhatsappMessage, onboardingWhatsappUrl } from "@/lib/onboarding";
 
-type OnboardingShare = { url: string; expiresAt: string };
+type OnboardingShare = { url: string; expiresAt: string; status?: string };
 
 /** «Enviar link de ingreso»: shows email and country before confirming; the server applies every rule. */
 export function OnboardingLinkButton({ scope, id, fullName, email, country, phone, className }: { scope: "coach" | "admon"; id: string; fullName: string; email: string; country: string; phone: string; className?: string }) {
@@ -75,7 +76,7 @@ export function OnboardingLinkButton({ scope, id, fullName, email, country, phon
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    const message = buildOnboardingWhatsappMessage({ fullName, url: share.url, expiresAt: share.expiresAt });
+                    const message = (share.status === "correccion" ? correctionWhatsapp : buildOnboardingWhatsappMessage)({ fullName, url: share.url, expiresAt: share.expiresAt });
                     window.open(onboardingWhatsappUrl(phone, message), "_blank", "noopener,noreferrer");
                   }}
                 >

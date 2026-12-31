@@ -88,6 +88,9 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     setBanner({ tone: "error", text: result.message });
   };
 
+  const pendingWarning = onboardingPendingPhotosMessage(documents, pendingPhotos);
+  const visibleBanner = banner?.text.startsWith("Tienes fotos sin subir en:") ? (pendingWarning ? { ...banner, text: pendingWarning } : null) : banner;
+
   function blockPendingPhotos(): boolean {
     const message = onboardingPendingPhotosMessage(documents, pendingPhotos);
     if (!message) return false;
@@ -239,9 +242,9 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
           {status.dataStatus === "rechazado" ? <p>Datos: {status.dataReason || "revisa tus datos."}</p> : <p>Tus datos están bien; solo sube de nuevo los documentos marcados.</p>}
         </div>
       )}
-      {banner && (
-        <div role="alert" className={`mt-4 flex items-start gap-2 rounded-xl border p-3 text-sm ${banner.tone === "error" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-foreground"}`}>
-          {banner.tone === "error" ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}<span>{banner.text}</span>
+      {visibleBanner && (
+        <div role="alert" className={`mt-4 flex items-start gap-2 rounded-xl border p-3 text-sm ${visibleBanner.tone === "error" ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-foreground"}`}>
+          {visibleBanner.tone === "error" ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}<span>{visibleBanner.text}</span>
         </div>
       )}
 

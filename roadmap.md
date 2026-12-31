@@ -158,3 +158,5 @@
 - [x] Managers: horas disponibles del segundo filtro y bloqueo de solapamientos por Manager al asignar/reagendar, con citas previas y sincronización externa conservadas. Diez pruebas, rechazo real con datos revertidos y selector de Roberto comprobado con sesión de Kenia en computadora/celular; sin correos ni publicación.
 
 - [x] Ingreso: acumular hasta 4 fotos por documento con miniaturas, quitar/cancelar y subida manual; PDF inmediato, navegación bloqueada y reintentos sin perder fotos. 36 pruebas y comprobación simulada en navegador a 1280/375 px; tipos/compilación en verde. Sin Nóminas, correos, cambios de datos ni publicación; cámara real de iPhone/Android no comprobada.
+
+- [x] Nóminas 2B: estados sincronizados sin datos, corrección por ronda (3 intentos), reenvío con espera de 2 minutos, copia con estado real; distintivo/detalle/filtro en ambas listas y aviso de fotos resuelto. 144 pruebas simuladas, tipos/compilación y navegador 1280/375 px en verde; revisión corrigió acceso de Generalistas. Sin llamadas a Nóminas, correos ni publicación; falta validar con cuentas reales, el cron publicado y entrega de Make.

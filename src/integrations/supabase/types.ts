@@ -1993,32 +1993,38 @@ export type Database = {
       }
       onboarding_emails: {
         Row: {
+          attempts: number
           created_at: string
           dedupe_key: string
           detail: string
           id: string
           kind: string
+          locked_until: string | null
           onboarding_id: string
           status: string
           to_email: string
         }
         ComputedFields: never
         Insert: {
+          attempts?: number
           created_at?: string
           dedupe_key: string
           detail?: string
           id?: string
           kind: string
+          locked_until?: string | null
           onboarding_id: string
           status?: string
           to_email: string
         }
         Update: {
+          attempts?: number
           created_at?: string
           dedupe_key?: string
           detail?: string
           id?: string
           kind?: string
+          locked_until?: string | null
           onboarding_id?: string
           status?: string
           to_email?: string
@@ -2043,6 +2049,7 @@ export type Database = {
           documents: NonNullable<Json>
           email: string
           id: string
+          last_email_requested_at: string | null
           last_error: string | null
           last_synced_at: string | null
           nomi4_country_id: number | null
@@ -2065,6 +2072,7 @@ export type Database = {
           documents?: NonNullable<Json>
           email?: string
           id?: string
+          last_email_requested_at?: string | null
           last_error?: string | null
           last_synced_at?: string | null
           nomi4_country_id?: number | null
@@ -2086,6 +2094,7 @@ export type Database = {
           documents?: NonNullable<Json>
           email?: string
           id?: string
+          last_email_requested_at?: string | null
           last_error?: string | null
           last_synced_at?: string | null
           nomi4_country_id?: number | null
@@ -3566,6 +3575,16 @@ export type Database = {
           app_status: string
           was_created: boolean
         }[]
+      }
+      claim_onboarding_email: {
+        Args: {
+          p_id: string
+          p_key: string
+          p_kind: string
+          p_manual: boolean
+          p_to: string
+        }
+        Returns: string
       }
       has_role: {
         Args: {

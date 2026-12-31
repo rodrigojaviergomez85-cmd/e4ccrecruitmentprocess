@@ -19,7 +19,7 @@ mock.module("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db 
 mock.module("./notify.server", () => ({ baseUrl: () => "https://example.com", sendEmail: async () => { throw new Error("No real emails in this test"); } }));
 mock.module("./scheduling.server", () => ({ randomToken: async () => "mock", sha256Hex: async () => "hashed-mock" }));
 mock.module("./nomi4.server", () => ({
-  callNomi4: async () => { nomiCalls++; if (catalogResponse) return catalogResponse; throw new Error("Nomi4 must not be called for blocked subjects"); },
+  callNomi4: async (path) => { nomiCalls++; if (path === "reclutamientoEstadoPrefichas" && catalogResponse) return { ok:true, data:{ success:true, ambiente:catalogResponse.data.ambiente, data:{prefichas:[{referencia:row.reference,estado:fileRow.status,ronda:1,idEmpleado:null,datos:{estado:"pendiente",motivo:""},documentos:[]}],noEncontradas:[]}} }; if (catalogResponse) return catalogResponse; throw new Error("Nomi4 must not be called for blocked subjects"); },
   callNomi4Multipart: async () => {
     multipartCalls++;
     return multipartOk ? { ok: true, data: { success: true, ambiente: "SANDBOX", data: { referencia: row.reference, estado: "pendiente_datos", ronda: 0, idEmpleado: null, actualizadoEn: "2026-12-30", datos: { estado: "pendiente", motivo: null }, documentos: [{ codigo: "identidad", estado: "recibido", motivo: null }] } } } : { ok: false, code: "API_NO_DISPONIBLE", message: "Prueba" };
@@ -118,7 +118,7 @@ test("copy issues additional hash-only links for both editable states without to
   const tokens = inserts.filter((value) => "token_hash" in value);
   expect(tokens).toHaveLength(2);
   expect(tokens.every((value) => value.token_hash === "hashed-mock")).toBe(true);
-  expect(updates).toEqual([]);
+  expect(updates.every(value => "last_synced_at" in value)).toBe(true);
   expect(tokens.every((value) => Object.keys(value).sort().join() === "expires_at,onboarding_id,token_hash")).toBe(true);
   const audits = inserts.filter((value) => value.action === "onboarding.link_copied");
   expect(audits).toHaveLength(2);

@@ -561,6 +561,13 @@
       "when": 1798673514319,
       "tag": "0079_preserve_external_manager_booking_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798733293486,
+      "tag": "0080_onboarding_followup_claims",
+      "breakpoints": true
     }
   ]
 }

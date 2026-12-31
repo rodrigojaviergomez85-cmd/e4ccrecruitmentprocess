@@ -40,7 +40,8 @@ import {
   onboardingTempUploadProblem,
   sniffOnboardingFile,
 } from "./onboarding-data";
-import { CONFIRM_COUNTRY_MESSAGE, matchCatalogCountry, requiredOnboardingDocs, type OnboardingDoc, type OnboardingScope } from "./onboarding-docs";
+import { CONFIRM_COUNTRY_MESSAGE, onboardingCountryKey, matchCatalogCountry, requiredOnboardingDocs, type OnboardingDoc, type OnboardingScope } from "./onboarding-docs";
+import { ONBOARDING_SYNC_STATES, correctionAllowed, correctionKey, buildCorrectionEmail, type OnboardingSummary } from "./onboarding-followup";
 import { baseUrl, sendEmail } from "./notify.server";
 import { randomToken, sha256Hex } from "./scheduling.server";
 
@@ -132,13 +133,13 @@ async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string) {
   if (scope === "coach") {
     const { data } = await db
       .from("applications")
-      .select("full_name, email, phone, phone_e164, country, country_code, archived_at, manager_evaluations(final_decision), training_roster(branch, wave_start)")
+      .select("full_name, email, phone, phone_e164, country, country_code, archived_at, manager_evaluations(final_decision), training_roster(branch, wave_start, status)")
       .eq("id", subjectId)
       .maybeSingle();
     if (!data) return null;
     const roster = (Array.isArray(data.training_roster) ? data.training_roster[0] : data.training_roster) ?? null;
     return {
-      eligible: coachOnboardingEligible(data.manager_evaluations ?? []) && !data.archived_at,
+      eligible: coachOnboardingEligible(data.manager_evaluations ?? []) && !data.archived_at && !/drop|no show|not certified/i.test(roster?.status ?? ""),
       countryCode: data.country_code,
       archivedAt: data.archived_at,
       country: data.country_code || data.country,
@@ -156,7 +157,7 @@ async function loadSubject(db: Db, scope: OnboardingScope, subjectId: string) {
   if (!data) return null;
   return {
     eligible: admonOnboardingEligible(data) && admonOnboardingStillActive(data.training_status),
-    countryCode: null,
+    countryCode: onboardingCountryKey(data.country),
     archivedAt: null,
     country: data.country,
     subject: {
@@ -186,7 +187,8 @@ async function syncFile(db: Db, row: Pick<FileRow, "id" | "documents" | "submitt
     submitted_at: row.submitted_at ?? (state.estado === "en_revision" ? new Date().toISOString() : null),
     ...extra,
   };
-  await db.from("onboarding_files").update(patch).eq("id", row.id);
+  const { error } = await db.from("onboarding_files").update(patch).eq("id", row.id);
+  if (error) throw new Error("No se pudo guardar el estado de ingreso.");
   return { ...patch, documents };
 }
 
@@ -209,7 +211,7 @@ type OnboardingRequest = {
 async function prepareOnboardingRequest(db: Db, input: OnboardingRequest, autoSendEnabled: boolean) {
   const loaded = await loadSubject(db, input.scope, input.subjectId);
   if (!loaded?.eligible) return { ok: false as const, status: "blocked" as const, detail: "Esta persona todavía no cumple la regla para recibir el link de ingreso." };
-  if (input.scope === "coach" && input.mode === "manual" && !coachOnboardingSubjectAllowed({
+  if (input.mode === "manual" && !coachOnboardingSubjectAllowed({
     countryCode: loaded.countryCode,
     archivedAt: loaded.archivedAt,
     allowedCountries: input.actorIsAdmin === true ? null : (input.allowedCountries ?? []),
@@ -235,7 +237,7 @@ async function prepareOnboardingRequest(db: Db, input: OnboardingRequest, autoSe
 }
 
 /** Creates an additional personal link without sending or modifying any email claim. */
-export async function copyOnboardingLinkForStaff(input: Omit<OnboardingRequest, "mode">): Promise<{ url: string; expiresAt: string }> {
+export async function copyOnboardingLinkForStaff(input: Omit<OnboardingRequest, "mode">): Promise<{ url: string; expiresAt: string; status: string }> {
   const db = await admin();
   const prepared = await prepareOnboardingRequest(db, { ...input, mode: "manual" }, false);
   if (!prepared.ok) throw new Error(prepared.detail);
@@ -243,7 +245,9 @@ export async function copyOnboardingLinkForStaff(input: Omit<OnboardingRequest, 
   const { data: row, error } = await db.from("onboarding_files").select("*").eq("reference", reference).maybeSingle();
   if (error) throw new Error("No se pudo consultar el ingreso.");
   if (!row || !row.last_synced_at) throw new Error("Primero envía el link de ingreso.");
-  if (!onboardingEditable(row.status)) throw new Error("Esta persona ya envió su información; no necesita un link nuevo.");
+  const fresh = await refreshOnboardingFile(db, row);
+  if (!fresh.ok) throw new Error("No se pudo confirmar el estado actual en Nóminas. Intenta de nuevo.");
+  if (!onboardingEditable(fresh.state.estado)) throw new Error("Esta persona ya envió su información; no necesita un link nuevo.");
   const { token, expiresAt } = await issueOnboardingToken(row.id);
   const { writeAudit } = await import("./audit.server");
   await writeAudit(db as never, {
@@ -254,7 +258,7 @@ export async function copyOnboardingLinkForStaff(input: Omit<OnboardingRequest, 
     entityId: row.id,
     newValue: { reference },
   });
-  return { url: onboardingUrl(token), expiresAt };
+  return { url: onboardingUrl(token), expiresAt, status: fresh.state.estado };
 }
 
 /**
@@ -316,57 +320,17 @@ export async function startOnboarding(input: OnboardingRequest): Promise<StartOn
   });
   if (!onboardingEditable(state.estado)) return { ok: true, status: "skipped", detail: "Esta persona ya envió su información; no necesita un link nuevo." };
 
-  // Reserve the email before sending so two requests can never both send it.
-  const dedupeKey = onboardingEmailDedupeKey(row.id, state.ronda);
-  const claim = await db.from("onboarding_emails").insert({ onboarding_id: row.id, dedupe_key: dedupeKey, kind: "link", to_email: synced.email ?? row.email });
-  if (claim.error) {
-    if (claim.error.code !== "23505") return { ok: false, status: "failed", detail: "No se pudo registrar el correo." };
-    const { data: retry } = await db
-      .from("onboarding_emails")
-      .update({ status: "requesting", detail: "" })
-      .eq("dedupe_key", dedupeKey)
-      .eq("status", "failed")
-      .select("id")
-      .maybeSingle();
-    if (!retry) {
-      const alreadySent: StartOnboardingResult = { ok: true, status: "already_sent", detail: "El link de ingreso ya se había enviado." };
-      // A lost or expired link must stay replaceable: staff may resend once no working link is outstanding.
-      if (input.mode !== "manual") return alreadySent;
-      const [{ data: tokens }, { data: claimed }] = await Promise.all([
-        db.from("onboarding_tokens").select("expires_at, revoked_at").eq("onboarding_id", row.id),
-        db.from("onboarding_emails").select("created_at").eq("dedupe_key", dedupeKey).maybeSingle(),
-      ]);
-      if (!claimed || (tokens ?? []).some((item) => onboardingTokenUsable(item))) return alreadySent;
-      // Compare-and-swap on the claim time so only one of two simultaneous resends wins.
-      const { data: reclaimed } = await db
-        .from("onboarding_emails")
-        .update({ status: "requesting", detail: "", created_at: new Date().toISOString() })
-        .eq("dedupe_key", dedupeKey)
-        .eq("created_at", claimed.created_at)
-        .select("id")
-        .maybeSingle();
-      if (!reclaimed) return alreadySent;
-    }
+  if (state.estado === "correccion") return sendFollowupEmail(db, row, loaded.subject, state, { manual: false, actor: input });
+  let key = onboardingEmailDedupeKey(row.id, state.ronda);
+  let manual = false;
+  const { data: existing } = await db.from("onboarding_emails").select("status").eq("dedupe_key", key).maybeSingle();
+  if (existing && existing.status !== "failed" && input.mode === "manual") {
+    const { data: tokens } = await db.from("onboarding_tokens").select("expires_at, revoked_at").eq("onboarding_id", row.id);
+    if ((tokens ?? []).some(item => onboardingTokenUsable(item))) return { ok: true, status: "already_sent", detail: "El link de ingreso ya se había enviado." };
+    key = `link:${row.id}:${state.ronda}:resend:${crypto.randomUUID()}`;
+    manual = true;
   }
-
-  const { token, expiresAt } = await issueOnboardingToken(row.id);
-  const url = onboardingUrl(token);
-  const message = buildOnboardingEmail({ fullName: loaded.subject.fullName, documents, url, expiresAt });
-  const delivery = await sendEmail({ to: loaded.subject.email.trim(), ...message, candidateName: loaded.subject.fullName, result: "onboarding_link" });
-  const status = delivery.ok ? delivery.status : "failed";
-  await db.from("onboarding_emails").update({ status, detail: delivery.ok ? "" : "No se pudo solicitar el correo." }).eq("dedupe_key", dedupeKey);
-  const { writeAudit } = await import("./audit.server");
-  await writeAudit(db as never, {
-    actorId: input.actorId,
-    actorEmail: input.actorEmail ?? null,
-    action: "onboarding.link_requested",
-    entityType: "onboarding",
-    entityId: row.id,
-    newValue: { reference, mode: input.mode, ambiente: state.ambiente, email_status: status },
-  });
-  return delivery.ok
-    ? { ok: true, status: "sent", detail: "Link de ingreso solicitado.", share: { url, expiresAt } }
-    : { ok: false, status: "failed", detail: "La pre-ficha se creó, pero no se pudo enviar el correo. Intenta de nuevo." };
+  return sendFollowupEmail(db, row, loaded.subject, state, { manual, key, actor: input });
 }
 
 /** Automatic path used right after a hiring decision: logs and swallows every failure. */
@@ -583,4 +547,122 @@ export async function submitOnboardingDocument(token: string, code: string, path
   } finally {
     if (mine.length) await bucket.remove(mine);
   }
+}
+
+/** Refresh without fetching or storing personal values. Failures never replace the known status. */
+async function refreshOnboardingFile(db: Db, row: FileRow) {
+  try {
+    const response = await callNomi4('reclutamientoEstadoPrefichas', { referencias: [row.reference], incluirDatos: false });
+    const state = response.ok ? parseNomi4EstadoPreficha(response.data, row.reference) : null;
+    if (!state || state === 'not_found') {
+      await noteError(db, row.id, state === 'not_found' ? 'PREFICHA_NO_EXISTE' : !response.ok ? response.code : 'RESPUESTA_INESPERADA');
+      return { ok: false as const };
+    }
+    const synced = await syncFile(db, row, state);
+    return { ok: true as const, state, row: { ...row, ...synced } as FileRow };
+  } catch {
+    await noteError(db, row.id, 'SINCRONIZACION_FALLIDA');
+    return { ok: false as const };
+  }
+}
+
+async function sendFollowupEmail(db: Db, row: FileRow, subject: OnboardingSubject, state: Nomi4PrefichaState, options: { manual: boolean; key?: string; actor?: OnboardingRequest }): Promise<StartOnboardingResult> {
+  if (!onboardingEditable(state.estado)) return { ok: false, status: 'blocked', detail: 'Esta persona ya envió su información; no necesita un link nuevo.' };
+  // Confirmed by the state endpoint, not by configuration or an auto-send flag.
+  if (!correctionAllowed(state.ambiente, subject.fullName, true)) return { ok: false, status: 'blocked', detail: 'En ambiente de pruebas solo se envía a personas con «TEST PHASE» en el nombre.' };
+  const correction = state.estado === 'correccion';
+  let key = options.key ?? (options.manual ? `${correction ? 'correction' : 'link'}:${row.id}:${state.ronda}:resend:${crypto.randomUUID()}` : correctionKey(row.id, state.ronda));
+  if (correction && options.manual) {
+    const canonical = correctionKey(row.id, state.ronda);
+    const { data: prior } = await db.from('onboarding_emails').select('status, attempts').eq('dedupe_key', canonical).maybeSingle();
+    if (prior?.status === 'requesting') return { ok: true, status: 'already_sent', detail: 'Ya hay una solicitud de corrección en proceso. Espera antes de reenviar.' };
+    if (!prior || (prior.status === 'failed' && prior.attempts < 3)) key = canonical;
+  }
+  const { data: claim, error } = await db.rpc('claim_onboarding_email', { p_id: row.id, p_key: key, p_kind: correction ? 'correction' : 'link', p_to: subject.email.trim(), p_manual: options.manual });
+  if (error) return { ok: false, status: 'blocked', detail: error.message.includes('onboarding_resend_cooldown') ? 'Espera al menos 2 minutos entre envíos.' : 'No se pudo reservar el correo de ingreso.' };
+  if (!claim) return { ok: true, status: 'already_sent', detail: 'Ya existe una solicitud de este correo; no se enviará otra.' };
+  let share: { url: string; expiresAt: string } | undefined;
+  let accepted = false;
+  try {
+    const issued = await issueOnboardingToken(row.id);
+    share = { url: onboardingUrl(issued.token), expiresAt: issued.expiresAt };
+    const docs = mergeOnboardingDocuments(row.documents as unknown as OnboardingDoc[], state.documentos);
+    const message = correction ? buildCorrectionEmail({ fullName: subject.fullName, ...share, documents: docs, dataStatus: state.datos.estado, dataReason: state.datos.motivo }) : buildOnboardingEmail({ fullName: subject.fullName, documents: docs, ...share });
+    const delivery = await sendEmail({ to: subject.email.trim(), ...message, candidateName: subject.fullName, result: correction ? 'onboarding_correction' : 'onboarding_link' });
+    accepted = delivery.ok;
+    const { error: saveError } = await db.from('onboarding_emails').update({ status: accepted ? 'accepted' : 'failed', detail: accepted ? 'Recibido por Make' : 'No se pudo solicitar el correo.', locked_until: null }).eq('id', claim);
+    if (saveError) return { ok: false, status: 'failed', detail: 'Solicitud realizada; no se pudo confirmar su registro. Revisa el estado antes de reintentar.' };
+  } catch {
+    await db.from('onboarding_emails').update({ status: 'failed', detail: 'No se pudo solicitar el correo.', locked_until: null }).eq('id', claim);
+  }
+  const { writeAudit } = await import('./audit.server');
+  await writeAudit(db as never, { actorId: options.actor?.actorId ?? null, actorEmail: options.actor?.actorEmail ?? null, action: options.manual ? 'onboarding.link_resent' : correction ? 'onboarding.correction_requested' : 'onboarding.link_requested', entityType: 'onboarding', entityId: row.id, newValue: { reference: row.reference, round: state.ronda, email_status: accepted ? 'accepted' : 'failed' } });
+  return accepted && share ? { ok: true, status: 'sent', detail: 'Recibido por Make; entrega no confirmada.', share } : { ok: false, status: 'failed', detail: 'No se pudo solicitar el correo. Puedes reintentar.' };
+}
+
+/** Bounded sweep; the oldest updated rows are processed first so every active pre-file gets a turn. */
+export async function syncOnboarding(subject?: { scope: OnboardingScope; id: string }, sendCorrections = true) {
+  const db = await admin();
+  let query = db.from('onboarding_files').select('*').in('status', [...ONBOARDING_SYNC_STATES]).not('last_synced_at', 'is', null).order('updated_at').order('id').limit(100);
+  if (subject) query = query.eq('scope', subject.scope).eq('subject_id', subject.id);
+  const { data: rows, error } = await query;
+  if (error) throw new Error('No se pudo consultar el seguimiento de ingreso.');
+  if (!rows?.length) return { updated: 0, failed: 0 };
+  let updated = 0; let failed = 0; let correctionRequests = 0;
+  let response: Nomi4CallResult;
+  try { response = await callNomi4('reclutamientoEstadoPrefichas', { referencias: rows.map(r => r.reference), incluirDatos: false }); }
+  catch { response = { ok: false, code: 'SIN_CONEXION', message: 'No se pudo conectar.', httpStatus: null }; }
+  for (const row of rows) {
+    const state = response.ok ? parseNomi4EstadoPreficha(response.data, row.reference) : null;
+    if (!state || state === 'not_found') {
+      await noteError(db, row.id, state === 'not_found' ? 'PREFICHA_NO_EXISTE' : !response.ok ? response.code : 'RESPUESTA_INESPERADA');
+      failed++; continue;
+    }
+    try {
+      await syncFile(db, row, state); updated++;
+      if (sendCorrections && state.estado === 'correccion' && correctionRequests < 10) {
+        const loaded = await loadSubject(db, row.scope as OnboardingScope, row.subject_id);
+        if (loaded?.eligible && loaded.subject.email.trim() && correctionAllowed(state.ambiente, loaded.subject.fullName, true)) { correctionRequests++; await sendFollowupEmail(db, row, loaded.subject, state, { manual: false }); }
+      }
+    } catch { await noteError(db, row.id, 'SINCRONIZACION_FALLIDA'); failed++; }
+  }
+  return { updated, failed };
+}
+
+export async function resendOnboardingForStaff(input: Omit<OnboardingRequest, 'mode'>) {
+  const db = await admin();
+  const prepared = await prepareOnboardingRequest(db, { ...input, mode: 'manual' }, false);
+  if (!prepared.ok) return prepared;
+  const { data: row } = await db.from('onboarding_files').select('*').eq('reference', onboardingReference(input.scope, input.subjectId)).maybeSingle();
+  if (!row || !row.last_synced_at) return { ok: false, status: 'blocked' as const, detail: 'Primero envía el link de ingreso.' };
+  const refreshed = await refreshOnboardingFile(db, row);
+  if (!refreshed.ok) return { ok: false, status: 'failed' as const, detail: 'No se pudo confirmar el estado actual en Nóminas.' };
+  return sendFollowupEmail(db, refreshed.row, prepared.loaded.subject, refreshed.state, { manual: true, actor: { ...input, mode: 'manual' } });
+}
+
+function summary(row: FileRow): OnboardingSummary {
+  return { id: row.id, status: row.status, round: row.round, documents: row.documents as unknown as OnboardingDocState[], dataStatus: row.data_status, dataReason: row.data_reason, lastSyncedAt: row.last_synced_at, lastError: row.last_error, lastEmailAt: row.last_email_requested_at };
+}
+/** Called only with IDs already visible to the caller; one query for the entire roster. */
+export async function onboardingSummaries(scope: OnboardingScope, ids: string[]): Promise<Record<string, OnboardingSummary>> {
+  if (!ids.length) return {};
+  const db = await admin();
+  const { data, error } = await db.from('onboarding_files').select('*').eq('scope', scope).in('subject_id', ids);
+  if (error) throw new Error('No se pudo cargar el estado de ingreso.');
+  return Object.fromEntries((data ?? []).map(row => [row.subject_id, summary(row)]));
+}
+/** Checks country before disclosing even document names/reasons; never returns values or file URLs. */
+export async function onboardingStaffDetail(input: Omit<OnboardingRequest, 'mode'>, refresh: boolean) {
+  const db = await admin();
+  const loaded = await loadSubject(db, input.scope, input.subjectId);
+  if (!loaded || (!coachOnboardingSubjectAllowed({ countryCode: loaded.countryCode, archivedAt: loaded.archivedAt, allowedCountries: input.actorIsAdmin ? null : (input.allowedCountries ?? []) }))) throw new Error('No tienes acceso a esta persona.');
+  if (refresh) {
+    if (!loaded.eligible) throw new Error('Esta persona no está activa para ingreso.');
+    await syncOnboarding({ scope: input.scope, id: input.subjectId });
+  }
+  const states = await onboardingSummaries(input.scope, [input.subjectId]);
+  const current = states[input.subjectId] ?? null;
+  const { data: emails, error } = current ? await db.from('onboarding_emails').select('kind, status, detail, created_at').eq('onboarding_id', current.id).order('created_at', { ascending: false }).limit(1) : { data: [], error: null };
+  if (error) throw new Error('No se pudo cargar el resultado del correo.');
+  return { summary: current, lastEmail: emails?.[0] ?? null };
 }
