@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { AlertCircle, Check, CheckCircle2, FileUp, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertCircle, Check, CheckCircle2, FileUp, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { onboardingDataEditable, onboardingDocEditable, onboardingEditable, type OnboardingDocState } from "@/lib/onboarding";
+import { appendOnboardingPhotos, onboardingPendingPhotosMessage, onboardingDataEditable, onboardingDocEditable, onboardingEditable, type OnboardingDocState } from "@/lib/onboarding";
 import {
   ONBOARDING_FIELDS,
   cleanOnboardingDatos,
@@ -47,6 +47,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
   const [status, setStatus] = useState({ status: form.status, dataStatus: form.dataStatus, dataReason: form.dataReason });
   const [documents, setDocuments] = useState<OnboardingDocState[]>(form.documents);
   const [docErrors, setDocErrors] = useState<Record<string, string>>({});
+  const [pendingPhotos, setPendingPhotos] = useState<Record<string, File[]>>({});
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
@@ -87,7 +88,18 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     setBanner({ tone: "error", text: result.message });
   };
 
+  function blockPendingPhotos(): boolean {
+    const message = onboardingPendingPhotosMessage(documents, pendingPhotos);
+    if (!message) return false;
+    setBanner({ tone: "error", text: message });
+    return true;
+  }
+  function goToStep(next: number) {
+    if (busy === null && !blockPendingPhotos()) setStep(next);
+  }
+
   async function persist(enviar: boolean): Promise<boolean> {
+    if (blockPendingPhotos()) return false;
     const changed = Object.fromEntries([...dirty].map((key) => [key, values[key] ?? null]));
     const { datos, errors: problems } = cleanOnboardingDatos(changed, { pideMunicipio: catalogs.pideMunicipio, aceptaPaypal: catalogs.aceptaPaypal });
     if (dirty.has("numeroCuenta") && values["numeroCuenta"] && values["numeroCuenta"] !== accountAgain.trim()) problems.numeroCuenta = "Los dos números de cuenta no coinciden.";
@@ -119,8 +131,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     }
   }
 
-  async function uploadDoc(code: string, list: FileList | null) {
-    const files = Array.from(list ?? []);
+  async function uploadDoc(code: string, files: File[]) {
     if (!files.length) return;
     const problem = onboardingUploadProblem(files.map((file) => ({ type: file.type, size: file.type === "application/pdf" ? file.size : 1 })));
     if (problem) return setDocErrors((current) => ({ ...current, [code]: problem }));
@@ -128,13 +139,28 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
     setDocErrors(({ [code]: _gone, ...rest }) => rest);
     try {
       const result = await actions.upload(code, files);
-      if (result.ok) applyResult(result);
+      if (result.ok) {
+        applyResult(result);
+        setPendingPhotos(({ [code]: _gone, ...rest }) => rest);
+      }
       else setDocErrors((current) => ({ ...current, [code]: result.message }));
     } catch (error) {
       setDocErrors((current) => ({ ...current, [code]: error instanceof Error && error.message ? error.message : "No se pudo subir. Intenta de nuevo." }));
     } finally {
       setBusy(null);
     }
+  }
+
+  function pickDoc(code: string, files: File[]) {
+    if (!files.length) return;
+    const result = appendOnboardingPhotos(pendingPhotos[code] ?? [], files);
+    if (!result.ok) {
+      setDocErrors((current) => ({ ...current, [code]: result.message }));
+      return;
+    }
+    setDocErrors(({ [code]: _gone, ...rest }) => rest);
+    if (result.pdf) void uploadDoc(code, [result.pdf]);
+    else setPendingPhotos((current) => ({ ...current, [code]: result.photos }));
   }
 
   if (!onboardingEditable(status.status)) {
@@ -201,7 +227,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
       <ol className="mt-4 grid grid-cols-5 gap-1.5" aria-label="Avance">
         {STEPS.map((name, index) => (
           <li key={name}>
-            <button type="button" aria-label={`Ir al paso ${index + 1}: ${name}`} aria-current={step === index + 1 ? "step" : undefined} onClick={() => setStep(index + 1)}
+            <button type="button" disabled={busy !== null} aria-label={`Ir al paso ${index + 1}: ${name}`} aria-current={step === index + 1 ? "step" : undefined} onClick={() => goToStep(index + 1)}
               className={`h-2 w-full rounded-full ${index + 1 < step ? "bg-primary" : index + 1 === step ? "bg-primary/60" : "bg-muted"}`} />
           </li>
         ))}
@@ -272,6 +298,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
           {shownDocs.map((doc) => {
             const editable = onboardingDocEditable(status.status, doc.status);
             const loading = busy === `doc:${doc.code}`;
+            const photos = pendingPhotos[doc.code] ?? [];
             return (
               <li key={doc.code} className={`rounded-xl border p-3 ${docErrors[doc.code] || doc.status === "rechazado" ? "border-destructive/40" : "border-border"}`}>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -279,20 +306,47 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
                     <p className="font-medium">{doc.name}</p>
                     <p className={`text-xs ${doc.status === "rechazado" ? "text-destructive" : "text-muted-foreground"}`}>{DOC_STATUS[doc.status] ?? doc.status}{doc.status === "rechazado" && doc.reason ? ` — ${doc.reason}` : ""}</p>
                   </div>
-                  {editable && <Button asChild size="sm" variant={doc.status === "pendiente" || doc.status === "rechazado" ? "default" : "outline"} className="shrink-0">
+                  {editable && photos.length === 0 && <Button asChild size="sm" variant={doc.status === "pendiente" || doc.status === "rechazado" ? "default" : "outline"} className="min-h-11 shrink-0">
                     <label className={loading ? "pointer-events-none opacity-70" : "cursor-pointer"}>
                       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
                       {loading ? "Subiendo…" : doc.status === "pendiente" ? "Subir" : "Reemplazar"}
                       <input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png" multiple disabled={busy !== null} aria-label={`Subir ${doc.name}`}
-                        onChange={(event) => { const picked = event.target.files; void uploadDoc(doc.code, picked).finally(() => { event.target.value = ""; }); }} />
+                        onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; pickDoc(doc.code, files); }} />
                     </label>
                   </Button>}
                 </div>
+                {doc.code === "identidad" && <p className="mt-2 text-xs text-muted-foreground">Si tu documento tiene dos lados, agrega el frente y el reverso.</p>}
+                {photos.length > 0 && <div className="mt-3 space-y-3">
+                  <ol className="grid grid-cols-2 gap-2">
+                    {photos.map((file, index) => <PendingPhoto key={`${file.name}:${file.lastModified}:${index}`} file={file} page={index + 1} documentName={doc.name} disabled={busy !== null}
+                      onRemove={() => {
+                        setPendingPhotos((current) => ({ ...current, [doc.code]: (current[doc.code] ?? []).filter((_, i) => i !== index) }));
+                        setDocErrors(({ [doc.code]: _gone, ...rest }) => rest);
+                      }} />)}
+                  </ol>
+                  <div className="grid gap-2 sm:flex sm:flex-wrap">
+                    {photos.length < 4 && <Button asChild variant="outline" className="min-h-11">
+                      <label className={busy !== null ? "pointer-events-none opacity-70" : "cursor-pointer"}>
+                        Agregar otra foto
+                        <input type="file" className="sr-only" accept="application/pdf,image/jpeg,image/png" multiple disabled={busy !== null} aria-label={`Agregar otra foto de ${doc.name}`}
+                          onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; pickDoc(doc.code, files); }} />
+                      </label>
+                    </Button>}
+                    <Button type="button" className="min-h-11" disabled={busy !== null} aria-label={`Subir ${photos.length} ${photos.length === 1 ? "foto" : "fotos"} de ${doc.name}`} onClick={() => void uploadDoc(doc.code, photos)}>
+                      {loading && <Loader2 className="h-4 w-4 animate-spin" />}{loading ? "Subiendo…" : `Subir ${photos.length} ${photos.length === 1 ? "foto" : "fotos"}`}
+                    </Button>
+                    <Button type="button" variant="ghost" className="min-h-11" disabled={busy !== null} aria-label={`Cancelar fotos de ${doc.name}`} onClick={() => {
+                      setPendingPhotos(({ [doc.code]: _gone, ...rest }) => rest);
+                      setDocErrors(({ [doc.code]: _gone, ...rest }) => rest);
+                      setBanner(null);
+                    }}>Cancelar</Button>
+                  </div>
+                </div>}
                 {docErrors[doc.code] && <p className="mt-2 text-xs text-destructive">{docErrors[doc.code]}</p>}
               </li>
             );
           })}
-          <li className="text-xs text-muted-foreground">Cada documento: un PDF o hasta 4 fotos JPG o PNG (máximo 10 MB en total).</li>
+          <li className="text-xs text-muted-foreground">Cada documento: un PDF o hasta 4 fotos (máximo 10 MB en total). Puedes tomarlas una por una.</li>
         </ul>}
         {step === 5 && <>
           {missing.length > 0 && canEditData && <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm">
@@ -313,7 +367,7 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
       </div>
 
       <div className="mt-6 grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
-        <Button type="button" variant="outline" disabled={step === 1 || busy !== null} onClick={() => setStep(step - 1)}>Atrás</Button>
+        <Button type="button" variant="outline" disabled={step === 1 || busy !== null} onClick={() => goToStep(step - 1)}>Atrás</Button>
         <Button type="button" variant="ghost" className="sm:justify-self-start" disabled={busy !== null}
           onClick={async () => { if (await persist(false)) setBanner({ tone: "ok", text: "Tu avance quedó guardado. Puedes volver después con este mismo enlace." }); }}>
           Guardar y continuar después
@@ -324,6 +378,22 @@ export function OnboardingWizard({ form, actions }: { form: ReadyForm; actions: 
       </div>
     </div>
   );
+}
+
+function PendingPhoto({ file, page, documentName, disabled, onRemove }: { file: File; page: number; documentName: string; disabled: boolean; onRemove: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const preview = URL.createObjectURL(file);
+    setUrl(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+  return <li className="relative overflow-hidden rounded-lg border border-border">
+    {url && <img src={url} alt={`Página ${page} de ${documentName}`} className="h-28 w-full object-contain bg-muted" />}
+    <div className="flex items-center justify-between gap-1 pl-2 text-xs">
+      <span>Página {page}</span>
+      <Button type="button" size="icon" variant="ghost" className="h-11 w-11 shrink-0" disabled={disabled} aria-label={`Quitar página ${page} de ${documentName}`} onClick={onRemove}><X className="h-4 w-4" /></Button>
+    </div>
+  </li>;
 }
 
 function MethodOption({ checked, title, onPick }: { checked: boolean; title: string; onPick: () => void }) {

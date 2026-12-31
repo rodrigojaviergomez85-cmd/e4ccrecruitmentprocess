@@ -156,3 +156,5 @@
 - [x] Evitar perfiles nuevos con el mismo correo en Applicants: protección atómica al crear, Calendly y llamada priorizan expediente activo/completo, creación manual sin duplicado forzado. Prueba real de rechazo sin guardar registros y 13 pruebas aprobadas; retake del 30 dic: ninguno 18:30, Allison 18:00 asignada a Kennia. Sin correos ni publicación.
 
 - [x] Managers: horas disponibles del segundo filtro y bloqueo de solapamientos por Manager al asignar/reagendar, con citas previas y sincronización externa conservadas. Diez pruebas, rechazo real con datos revertidos y selector de Roberto comprobado con sesión de Kenia en computadora/celular; sin correos ni publicación.
+
+- [x] Ingreso: acumular hasta 4 fotos por documento con miniaturas, quitar/cancelar y subida manual; PDF inmediato, navegación bloqueada y reintentos sin perder fotos. 36 pruebas y comprobación simulada en navegador a 1280/375 px; tipos/compilación en verde. Sin Nóminas, correos, cambios de datos ni publicación; cámara real de iPhone/Android no comprobada.

@@ -202,3 +202,22 @@ export function onboardingDataEditable(status: string, dataStatus: string): bool
 export function onboardingDocEditable(status: string, docStatus: string): boolean {
   return onboardingEditable(status) && docStatus !== "aprobado";
 }
+
+/** Append camera/gallery selections atomically; a rejected selection leaves the draft untouched. */
+export function appendOnboardingPhotos<T extends { type: string }>(current: readonly T[], picked: readonly T[]):
+  { ok: true; photos: T[]; pdf: T | null } | { ok: false; message: string } {
+  const combined = [...current, ...picked];
+  const pdfs = combined.filter((file) => file.type === "application/pdf");
+  if (pdfs.length && (current.length > 0 || combined.length !== 1))
+    return { ok: false, message: "Sube un solo PDF o varias fotos, no ambos." };
+  if (pdfs.length) return { ok: true, photos: [], pdf: pdfs[0] ?? null };
+  if (combined.length > 4) return { ok: false, message: "Puedes agregar hasta 4 fotos por documento." };
+  if (combined.some((file) => !["image/jpeg", "image/png"].includes(file.type)))
+    return { ok: false, message: "Usa un PDF o fotos JPG o PNG." };
+  return { ok: true, photos: combined, pdf: null };
+}
+
+export function onboardingPendingPhotosMessage(documents: readonly { code: string; name: string }[], pending: Record<string, readonly unknown[]>): string | null {
+  const names = documents.filter((doc) => (pending[doc.code]?.length ?? 0) > 0).map((doc) => doc.name);
+  return names.length ? `Tienes fotos sin subir en: ${names.join(", ")}.` : null;
+}
